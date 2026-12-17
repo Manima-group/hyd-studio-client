@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import {
@@ -54,6 +55,7 @@ function NewProject({ onDone }: { onDone: (id: string) => void }) {
 
 export default function Projects() {
   const { t, locale } = useI18n();
+  const router = useRouter();
   const { can } = useSession();
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
@@ -80,7 +82,7 @@ export default function Projects() {
           ))}
       </Panel>
       <Modal open={creating} onClose={() => setCreating(false)} title={t("projects.new")} wide>
-        <NewProject onDone={(id) => window.location.assign(`/projects/${id}`)} />
+        <NewProject onDone={(id) => router.push(`/projects/${id}`)} />
       </Modal>
     </>
   );

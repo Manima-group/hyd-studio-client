@@ -212,6 +212,7 @@ export function useLoad<T>(loader: (signal: AbortSignal) => Promise<T>, deps: un
   const reload = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => {
     const ctl = new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data loader: shows the loading state when the request starts
     setLoading(true);
     loader(ctl.signal)
       .then((d) => { setData(d); setError(null); })

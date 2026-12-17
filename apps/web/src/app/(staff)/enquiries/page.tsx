@@ -2,6 +2,7 @@
 
 import { Phone } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import {
@@ -92,6 +93,7 @@ function NewEnquiry({ onDone }: { onDone: () => void }) {
 
 function EnquiryDetail({ e, onChanged }: { e: Enquiry; onChanged: () => void }) {
   const { t, locale } = useI18n();
+  const router = useRouter();
   const { run, busy } = useAction();
   const users = useUsers();
   const comms = useLoad((s) => api.get<Comm[]>(`/communications?enquiry_id=${e.id}`, s), [e.id]);
@@ -161,7 +163,7 @@ function EnquiryDetail({ e, onChanged }: { e: Enquiry; onChanged: () => void }) 
               onClick={async () => {
                 const r = await run(() => api.post<{ project_id: string }>(`/enquiries/${e.id}/convert`, { title: conv.title,
                   manager_user_id: conv.manager || null, target_handover: conv.handover || null }), t("enquiries.converted"));
-                if (r) window.location.assign(`/projects/${r.project_id}`);
+                if (r) router.push(`/projects/${r.project_id}`);
               }}>{t("enquiries.convert")}</Button>
           </Panel>
         </>

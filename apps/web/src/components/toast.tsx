@@ -23,7 +23,7 @@ const ToastContext = createContext<Api | null>(null);
 
 function ToastItem({ toast, onClose, closeLabel }: { toast: Toast; onClose: (id: number) => void; closeLabel: string }) {
   const remaining = useRef(DURATION_MS);
-  const started = useRef(Date.now());
+  const started = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const start = useCallback(() => {

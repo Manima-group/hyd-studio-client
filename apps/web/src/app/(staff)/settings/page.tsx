@@ -52,7 +52,7 @@ function Organization() {
         </form>
       </Panel>
       <Panel title={t("settings.logo")}>
-        {res.data.logo_media_id ? /* eslint-disable-next-line @next/next/no-img-element */ <img src="/api/v1/public/logo" alt={t("settings.logo")} className="mb-3 max-h-24" /> : <Empty>{t("settings.no_logo")}</Empty>}
+        {res.data.logo_media_id ? <img src="/api/v1/public/logo" alt={t("settings.logo")} className="mb-3 max-h-24" /> : <Empty>{t("settings.no_logo")}</Empty>}
         <label className="btn-secondary cursor-pointer">
           {t("settings.upload_logo")}
           <input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={async (e) => {

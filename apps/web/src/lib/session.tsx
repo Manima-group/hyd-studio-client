@@ -53,6 +53,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the signed-in user once on mount
     refresh().then((m) => {
       if (m?.locale && !window.localStorage.getItem("hyd.locale")) setLocale(m.locale);
     }).catch(() => setLoading(false));
@@ -71,7 +72,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } finally {
       setMe(null);
       setCsrf("");
-      window.location.assign("/login");
+      window.location.replace("/login");
     }
   }, []);
 

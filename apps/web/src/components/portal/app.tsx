@@ -113,7 +113,7 @@ function QuoteDocument({ q }: { q: Quote }) {
           {s.lines.filter((l) => l.group_name === g).map((l) => (
             <Line key={l.id} title={l.description}
               hint={<>{[l.specification, l.brand, l.dimensions].filter(Boolean).join(" · ")}<span className="block">{qty(l.quantity)} {l.unit_label ?? l.unit} × {inr(l.rate)}</span>
-                {l.image_media_id ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={`/api/v1/portal/media/${l.image_media_id}?variant=thumb`} alt="" className="mt-1 h-16 rounded" /> : null}</>}
+                {l.image_media_id ? <img src={`/api/v1/portal/media/${l.image_media_id}?variant=thumb`} alt="" className="mt-1 h-16 rounded" /> : null}</>}
               right={<b>{inr(l.computed?.total)}</b>} />
           ))}
         </div>
@@ -274,7 +274,7 @@ function Updates() {
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
             {photos.map((u) => (
               <button key={u.id} type="button" className="overflow-hidden rounded-lg border border-line text-left" onClick={() => setView(u)}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
+                { }
                 <img src={u.media!.thumb_url} alt={u.caption ?? ""} loading="lazy" className="aspect-square w-full object-cover" />
                 <span className="block p-1.5 text-[11px]">{u.title ?? u.caption}<span className="muted block">{fmtDate(u.taken_at ?? u.published_at, locale)}</span></span>
               </button>
@@ -284,7 +284,7 @@ function Updates() {
       </Panel>
       <Modal open={view !== null} onClose={() => setView(null)} wide title={view?.title ?? view?.caption ?? t("portal.photo")}>
         {view?.media ? <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+          { }
           <img src={view.media.url} alt={view.caption ?? ""} className="max-h-[70vh] w-full object-contain" />
           {view.body ? <p className="mt-2 text-[13px]">{view.body}</p> : null}
           <a className="mt-2 inline-block text-xs underline" href={`${view.media.original_url}?download=true`}>{t("portal.download")}</a>
@@ -363,7 +363,7 @@ function Decisions() {
           </div> : null}
           {d.media.length ? <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5">{d.media.filter(Boolean).map((m) => (
             <a key={m!.id} href={m!.original_url} target="_blank" rel="noreferrer">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
+              { }
               <img src={m!.thumb_url} alt="" className="aspect-square w-full rounded object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
               <span className="text-[11px] underline">{t("portal.open_file")}</span>
             </a>))}</div> : null}
@@ -448,7 +448,7 @@ function Messages() {
         <div className="mt-3 grid grid-cols-3 gap-2">
           {(ups.data ?? []).map((u) => u.media ? (
             <a key={u.id} href={u.media.original_url} target="_blank" rel="noreferrer">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
+              { }
               <img src={u.media.thumb_url} alt={u.caption ?? ""} className="aspect-square w-full rounded object-cover" />
             </a>) : null)}
         </div>
@@ -544,6 +544,7 @@ export function PortalApp() {
       else { setError(e); setState("ready"); }
     }
   }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the portal data once on mount
   useEffect(() => { void load(); }, [load]);
 
   const signOut = async () => {
@@ -573,7 +574,7 @@ export function PortalApp() {
     <div className="min-h-dvh bg-canvas">
       <header className="no-print sticky top-0 z-10 flex items-center justify-between gap-3 bg-sidebar px-4 py-3 text-white">
         <div className="flex items-center gap-3">
-          {dash?.organization.logo_url ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={dash.organization.logo_url} alt="" className="h-8 rounded bg-white p-0.5" /> : <Brand compact />}
+          {dash?.organization.logo_url ? <img src={dash.organization.logo_url} alt="" className="h-8 rounded bg-white p-0.5" /> : <Brand compact />}
           {dash?.organization.display_name ? <span className="hidden text-sm text-[#c8cbbf] sm:inline">{dash.organization.display_name}</span> : null}
         </div>
         <div className="flex items-center gap-3">
