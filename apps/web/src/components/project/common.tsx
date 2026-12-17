@@ -24,8 +24,10 @@ export function clean<T extends Record<string, unknown>>(o: T): Record<string, u
 }
 
 /** Small form-state helper: `const [f, set, setF] = useForm({...})` then `onChange={set("field")}`. */
+type Widen<T> = { [K in keyof T]: T[K] extends boolean ? boolean : string };
+
 export function useForm<T extends Record<string, string | boolean>>(initial: T) {
-  const [f, setF] = useState<T>(initial);
+  const [f, setF] = useState<Widen<T>>(initial as Widen<T>);
   const set = (k: keyof T) => (e: { target: { value: string; type?: string; checked?: boolean } }) =>
     setF((prev) => ({ ...prev, [k]: e.target.type === "checkbox" ? Boolean(e.target.checked) : e.target.value }));
   return [f, set, setF] as const;
