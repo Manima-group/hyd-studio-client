@@ -21,7 +21,7 @@ from hyd.core.errors import Validation
 from hyd.core.security import new_code, new_token, token_hash
 from hyd.core.serialize import dump
 from hyd.db import get_db, utcnow
-from hyd.models import AccessGrant, ClientSession, ShareLog
+from hyd.models import AccessGrant, ClientFeedback, ClientSession, DecisionRequest, MediaAsset, ShareLog
 
 router = APIRouter(tags=["client-access"])
 
@@ -206,3 +206,53 @@ def dial(body: DialIn, p: Principal = Depends(principal), db: Session = Depends(
     db.add(ShareLog(project_id=body.project_id, user_id=p.id, channel="dial", purpose=body.purpose[:60]))
     db.commit()
     return {"url": f"tel:+{phone}"}
+
+
+# ---------------------------------------------------------------- client input inbox (staff side)
+CLIENT_INBOX_PERMS = ("client_access.manage", "projects.manage", "updates.publish")
+
+
+@router.get("/projects/{pid}/client-feedback")
+def list_client_feedback(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    ensure_project(db, p, pid, *CLIENT_INBOX_PERMS)
+    rows = db.scalars(select(ClientFeedback).where(ClientFeedback.project_id == pid)
+                      .order_by(ClientFeedback.created_at.desc()))
+    return [dump(f) for f in rows]
+
+
+class FeedbackReply(BaseModel):
+    response: str = Field(min_length=1, max_length=4000)
+    close: bool = False
+
+
+@router.post("/client-feedback/{fid}/respond")
+def respond_feedback(fid: uuid.UUID, body: FeedbackReply, p: Principal = Depends(principal),
+                     db: Session = Depends(get_db)):
+    """The reply is shown to the client in the portal; nothing is sent outside the app."""
+    f, authority = load_scoped(db, p, ClientFeedback, fid, *CLIENT_INBOX_PERMS)
+    if f.status == "closed":
+        raise Validation("This feedback is closed", code="invalid_state")
+    f.response, f.handled_by = body.response.strip(), p.id
+    f.status = "closed" if body.close else "acknowledged"
+    audit(db, "client_feedback.responded", "client_feedback", f.id, actor=p, authority=authority,
+          project_id=f.project_id, closed=body.close)
+    db.commit()
+    return dump(f)
+
+
+@router.get("/projects/{pid}/client-uploads")
+def list_client_uploads(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    from hyd.routers.media import media_out
+
+    ensure_project(db, p, pid, *CLIENT_INBOX_PERMS, "design.manage")
+    rows = db.scalars(select(MediaAsset).where(MediaAsset.project_id == pid, MediaAsset.uploaded_by_grant.is_not(None))
+                      .order_by(MediaAsset.created_at.desc()))
+    return [media_out(db, m) for m in rows]
+
+
+@router.get("/projects/{pid}/decision-requests")
+def list_decision_requests(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    ensure_project(db, p, pid)
+    rows = db.scalars(select(DecisionRequest).where(DecisionRequest.project_id == pid)
+                      .order_by(DecisionRequest.created_at.desc()))
+    return [dump(d) for d in rows]

@@ -190,7 +190,7 @@ export function EstimatesTab({ project, reload }: TabProps) {
       <Modal open={editing !== null} onClose={() => setEditing(null)} wide
         title={editing === "settings" ? t("estimate.settings") : editing === "new" ? t("estimate.add_line") : t("common.edit")}>
         {est && editing === "settings" ? <Settings est={est} onDone={() => { setEditing(null); list.reload(); }} /> :
-          est && editing !== null ? <LineForm est={est} line={editing === "new" ? undefined : editing} onDone={() => { setEditing(null); list.reload(); }} /> : null}
+          est && editing !== null ? <LineForm est={est} line={editing === "new" ? undefined : (editing as ELine)} onDone={() => { setEditing(null); list.reload(); }} /> : null}
       </Modal>
     </div>
   );

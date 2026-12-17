@@ -158,3 +158,22 @@ def test_reports_respect_permissions_and_csv_is_safe(make_user, project, db):
     ok(owner.get("/dashboard"))
     ok(worker.get("/dashboard"))
     ok(owner.get("/approvals"))
+
+
+def test_staff_sees_and_answers_client_feedback(app, make_user, project):
+    owner, manager = make_user("owner"), make_user("manager")
+    pr = project(manager)
+    g = ok(owner.post(f"/projects/{pr.id}/access-grants", json={"label": "Client"}), 201)
+    c = TestClient(app)
+    csrf = ok(c.post("/api/v1/portal/verify", json={"token": g["access_url"].rsplit("/", 1)[1], "code": g["code"]}))["csrf_token"]
+    ok(c.post("/api/v1/portal/feedback", json={"message": "Please check the balcony light"}, headers={"x-csrf-token": csrf}), 201)
+    fb = ok(manager.get(f"/projects/{pr.id}/client-feedback"))
+    assert len(fb) == 1 and fb[0]["status"] == "new"
+    ok(manager.post(f"/client-feedback/{fb[0]['id']}/respond", json={"response": "Scheduled for tomorrow"}))
+    mine = ok(c.get("/api/v1/portal/feedback"))
+    assert mine[0]["response"] == "Scheduled for tomorrow"
+    # a worker on another project cannot read it
+    outsider = make_user("manager")
+    assert outsider.get(f"/projects/{pr.id}/client-feedback").status_code == 404
+    assert ok(manager.get(f"/projects/{pr.id}/client-uploads")) == []
+    assert ok(manager.get(f"/projects/{pr.id}/decision-requests")) == []

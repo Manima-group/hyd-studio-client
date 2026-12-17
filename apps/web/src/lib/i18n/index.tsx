@@ -64,6 +64,12 @@ export function useI18n(): Ctx {
   return ctx;
 }
 
+/** Translates a key, or returns the server-provided text when the key has no translation (e.g. custom labels). */
+export function tOr(t: TFunc, key: string, fallback: string): string {
+  const s = t(key);
+  return s === (key.split(".").pop() ?? key).replace(/_/g, " ") ? fallback : s;
+}
+
 /** Translates an API error into the user's language (falls back to the server's English message). */
 export function errorText(t: TFunc, err: unknown): string {
   const e = err as { messageKey?: string; message?: string; code?: string };
