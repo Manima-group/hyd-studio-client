@@ -1,0 +1,85 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+
+import { ApiError, api, setCsrf } from "@/lib/api";
+import { useI18n, type Locale } from "@/lib/i18n";
+
+export type Me = {
+  id: string;
+  email: string;
+  display_name: string;
+  locale: Locale;
+  roles: string[];
+  permissions: string[];
+  modules: string[];
+  project_permissions: Record<string, string[]>;
+  mfa_enabled: boolean;
+  mfa_pending: boolean;
+  mfa_setup_required: boolean;
+  must_change_password: boolean;
+  csrf_token: string;
+};
+
+type Ctx = {
+  me: Me | null;
+  loading: boolean;
+  refresh: () => Promise<Me | null>;
+  can: (perm: string, projectId?: string) => boolean;
+  canAny: (perms: string[], projectId?: string) => boolean;
+  signOut: () => Promise<void>;
+};
+
+const SessionContext = createContext<Ctx | null>(null);
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [me, setMe] = useState<Me | null>(null);
+  const [loading, setLoading] = useState(true);
+  const { setLocale } = useI18n();
+
+  const refresh = useCallback(async () => {
+    try {
+      const m = await api.get<Me>("/me");
+      setCsrf(m.csrf_token);
+      setMe(m);
+      return m;
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setMe(null);
+      else throw e;
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh().then((m) => {
+      if (m?.locale && !window.localStorage.getItem("hyd.locale")) setLocale(m.locale);
+    }).catch(() => setLoading(false));
+  }, [refresh, setLocale]);
+
+  const can = useCallback((perm: string, projectId?: string) => {
+    if (!me) return false;
+    if (projectId && me.project_permissions[projectId]?.includes(perm)) return true;
+    return me.permissions.includes(perm);
+  }, [me]);
+  const canAny = useCallback((perms: string[], projectId?: string) => perms.some((p) => can(p, projectId)), [can]);
+
+  const signOut = useCallback(async () => {
+    try {
+      await api.post("/auth/logout");
+    } finally {
+      setMe(null);
+      setCsrf("");
+      window.location.assign("/login");
+    }
+  }, []);
+
+  return <SessionContext.Provider value={{ me, loading, refresh, can, canAny, signOut }}>{children}</SessionContext.Provider>;
+}
+
+export function useSession(): Ctx {
+  const ctx = useContext(SessionContext);
+  if (!ctx) throw new Error("useSession outside SessionProvider");
+  return ctx;
+}

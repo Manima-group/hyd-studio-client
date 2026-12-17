@@ -1,0 +1,398 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import { ActionButton, ACTIONS_ROW, DataTable, Grid, MediaUploader, clean, useForm, type Media, type TabProps } from "@/components/project/common";
+import {
+  Button, Check, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+} from "@/components/ui";
+import { api } from "@/lib/api";
+import { fmtDate, fmtDateTime, inr, qty } from "@/lib/format";
+import { useTaxRates } from "@/lib/hooks";
+import { LOCALES, useI18n } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
+
+type QLine = {
+  id?: string; group_name: string; description: string; specification: string | null; brand: string | null; dimensions: string | null;
+  unit: string; quantity: string; rate: string; discount_percent: string; tax_rate_id: string | null; image_media_id: string | null;
+  source_measurement_line_id: string | null; is_package: boolean; computed?: Record<string, string>; unit_label?: string;
+};
+type Milestone = { label: string; percent: string | null; amount: string | null; due_note: string | null; due_date: string | null };
+type Totals = { gross: string; discount: string; fees: string; net: string; tax: string; total: string; tax_breakdown: Record<string, string> };
+type Response = {
+  id: string; action: string; note: string | null; proposed_total: string | null; referenced_line_ids: string[]; created_at: string;
+  handled_at: string | null; staff_reply: string | null; recorded_by: string | null;
+};
+export type QVersion = {
+  id: string; quotation_id: string; number: string; title: string; revision: number; status: string; status_reason: string | null;
+  buyer: Record<string, string | null>; seller: Record<string, string | null>; site_label: string | null; quote_date: string | null;
+  valid_until: string | null; timeline_text: string | null; tax_mode: string; no_tax_reason: string | null; show_tax_summary: boolean;
+  discount_percent: string; discount_amount: string; fees: string; fees_label: string | null; terms: string | null; exclusions: string | null;
+  warranty_text: string | null; notes: string | null; locale: string; pricing_mode: string; has_pdf: boolean; issued_at: string | null;
+  accepted_at: string | null; row_version: number; responses: Response[];
+  snapshot: { lines: QLine[]; milestones: Milestone[]; totals: Totals; warnings?: string[] };
+};
+type Series = { id: string; number: string; title: string; versions: { id: string; revision: number; status: string; total: string | null; issued_at: string | null; valid_until: string | null }[] };
+type Request = Response & { number: string; revision: number; version_status: string; version_id: string; project_id: string };
+type Terms = { id: string; name: string; locale: string; status: string };
+type Survey = { id: string; revision: number; status: string };
+
+const toLine = (l: QLine): QLine => ({
+  group_name: l.group_name ?? "General", description: l.description, specification: l.specification ?? null, brand: l.brand ?? null,
+  dimensions: l.dimensions ?? null, unit: l.unit, quantity: String(l.quantity), rate: String(l.rate), discount_percent: String(l.discount_percent ?? "0"),
+  tax_rate_id: l.tax_rate_id ?? null, image_media_id: l.image_media_id ?? null, source_measurement_line_id: l.source_measurement_line_id ?? null,
+  is_package: Boolean(l.is_package),
+});
+
+function HeaderForm({ v, onDone }: { v: QVersion; onDone: () => void }) {
+  const { t } = useI18n();
+  const taxes = useTaxRates();
+  const { run, busy, fieldErrors } = useAction();
+  const [f, set] = useForm({
+    buyer_name: v.buyer?.name ?? "", buyer_phone: v.buyer?.phone ?? "", buyer_email: v.buyer?.email ?? "", buyer_gstin: v.buyer?.gstin ?? "",
+    buyer_address: v.buyer?.address ?? "", site_label: v.site_label ?? "", quote_date: v.quote_date ?? "", valid_until: v.valid_until ?? "",
+    timeline_text: v.timeline_text ?? "", tax_mode: v.tax_mode, no_tax_reason: v.no_tax_reason ?? "", show_tax_summary: v.show_tax_summary,
+    discount_percent: v.discount_percent, discount_amount: v.discount_amount, fees: v.fees, fees_label: v.fees_label ?? "", fee_tax_rate_id: "",
+    terms: v.terms ?? "", exclusions: v.exclusions ?? "", warranty_text: v.warranty_text ?? "", notes: v.notes ?? "", locale: v.locale,
+  });
+  return (
+    <form className="grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
+      e.preventDefault();
+      const { buyer_name, buyer_phone, buyer_email, buyer_gstin, buyer_address, fee_tax_rate_id, ...rest } = f;
+      const body = {
+        ...clean(rest), buyer: { name: buyer_name, phone: buyer_phone || null, email: buyer_email || null, gstin: buyer_gstin || null, address: buyer_address || null },
+        ...(fee_tax_rate_id ? { fee_tax_rate_id } : {}), row_version: v.row_version,
+      };
+      if (await run(() => api.patch(`/quotation-versions/${v.id}`, body), t("common.saved"))) onDone();
+    }}>
+      <TextField label={t("quote.buyer_name")} required value={f.buyer_name} onChange={set("buyer_name")} error={fieldErrors["buyer.name"]} />
+      <TextField label={t("common.phone")} value={f.buyer_phone} onChange={set("buyer_phone")} />
+      <TextField label={t("common.email")} type="email" value={f.buyer_email} onChange={set("buyer_email")} />
+      <TextField label={t("common.gstin")} value={f.buyer_gstin} onChange={set("buyer_gstin")} />
+      <TextField className="sm:col-span-2" label={t("quote.buyer_address")} value={f.buyer_address} onChange={set("buyer_address")} />
+      <TextField className="sm:col-span-2" label={t("quote.site")} value={f.site_label} onChange={set("site_label")} />
+      <TextField label={t("quote.date")} type="date" value={f.quote_date} onChange={set("quote_date")} />
+      <TextField label={t("quote.valid_until")} type="date" value={f.valid_until} onChange={set("valid_until")} error={fieldErrors.valid_until} />
+      <SelectField label={t("quote.tax_mode")} value={f.tax_mode} onChange={set("tax_mode")}
+        options={["exclusive", "inclusive", "none"].map((m) => ({ value: m, label: t(`tax_mode.${m}`) }))} error={fieldErrors.tax_mode} />
+      {f.tax_mode === "none" ? <TextField label={t("quote.no_tax_reason")} required value={f.no_tax_reason} onChange={set("no_tax_reason")} error={fieldErrors.no_tax_reason} /> :
+        <Check label={t("quote.show_tax_summary")} checked={Boolean(f.show_tax_summary)} onChange={set("show_tax_summary")} />}
+      <TextField label={t("quote.discount_percent")} type="number" min="0" max="100" step="0.01" value={f.discount_percent} onChange={set("discount_percent")} />
+      <TextField label={t("quote.discount_amount")} type="number" min="0" step="0.01" value={f.discount_amount} onChange={set("discount_amount")} />
+      <TextField label={t("quote.fees")} type="number" min="0" step="0.01" value={f.fees} onChange={set("fees")} />
+      <TextField label={t("quote.fees_label")} value={f.fees_label} onChange={set("fees_label")} />
+      <SelectField label={t("quote.fee_tax")} value={f.fee_tax_rate_id} onChange={set("fee_tax_rate_id")} placeholder={t("common.unchanged")}
+        options={taxes.map((x) => ({ value: x.id, label: x.name }))} />
+      <SelectField label={t("common.language")} value={f.locale} onChange={set("locale")} options={LOCALES.map((l) => ({ value: l.code, label: l.label }))} />
+      <TextArea className="sm:col-span-2" label={t("quote.timeline")} value={f.timeline_text} onChange={set("timeline_text")} />
+      <TextArea className="sm:col-span-2" label={t("quote.terms")} rows={5} value={f.terms} onChange={set("terms")} />
+      <TextArea label={t("quote.exclusions")} value={f.exclusions} onChange={set("exclusions")} />
+      <TextArea label={t("quote.warranty")} value={f.warranty_text} onChange={set("warranty_text")} />
+      <TextArea className="sm:col-span-2" label={t("quote.notes")} value={f.notes} onChange={set("notes")} />
+      <Button type="submit" busy={busy} className="sm:col-span-2">{t("common.save")}</Button>
+    </form>
+  );
+}
+
+function LinesEditor({ v, projectId, onDone }: { v: QVersion; projectId: string; onDone: () => void }) {
+  const { t } = useI18n();
+  const taxes = useTaxRates();
+  const { run, busy } = useAction();
+  const [lines, setLines] = useState<QLine[]>(v.snapshot.lines.map(toLine));
+  const blank: QLine = { group_name: lines[lines.length - 1]?.group_name ?? "General", description: "", specification: null, brand: null, dimensions: null,
+    unit: "nos", quantity: "1", rate: "0", discount_percent: "0", tax_rate_id: taxes[0]?.id ?? null, image_media_id: null, source_measurement_line_id: null, is_package: false };
+  const set = (i: number, k: keyof QLine, val: string | null) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: val } : l)));
+  const move = (i: number, d: number) => {
+    const j = i + d;
+    if (j < 0 || j >= lines.length) return;
+    const next = [...lines];
+    [next[i], next[j]] = [next[j], next[i]];
+    setLines(next);
+  };
+  return (
+    <div className="grid gap-3">
+      {lines.map((l, i) => (
+        <div key={i} className="grid grid-cols-2 gap-2 rounded-lg border border-line p-2 sm:grid-cols-6">
+          <TextField label={t("quote.group")} value={l.group_name} onChange={(e) => set(i, "group_name", e.target.value)} />
+          <TextField className="col-span-2 sm:col-span-3" label={t("common.description")} required value={l.description} onChange={(e) => set(i, "description", e.target.value)} />
+          <TextField label={t("quote.brand")} value={l.brand ?? ""} onChange={(e) => set(i, "brand", e.target.value || null)} />
+          <TextField label={t("quote.dimensions")} value={l.dimensions ?? ""} onChange={(e) => set(i, "dimensions", e.target.value || null)} />
+          <TextField label={t("common.unit")} required value={l.unit} onChange={(e) => set(i, "unit", e.target.value)} />
+          <TextField label={t("common.quantity")} type="number" min="0" step="any" required value={l.quantity} onChange={(e) => set(i, "quantity", e.target.value)} />
+          <TextField label={t("common.rate")} type="number" min="0" step="0.01" required value={l.rate} onChange={(e) => set(i, "rate", e.target.value)} />
+          <TextField label={t("quote.line_discount")} type="number" min="0" max="100" step="0.01" value={l.discount_percent} onChange={(e) => set(i, "discount_percent", e.target.value)} />
+          <SelectField label={t("common.tax")} value={l.tax_rate_id ?? ""} onChange={(e) => set(i, "tax_rate_id", e.target.value || null)} placeholder={t("common.none")}
+            options={taxes.map((x) => ({ value: x.id, label: x.name }))} />
+          <TextArea className="col-span-2 sm:col-span-4" rows={2} label={t("measure.specification")} value={l.specification ?? ""} onChange={(e) => set(i, "specification", e.target.value || null)} />
+          <div className="col-span-2 flex flex-wrap items-end gap-1.5">
+            <MediaUploader projectId={projectId} kind="reference" accept="image/*" multiple={false} label={l.image_media_id ? t("quote.replace_image") : t("quote.add_image")}
+              onUploaded={(m: Media[]) => set(i, "image_media_id", m[0].id)} />
+            <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => move(i, -1)} aria-label={t("common.move_up")}>↑</Button>
+            <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => move(i, 1)} aria-label={t("common.move_down")}>↓</Button>
+            <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => setLines(lines.filter((_, j) => j !== i))}>{t("common.remove")}</Button>
+          </div>
+        </div>
+      ))}
+      <div className={ACTIONS_ROW}>
+        <Button variant="secondary" onClick={() => setLines([...lines, blank])}>{t("common.add_line")}</Button>
+        <Button busy={busy} onClick={async () => {
+          if (await run(() => api.put(`/quotation-versions/${v.id}/lines`, { lines, row_version: v.row_version }), t("common.saved"))) onDone();
+        }}>{t("quote.save_lines")}</Button>
+      </div>
+    </div>
+  );
+}
+
+function PackageForm({ v, onDone }: { v: QVersion; onDone: () => void }) {
+  const { t } = useI18n();
+  const taxes = useTaxRates();
+  const { run, busy } = useAction();
+  const [f, set] = useForm({ area: "", unit: "sq_ft", rate: "", description: "", tax_rate_id: "" });
+  useEffect(() => { if (!f.tax_rate_id && taxes[0]) set("tax_rate_id")({ target: { value: taxes[0].id } }); }, [taxes]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <form className="grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
+      e.preventDefault();
+      if (await run(() => api.post(`/quotation-versions/${v.id}/package`, clean(f)), t("common.saved"))) onDone();
+    }}>
+      <p className="muted sm:col-span-2">{t("quote.package_hint")}</p>
+      <TextField label={t("quote.area")} type="number" min="0" step="any" required value={f.area} onChange={set("area")} />
+      <SelectField label={t("common.unit")} value={f.unit} onChange={set("unit")} options={["sq_ft", "sq_m"].map((u) => ({ value: u, label: t(`unit.${u}`) }))} />
+      <TextField label={t("quote.rate_per_unit")} type="number" min="0" step="0.01" required value={f.rate} onChange={set("rate")} />
+      <SelectField label={t("common.tax")} value={f.tax_rate_id} onChange={set("tax_rate_id")} placeholder={t("common.none")} options={taxes.map((x) => ({ value: x.id, label: x.name }))} />
+      <TextArea className="sm:col-span-2" label={t("common.description")} required value={f.description} onChange={set("description")} />
+      <Button type="submit" busy={busy} className="sm:col-span-2">{t("common.save")}</Button>
+    </form>
+  );
+}
+
+function ImportForm({ v, projectId, onDone }: { v: QVersion; projectId: string; onDone: () => void }) {
+  const { t } = useI18n();
+  const { run, busy } = useAction();
+  const surveys = useLoad((s) => api.get<Survey[]>(`/projects/${projectId}/surveys`, s), [projectId]);
+  const [sid, setSid] = useState("");
+  const [mode, setMode] = useState("replace");
+  const usable = (surveys.data ?? []).filter((s) => ["verified", "published"].includes(s.status));
+  return (
+    <form className="grid gap-3" onSubmit={async (e) => {
+      e.preventDefault();
+      if (await run(() => api.post(`/quotation-versions/${v.id}/import-boq`, { survey_id: sid, mode }), t("quote.imported"))) onDone();
+    }}>
+      {usable.length === 0 ? <Empty>{t("quote.no_verified_survey")}</Empty> : <>
+        <SelectField label={t("quote.survey")} required value={sid} onChange={(e) => setSid(e.target.value)} placeholder={t("common.choose")}
+          options={usable.map((s) => ({ value: s.id, label: t("measure.revision", { n: s.revision }) }))} />
+        <SelectField label={t("quote.import_mode")} value={mode} onChange={(e) => setMode(e.target.value)}
+          options={["replace", "append"].map((m) => ({ value: m, label: t(`quote.mode_${m}`) }))} />
+        <Button type="submit" busy={busy}>{t("quote.import")}</Button>
+      </>}
+    </form>
+  );
+}
+
+function MilestonesForm({ v, onDone }: { v: QVersion; onDone: () => void }) {
+  const { t } = useI18n();
+  const { run, busy } = useAction();
+  const [ms, setMs] = useState<Milestone[]>(v.snapshot.milestones.length ? v.snapshot.milestones.map((m) => ({
+    label: m.label, percent: m.percent, amount: m.amount, due_note: m.due_note, due_date: m.due_date })) : [{ label: "", percent: "", amount: null, due_note: "", due_date: null }]);
+  const set = (i: number, k: keyof Milestone, val: string) => setMs(ms.map((m, j) => (j === i ? { ...m, [k]: val || null } : m)));
+  const totalPct = ms.reduce((s, m) => s + Number(m.percent || 0), 0);
+  return (
+    <div className="grid gap-3">
+      {ms.map((m, i) => (
+        <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_90px_120px_1fr_140px_auto] sm:items-end">
+          <TextField label={t("quote.milestone")} required value={m.label} onChange={(e) => set(i, "label", e.target.value)} />
+          <TextField label="%" type="number" min="0" max="100" step="0.001" value={m.percent ?? ""} disabled={Boolean(m.amount)} onChange={(e) => set(i, "percent", e.target.value)} />
+          <TextField label={t("common.amount")} type="number" min="0" step="0.01" value={m.amount ?? ""} disabled={Boolean(m.percent)} onChange={(e) => set(i, "amount", e.target.value)} />
+          <TextField label={t("quote.due_note")} value={m.due_note ?? ""} onChange={(e) => set(i, "due_note", e.target.value)} />
+          <TextField label={t("common.due_date")} type="date" value={m.due_date ?? ""} onChange={(e) => set(i, "due_date", e.target.value)} />
+          <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => setMs(ms.filter((_, j) => j !== i))}>{t("common.remove")}</Button>
+        </div>
+      ))}
+      <p className={totalPct > 100 ? "text-bad" : "muted"}>{t("quote.milestone_total", { pct: totalPct.toFixed(2) })}</p>
+      <div className={ACTIONS_ROW}>
+        <Button variant="secondary" onClick={() => setMs([...ms, { label: "", percent: "", amount: null, due_note: "", due_date: null }])}>{t("quote.add_milestone")}</Button>
+        <Button busy={busy} onClick={async () => {
+          const body = { milestones: ms.filter((m) => m.label).map((m) => ({ ...m, percent: m.percent || null, amount: m.amount || null })) };
+          if (await run(() => api.put(`/quotation-versions/${v.id}/milestones`, body), t("common.saved"))) onDone();
+        }}>{t("common.save")}</Button>
+      </div>
+    </div>
+  );
+}
+
+function OfflineAcceptance({ v, projectId, onDone }: { v: QVersion; projectId: string; onDone: () => void }) {
+  const { t } = useI18n();
+  const { run, busy } = useAction();
+  const [evidence, setEvidence] = useState<Media | null>(null);
+  const [note, setNote] = useState("");
+  return (
+    <form className="grid gap-3" onSubmit={async (e) => {
+      e.preventDefault();
+      if (await run(() => api.post(`/quotation-versions/${v.id}/record-acceptance`, { evidence_media_id: evidence?.id, note: note || null, row_version: v.row_version }),
+        t("quote.acceptance_recorded"))) onDone();
+    }}>
+      <p className="muted">{t("quote.offline_hint")}</p>
+      <MediaUploader projectId={projectId} kind="evidence" multiple={false} label={t("quote.signed_copy")} onUploaded={(m) => setEvidence(m[0])} />
+      {evidence ? <p className="muted">{evidence.original_name}</p> : null}
+      <TextArea label={t("common.note")} value={note} onChange={(e) => setNote(e.target.value)} />
+      <Button type="submit" busy={busy} disabled={!evidence}>{t("quote.record_acceptance")}</Button>
+    </form>
+  );
+}
+
+function VersionView({ vid, project, onChange }: { vid: string; project: TabProps["project"]; onChange: () => void }) {
+  const { t, locale } = useI18n();
+  const { can } = useSession();
+  const res = useLoad((s) => api.get<QVersion>(`/quotation-versions/${vid}`, s), [vid]);
+  const [dialog, setDialog] = useState<"header" | "lines" | "package" | "import" | "milestones" | "accept" | null>(null);
+  if (res.error) return <ErrorNote error={res.error} onRetry={res.reload} />;
+  if (!res.data) return <Loading />;
+  const v = res.data;
+  const manage = can("quote.manage", project.id);
+  const draft = v.status === "draft" && manage;
+  const tot = v.snapshot.totals;
+  const done = () => { setDialog(null); res.reload(); onChange(); };
+  const groups = Array.from(new Set(v.snapshot.lines.map((l) => l.group_name)));
+  return (
+    <>
+      <Panel title={<>{v.number} · {t("quote.revision", { n: v.revision })}</>} actions={<div className={ACTIONS_ROW}>
+        <StatusTag status={v.status} />
+        {draft ? <>
+          <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setDialog("header")}>{t("quote.edit_header")}</Button>
+          <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setDialog("lines")}>{t("quote.edit_lines")}</Button>
+          <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setDialog("package")}>{t("quote.package")}</Button>
+          <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setDialog("import")}>{t("quote.import_boq")}</Button>
+          <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setDialog("milestones")}>{t("quote.milestones")}</Button>
+          <a className="btn-ghost min-h-8 px-2.5 text-xs" href={`/api/v1/quotation-versions/${v.id}/pdf?inline=true`} target="_blank" rel="noreferrer">{t("quote.draft_pdf")}</a>
+          {v.snapshot.lines.length ? <ActionButton path={`/quotation-versions/${v.id}/submit-review`} label={t("common.submit_for_review")} variant="primary" onDone={done} /> : null}
+        </> : null}
+        {v.status === "review" ? <>
+          {manage ? <ActionButton path={`/quotation-versions/${v.id}/return-to-draft`} label={t("quote.back_to_draft")} onDone={done} /> : null}
+          {can("quote.issue", project.id) ? <ActionButton path={`/quotation-versions/${v.id}/issue`} label={t("quote.issue")} variant="primary"
+            confirm={t("quote.issue_confirm")} onDone={done} /> : null}
+        </> : null}
+        {v.has_pdf ? <a className="btn-secondary min-h-8 px-2.5 text-xs" href={`/api/v1/quotation-versions/${v.id}/pdf`} target="_blank" rel="noreferrer">{t("common.pdf")}</a> : null}
+        {["issued", "correction_requested", "new_requested", "expired", "withdrawn"].includes(v.status) && manage ?
+          <ActionButton path={`/quotation-versions/${v.id}/revise`} label={t("quote.revise")} variant="primary" onDone={done} /> : null}
+        {v.status === "issued" && can("quote.issue", project.id) ? <>
+          <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setDialog("accept")}>{t("quote.record_acceptance")}</Button>
+          <ActionButton path={`/quotation-versions/${v.id}/expire`} label={t("quote.expire")} variant="ghost" onDone={done} />
+        </> : null}
+        {["draft", "review", "issued", "correction_requested", "new_requested"].includes(v.status) && can("quote.issue", project.id) ?
+          <ActionButton path={`/quotation-versions/${v.id}/withdraw`} label={t("quote.withdraw")} reason={t("common.reason")} variant="ghost" onDone={done} /> : null}
+      </div>}>
+        <p className="muted">{v.title} · {t("quote.date")}: {fmtDate(v.quote_date, locale)} · {t("quote.valid_until")}: {fmtDate(v.valid_until, locale)}
+          {v.issued_at ? ` · ${t("quote.issued_at")}: ${fmtDateTime(v.issued_at, locale)}` : ""}</p>
+        <p className="muted">{t("quote.buyer_name")}: {v.buyer?.name ?? "—"} · {v.site_label}</p>
+        {v.snapshot.warnings?.length ? <ul className="notice mt-2 list-disc pl-5">{v.snapshot.warnings.map((w) => <li key={w}>{w}</li>)}</ul> : null}
+        {v.status_reason ? <p className="notice mt-2">{v.status_reason}</p> : null}
+        <div className="mt-3">
+          {v.snapshot.lines.length === 0 ? <Empty>{t("quote.no_lines")}</Empty> : groups.map((g) => (
+            <div key={g} className="mb-3">
+              <h3 className="mb-1 text-xs font-bold tracking-wide text-muted uppercase">{g}</h3>
+              <DataTable head={[t("common.description"), t("common.quantity"), t("common.rate"), t("common.tax"), t("common.amount")]}
+                rows={v.snapshot.lines.filter((l) => l.group_name === g).map((l) => [
+                  <>{l.description}{l.specification ? <span className="muted block">{l.specification}</span> : null}
+                    {l.brand || l.dimensions ? <span className="muted block">{[l.brand, l.dimensions].filter(Boolean).join(" · ")}</span> : null}</>,
+                  `${qty(l.quantity)} ${l.unit_label ?? l.unit}`, inr(l.rate), l.computed ? inr(l.computed.tax) : "—", l.computed ? inr(l.computed.total) : "—"])} />
+            </div>
+          ))}
+        </div>
+      </Panel>
+      <Grid cols={4}>
+        <Metric label={t("common.net")} value={inr(tot.net)} hint={Number(tot.discount) ? `${t("quote.discount")}: ${inr(tot.discount)}` : undefined} />
+        <Metric label={t("common.tax")} value={inr(tot.tax)} hint={Object.entries(tot.tax_breakdown ?? {}).map(([r, a]) => `${r}%: ${inr(a)}`).join(" · ") || undefined} />
+        <Metric label={t("quote.fees")} value={inr(tot.fees)} />
+        <Metric label={t("common.total")} value={inr(tot.total)} />
+      </Grid>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title={t("quote.milestones")}>
+          {v.snapshot.milestones.length === 0 ? <Empty>{t("quote.no_milestones")}</Empty> : v.snapshot.milestones.map((m, i) => (
+            <Line key={i} title={m.label} hint={[m.due_note, m.due_date ? fmtDate(m.due_date, locale) : null].filter(Boolean).join(" · ")}
+              right={m.percent ? `${Number(m.percent)}%` : inr(m.amount)} />
+          ))}
+        </Panel>
+        <Panel title={t("quote.client_responses")}>
+          {v.responses.length === 0 ? <Empty>{t("quote.no_responses")}</Empty> : v.responses.map((r) => (
+            <Line key={r.id} title={<>{t(`quote_action.${r.action}`)} · {fmtDateTime(r.created_at, locale)}</>}
+              hint={<>{r.note}{r.proposed_total ? <span className="block">{t("quote.proposed_total")}: {inr(r.proposed_total)}</span> : null}
+                {r.recorded_by ? <span className="block italic">{t("quote.recorded_offline")}</span> : null}
+                {r.staff_reply ? <span className="block">{t("quote.reply")}: {r.staff_reply}</span> : null}</>} />
+          ))}
+        </Panel>
+      </div>
+      <Modal open={dialog !== null} onClose={() => setDialog(null)} wide title={dialog ? t(`quote.dialog_${dialog}`) : ""}>
+        {dialog === "header" ? <HeaderForm v={v} onDone={done} /> : null}
+        {dialog === "lines" ? <LinesEditor v={v} projectId={project.id} onDone={done} /> : null}
+        {dialog === "package" ? <PackageForm v={v} onDone={done} /> : null}
+        {dialog === "import" ? <ImportForm v={v} projectId={project.id} onDone={done} /> : null}
+        {dialog === "milestones" ? <MilestonesForm v={v} onDone={done} /> : null}
+        {dialog === "accept" ? <OfflineAcceptance v={v} projectId={project.id} onDone={done} /> : null}
+      </Modal>
+    </>
+  );
+}
+
+function Requests({ projectId }: { projectId: string }) {
+  const { t, locale } = useI18n();
+  const list = useLoad((s) => api.get<Request[]>("/quotation-requests", s).then((r) => r.filter((x) => x.project_id === projectId)), [projectId]);
+  if (list.error || !list.data?.length) return null;
+  return (
+    <Panel title={t("quote.requests")}>
+      {list.data.map((r) => (
+        <Line key={r.id} title={<>{r.number} R{r.revision} · {t(`quote_action.${r.action}`)}</>}
+          hint={<>{fmtDateTime(r.created_at, locale)} · {r.note}{r.proposed_total ? ` · ${t("quote.proposed_total")}: ${inr(r.proposed_total)}` : ""}</>}
+          right={<ActionButton path={`/quotation-responses/${r.id}/acknowledge`} label={t("quote.acknowledge")} reason={t("quote.reply")} reasonKey="reply" onDone={list.reload} />} />
+      ))}
+    </Panel>
+  );
+}
+
+export function QuotationsTab({ project, reload }: TabProps) {
+  const { t } = useI18n();
+  const { can } = useSession();
+  const { run, busy } = useAction();
+  const list = useLoad((s) => api.get<Series[]>(`/projects/${project.id}/quotations`, s), [project.id]);
+  const terms = useLoad((s) => (can("quote.manage", project.id) ? api.get<Terms[]>("/terms-templates?kind=quotation", s) : Promise.resolve([])), [project.id]);
+  const [sel, setSel] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [f, set] = useForm({ title: "", terms_template_id: "", locale: "en" });
+  if (list.error) return <ErrorNote error={list.error} onRetry={list.reload} />;
+  if (!list.data) return <Loading />;
+  const allVersions = list.data.flatMap((q) => q.versions.map((v) => ({ ...v, number: q.number })));
+  const current = sel ?? allVersions.sort((a, b) => b.revision - a.revision)[0]?.id ?? null;
+  return (
+    <div className="grid gap-4">
+      {can("quote.manage", project.id) || can("quote.issue", project.id) ? <Requests projectId={project.id} /> : null}
+      <Panel title={t("quote.title")} actions={can("quote.manage", project.id) && !project.accepted_quotation_version_id ?
+        <Button onClick={() => setCreating(true)}>{t("quote.new")}</Button> : null}>
+        {list.data.length === 0 ? <Empty>{t("quote.none")}</Empty> : list.data.map((q) => (
+          <div key={q.id} className="mb-2">
+            <strong className="text-[13px]">{q.number} · {q.title}</strong>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {q.versions.map((v) => (
+                <button key={v.id} type="button" onClick={() => setSel(v.id)}
+                  className={`rounded-full border px-3 py-1 text-xs ${current === v.id ? "border-ink bg-ink text-white" : "border-line"}`}>
+                  R{v.revision} · {t(`status.${v.status}`)}{v.total ? ` · ${inr(v.total)}` : ""}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </Panel>
+      {current ? <VersionView key={current} vid={current} project={project} onChange={() => { list.reload(); reload(); }} /> : null}
+      <Modal open={creating} onClose={() => setCreating(false)} title={t("quote.new")}>
+        <form className="grid gap-3" onSubmit={async (e) => {
+          e.preventDefault();
+          const r = await run(() => api.post<QVersion>(`/projects/${project.id}/quotations`, clean(f)), t("common.saved"));
+          if (r) { setCreating(false); setSel(r.id); list.reload(); }
+        }}>
+          <TextField label={t("quote.title_field")} required value={f.title} onChange={set("title")} />
+          <SelectField label={t("quote.terms_template")} value={f.terms_template_id} onChange={set("terms_template_id")} placeholder={t("common.none")}
+            options={(terms.data ?? []).filter((x) => x.status === "approved").map((x) => ({ value: x.id, label: `${x.name} (${x.locale})` }))} />
+          <SelectField label={t("common.language")} value={f.locale} onChange={set("locale")} options={LOCALES.map((l) => ({ value: l.code, label: l.label }))} />
+          <Button type="submit" busy={busy}>{t("common.create")}</Button>
+        </form>
+      </Modal>
+    </div>
+  );
+}

@@ -1,0 +1,443 @@
+"""Dashboard metrics, the personal approvals queue and permission-filtered reports with CSV export."""
+
+import csv
+import io
+import uuid
+from collections.abc import Callable
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session
+
+from hyd.config import get_settings
+from hyd.core.deps import Principal, audit, member_project_ids, principal, visible_project_filter
+from hyd.core.errors import NotFound, Validation
+from hyd.core.serialize import jsonable
+from hyd.db import get_db
+from hyd.models import (
+    AttendanceException,
+    AttendanceSession,
+    ChangeOrder,
+    Client,
+    DailyReport,
+    DecisionRequest,
+    DesignVersion,
+    Enquiry,
+    EstimateVersion,
+    ExpenseBill,
+    Invoice,
+    Material,
+    MaterialRequest,
+    Payment,
+    Project,
+    Publication,
+    PurchaseOrder,
+    QuotationResponse,
+    QuotationVersion,
+    ServiceTicket,
+    Snag,
+    StockMovement,
+    SurveyRevision,
+    Task,
+    User,
+    Vendor,
+    WarrantyItem,
+    WorkUpdate,
+)
+from hyd.routers.finance import finance_summary
+
+router = APIRouter(tags=["reports"])
+
+
+def _today_bounds() -> tuple[datetime, datetime]:
+    tz = ZoneInfo(get_settings().timezone)
+    start = datetime.combine(date.today(), time.min, tzinfo=tz)
+    return start, start + timedelta(days=1)
+
+
+def _scoped_projects(db: Session, p: Principal, perm: str | None = None) -> list[uuid.UUID]:
+    """Visible projects where the principal holds ``perm`` (globally or by project grant)."""
+    if p.has("projects.all"):
+        ids = list(db.scalars(select(Project.id)))
+    else:
+        ids = list(member_project_ids(db, p))
+    return [i for i in ids if perm is None or p.has(perm, i)]
+
+
+# ---------------------------------------------------------------- dashboard
+@router.get("/dashboard")
+def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    today = date.today()
+    vis = visible_project_filter(db, p, Project.id)
+    projects = db.scalars(select(Project).where(vis, Project.status.not_in(["archived", "cancelled"]))
+                          .order_by(Project.target_handover.nulls_last())).all()
+    rows = []
+    for pr in projects:
+        due = pr.revised_handover or pr.target_handover
+        overdue_tasks = db.scalar(select(func.count()).select_from(Task).where(
+            Task.project_id == pr.id, Task.status != "verified",
+            func.coalesce(Task.revised_due, Task.planned_due) < today))
+        rows.append({"id": pr.id, "code": pr.code, "title": pr.title, "status": pr.status,
+                     "progress": pr.published_progress, "handover": due, "overdue_tasks": overdue_tasks,
+                     "delayed": bool(due and due < today and pr.status not in ("handed_over",)) or overdue_tasks > 0})
+    out: dict = {"projects": rows, "metrics": {"active_projects": sum(1 for r in rows if r["status"] in (
+        "mobilizing", "active", "quality_inspection", "handover_ready")), "delayed_projects":
+        sum(1 for r in rows if r["delayed"])}}
+    if p.has("crm.manage"):
+        out["metrics"]["open_enquiries"] = db.scalar(select(func.count()).select_from(Enquiry).where(
+            Enquiry.status.not_in(["converted", "lost", "cancelled"])))
+        start, end = _today_bounds()
+        out["metrics"]["followups_due"] = db.scalar(select(func.count()).select_from(Enquiry).where(
+            Enquiry.status.not_in(["converted", "lost", "cancelled"]), Enquiry.next_followup_at < end))
+    fin_ids = _scoped_projects(db, p, "finance.view")
+    if fin_ids:
+        recv = db.execute(select(func.coalesce(func.sum(Invoice.total - Invoice.paid), 0),
+                                 func.coalesce(func.sum(Invoice.total - Invoice.paid).filter(Invoice.due_date < today), 0))
+                          .where(Invoice.project_id.in_(fin_ids),
+                                 Invoice.status.in_(["issued", "partially_paid"]))).one()
+        month_start = today.replace(day=1)
+        collected = db.scalar(select(func.coalesce(func.sum(Payment.amount), 0)).where(
+            Payment.project_id.in_(fin_ids), Payment.kind == "payment", Payment.status == "verified",
+            Payment.paid_on >= month_start))
+        pending = db.scalar(select(func.count()).select_from(Payment).where(
+            Payment.project_id.in_(fin_ids), Payment.status == "pending"))
+        contract = db.scalar(select(func.coalesce(func.sum(Project.contract_value), 0)).where(
+            Project.id.in_(fin_ids), Project.status.not_in(["cancelled", "archived"])))
+        out["finance"] = {"outstanding": recv[0], "overdue": recv[1], "collected_this_month": collected,
+                          "payments_pending_verification": pending, "contract_value": contract}
+    att_ids = _scoped_projects(db, p, "attendance.review")
+    if att_ids:
+        start, end = _today_bounds()
+        out["attendance"] = {
+            "checked_in_now": db.scalar(select(func.count()).select_from(AttendanceSession).where(
+                AttendanceSession.project_id.in_(att_ids), AttendanceSession.status == "open")),
+            "sessions_today": db.scalar(select(func.count()).select_from(AttendanceSession).where(
+                AttendanceSession.project_id.in_(att_ids), AttendanceSession.started_at >= start,
+                AttendanceSession.started_at < end)),
+            "open_exceptions": db.scalar(select(func.count()).select_from(AttendanceException).where(
+                AttendanceException.project_id.in_(att_ids), AttendanceException.status == "open")),
+        }
+    out["my"] = {
+        "tasks_open": db.scalar(select(func.count()).select_from(Task).where(
+            Task.assignee_id == p.id, Task.status.not_in(["verified"]))),
+        "tasks_overdue": db.scalar(select(func.count()).select_from(Task).where(
+            Task.assignee_id == p.id, Task.status != "verified",
+            func.coalesce(Task.revised_due, Task.planned_due) < today)),
+        "approvals": len(approvals_queue(db, p)),
+    }
+    return jsonable(out)
+
+
+# ---------------------------------------------------------------- approvals queue
+def _queue_items(db: Session, p: Principal, perm: str, model, cond, kind: str, label: Callable, link: Callable,
+                 actor_cols: tuple = ()) -> list[dict]:
+    ids = _scoped_projects(db, p, perm)
+    if not ids:
+        return []
+    out = []
+    for obj in db.scalars(select(model).where(model.project_id.in_(ids), cond).order_by(model.created_at).limit(200)):
+        if any(getattr(obj, c, None) == p.id for c in actor_cols):
+            continue  # segregation of duties: never queue your own submission
+        out.append({"kind": kind, "id": str(obj.id), "project_id": str(obj.project_id), "title": label(obj),
+                    "link": link(obj), "since": obj.created_at})
+    return out
+
+
+def approvals_queue(db: Session, p: Principal) -> list[dict]:
+    items: list[dict] = []
+    q = _queue_items
+    items += q(db, p, "tasks.verify", WorkUpdate, WorkUpdate.decision == "pending", "work_update",
+               lambda o: "Work update to verify", lambda o: f"/tasks/{o.task_id}", ("submitted_by", "on_behalf_of"))
+    items += q(db, p, "survey.verify", SurveyRevision, SurveyRevision.status == "submitted", "survey",
+               lambda o: f"Measurements revision {o.revision}", lambda o: f"/surveys/{o.id}", ("submitted_by",))
+    items += q(db, p, "estimate.approve", EstimateVersion, EstimateVersion.status == "submitted", "estimate",
+               lambda o: f"Estimate v{o.version}", lambda o: f"/estimates/{o.id}", ("submitted_by",))
+    items += q(db, p, "quote.issue", QuotationVersion, QuotationVersion.status == "review", "quotation",
+               lambda o: f"Quotation revision {o.revision}", lambda o: f"/quotations/{o.id}", ("prepared_by",))
+    items += q(db, p, "quote.manage", QuotationResponse, and_(QuotationResponse.action != "APPROVE",
+                                                              QuotationResponse.handled_at.is_(None)),
+               "quotation_request", lambda o: o.action.replace("_", " ").title(), lambda o: "/quotations/requests")
+    items += q(db, p, "design.publish", DesignVersion, DesignVersion.status == "review", "design",
+               lambda o: f"Design v{o.version}", lambda o: f"/designs/{o.design_id}", ("created_by",))
+    items += q(db, p, "changeorder.approve", ChangeOrder, ChangeOrder.status == "impact_estimated", "change_order",
+               lambda o: f"{o.number} · {o.title}", lambda o: f"/change-orders/{o.id}",
+               ("requested_by", "estimated_by"))
+    items += q(db, p, "materials.validate", MaterialRequest, MaterialRequest.status == "requested",
+               "material_request", lambda o: f"{o.number}", lambda o: f"/materials/requests/{o.id}",
+               ("requested_by",))
+    items += q(db, p, "materials.approve", MaterialRequest, MaterialRequest.status == "validated",
+               "material_request", lambda o: f"{o.number}", lambda o: f"/materials/requests/{o.id}",
+               ("requested_by", "validated_by"))
+    items += q(db, p, "procurement.manage", PurchaseOrder, PurchaseOrder.status == "draft", "purchase_order",
+               lambda o: f"{o.number}", lambda o: f"/purchase-orders/{o.id}", ("created_by",))
+    items += q(db, p, "bills.verify", ExpenseBill, ExpenseBill.status == "submitted", "bill",
+               lambda o: f"Bill {o.bill_number or ''} {o.vendor_name or ''}".strip(), lambda o: f"/bills/{o.id}",
+               ("submitted_by",))
+    items += q(db, p, "bills.review", ExpenseBill, ExpenseBill.status == "project_verified", "bill",
+               lambda o: f"Bill {o.bill_number or ''} {o.vendor_name or ''}".strip(), lambda o: f"/bills/{o.id}",
+               ("submitted_by", "project_verified_by"))
+    items += q(db, p, "bills.approve", ExpenseBill, ExpenseBill.status == "accounts_reviewed", "bill",
+               lambda o: f"Bill {o.bill_number or ''} {o.vendor_name or ''}".strip(), lambda o: f"/bills/{o.id}",
+               ("submitted_by", "accounts_reviewed_by"))
+    items += q(db, p, "payments.verify", Payment, Payment.status == "pending", "payment",
+               lambda o: f"Payment {o.amount} ({o.method})", lambda o: f"/payments/{o.id}", ("recorded_by",))
+    items += q(db, p, "payments.verify", Payment, Payment.status == "reversal_pending", "payment_reversal",
+               lambda o: f"Reversal of payment {o.amount}", lambda o: f"/payments/{o.id}",
+               ("recorded_by", "reversal_requested_by"))
+    items += q(db, p, "attendance.review", AttendanceException, AttendanceException.status == "open",
+               "attendance_exception", lambda o: f"Attendance: {o.kind.replace('_', ' ')}",
+               lambda o: f"/attendance/exceptions/{o.id}", ("user_id",))
+    items += q(db, p, "updates.publish", Publication, Publication.status == "pending", "publication",
+               lambda o: o.title or "Client update", lambda o: f"/projects/{o.project_id}/photos", ())
+    items += q(db, p, "updates.publish", DailyReport, DailyReport.status == "submitted", "daily_report",
+               lambda o: f"Daily report {o.report_date}", lambda o: f"/projects/{o.project_id}/updates",
+               ("author_id",))
+    items += q(db, p, "quality.verify", Snag, Snag.status == "corrected", "snag",
+               lambda o: f"Snag: {o.defect_type}", lambda o: f"/projects/{o.project_id}/quality", ("corrected_by",))
+    items.sort(key=lambda x: x["since"])
+    return items
+
+
+@router.get("/approvals")
+def approvals(p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    items = approvals_queue(db, p)
+    names = dict(db.execute(select(Project.id, Project.code)).all())
+    for i in items:
+        i["project_code"] = names.get(uuid.UUID(i["project_id"]))
+    return jsonable(items)
+
+
+# ---------------------------------------------------------------- reports
+REPORTS: dict[str, dict] = {}
+
+
+def report(key: str, title: str, perm: str):
+    def deco(fn):
+        REPORTS[key] = {"title": title, "perm": perm, "fn": fn}
+        return fn
+    return deco
+
+
+def _period(start: date | None, end: date | None) -> tuple[date, date]:
+    end = end or date.today()
+    start = start or end - timedelta(days=30)
+    if start > end:
+        raise Validation("Start date must be before end date", {"start": "invalid"})
+    return start, end
+
+
+@report("project_status", "Project status and delay", "projects.view")
+def r_project_status(db, ids, start, end):
+    today = date.today()
+    for pr in db.scalars(select(Project).where(Project.id.in_(ids)).order_by(Project.code)):
+        due = pr.revised_handover or pr.target_handover
+        tasks = db.execute(select(func.count(), func.count().filter(Task.status == "verified"),
+                                  func.count().filter(and_(Task.status != "verified",
+                                                           func.coalesce(Task.revised_due, Task.planned_due) < today)))
+                           .where(Task.project_id == pr.id)).one()
+        yield {"project": pr.code, "title": pr.title, "status": pr.status, "progress_pct": pr.published_progress,
+               "target_handover": pr.target_handover, "revised_handover": pr.revised_handover,
+               "days_late": max((today - due).days, 0) if due and pr.status != "handed_over" else 0,
+               "tasks": tasks[0], "verified_tasks": tasks[1], "overdue_tasks": tasks[2]}
+
+
+@report("tasks", "Task status", "projects.view")
+def r_tasks(db, ids, start, end):
+    names = dict(db.execute(select(User.id, User.display_name)).all())
+    codes = dict(db.execute(select(Project.id, Project.code)).all())
+    for t in db.scalars(select(Task).where(Task.project_id.in_(ids)).order_by(Task.project_id, Task.planned_due)):
+        yield {"project": codes[t.project_id], "task": t.title, "assignee": names.get(t.assignee_id),
+               "status": t.status, "priority": t.priority, "planned_due": t.planned_due, "revised_due": t.revised_due}
+
+
+@report("attendance", "Attendance", "attendance.review")
+def r_attendance(db, ids, start, end):
+    tz = ZoneInfo(get_settings().timezone)
+    s = datetime.combine(start, time.min, tzinfo=tz)
+    e = datetime.combine(end + timedelta(days=1), time.min, tzinfo=tz)
+    names = dict(db.execute(select(User.id, User.display_name)).all())
+    codes = dict(db.execute(select(Project.id, Project.code)).all())
+    for a in db.scalars(select(AttendanceSession).where(AttendanceSession.project_id.in_(ids),
+                                                        AttendanceSession.started_at >= s,
+                                                        AttendanceSession.started_at < e)
+                        .order_by(AttendanceSession.started_at)):
+        st, en = a.adjusted_start or a.started_at, a.adjusted_end or a.ended_at
+        hours = round(Decimal((en - st).total_seconds()) / 3600, 2) if en else None
+        yield {"date": st.astimezone(tz).date(), "person": names.get(a.user_id), "project": codes[a.project_id],
+               "check_in": st.astimezone(tz).strftime("%H:%M"),
+               "check_out": en.astimezone(tz).strftime("%H:%M") if en else None, "hours": hours,
+               "review_status": a.review_status}
+
+
+@report("materials", "Material consumption and stock", "procurement.manage")
+def r_materials(db, ids, start, end):
+    codes = dict(db.execute(select(Project.id, Project.code)).all())
+    rows = db.execute(select(StockMovement.project_id, Material.name, Material.unit, StockMovement.kind,
+                             func.sum(StockMovement.quantity))
+                      .join(Material, Material.id == StockMovement.material_id)
+                      .where(StockMovement.project_id.in_(ids), func.date(StockMovement.created_at) >= start,
+                             func.date(StockMovement.created_at) <= end)
+                      .group_by(StockMovement.project_id, Material.name, Material.unit, StockMovement.kind)
+                      .order_by(StockMovement.project_id, Material.name)).all()
+    for pid, name, unit, kind, qty in rows:
+        yield {"project": codes[pid], "material": name, "unit": unit, "movement": kind, "quantity": qty}
+
+
+@report("purchases", "Purchase orders", "procurement.manage")
+def r_purchases(db, ids, start, end):
+    vendors = dict(db.execute(select(Vendor.id, Vendor.name)).all())
+    codes = dict(db.execute(select(Project.id, Project.code)).all())
+    for po in db.scalars(select(PurchaseOrder).where(PurchaseOrder.project_id.in_(ids),
+                                                     func.date(PurchaseOrder.created_at).between(start, end))
+                         .order_by(PurchaseOrder.created_at)):
+        yield {"number": po.number, "project": codes[po.project_id], "vendor": vendors.get(po.vendor_id),
+               "status": po.status, "total": po.total, "expected_delivery": po.expected_delivery}
+
+
+@report("bills", "Bills and expenses", "finance.view")
+def r_bills(db, ids, start, end):
+    codes = dict(db.execute(select(Project.id, Project.code)).all())
+    for b in db.scalars(select(ExpenseBill).where(ExpenseBill.project_id.in_(ids), or_(
+            ExpenseBill.bill_date.between(start, end), and_(ExpenseBill.bill_date.is_(None),
+                                                            func.date(ExpenseBill.created_at).between(start, end))))
+                        .order_by(ExpenseBill.bill_date)):
+        yield {"project": codes[b.project_id], "vendor": b.vendor_name, "bill_number": b.bill_number,
+               "bill_date": b.bill_date, "category": b.category, "amount": b.amount, "status": b.status,
+               "paid": b.paid_amount, "duplicate_flags": ",".join(b.duplicate_flags or [])}
+
+
+@report("budget", "Budget and cost", "costing.view")
+def r_budget(db, ids, start, end):
+    for pr in db.scalars(select(Project).where(Project.id.in_(ids)).order_by(Project.code)):
+        s = finance_summary(db, pr.id, True)
+        yield {"project": pr.code, **{k: s.get(k) for k in (
+            "contract_value", "budget", "committed_po", "approved_expenses", "vendor_paid", "budget_remaining",
+            "estimated_cost_to_complete", "projected_final_cost", "projected_margin", "overrun")}}
+
+
+@report("collections", "Collections and receivables", "finance.view")
+def r_collections(db, ids, start, end):
+    codes = dict(db.execute(select(Project.id, Project.code)).all())
+    today = date.today()
+    for inv in db.scalars(select(Invoice).where(Invoice.project_id.in_(ids),
+                                                Invoice.status.in_(["issued", "partially_paid", "paid"]))
+                          .order_by(Invoice.due_date)):
+        bal = inv.total - inv.paid
+        yield {"invoice": inv.number, "project": codes[inv.project_id], "invoice_date": inv.invoice_date,
+               "due_date": inv.due_date, "total": inv.total, "paid": inv.paid, "balance": bal, "status": inv.status,
+               "days_overdue": max((today - inv.due_date).days, 0) if bal > 0 and inv.due_date else 0}
+
+
+@report("cash_flow", "Cash flow", "finance.view")
+def r_cash_flow(db, ids, start, end):
+    from hyd.models import VendorPayment
+
+    inflow = db.execute(select(Payment.paid_on, func.sum(Payment.amount)).where(
+        Payment.project_id.in_(ids), Payment.status == "verified", Payment.kind == "payment",
+        Payment.paid_on.between(start, end)).group_by(Payment.paid_on)).all()
+    refunds = db.execute(select(Payment.paid_on, func.sum(Payment.amount)).where(
+        Payment.project_id.in_(ids), Payment.status == "verified", Payment.kind == "refund",
+        Payment.paid_on.between(start, end)).group_by(Payment.paid_on)).all()
+    outflow = db.execute(select(VendorPayment.paid_on, func.sum(VendorPayment.amount)).where(
+        VendorPayment.project_id.in_(ids), VendorPayment.status == "recorded",
+        VendorPayment.paid_on.between(start, end)).group_by(VendorPayment.paid_on)).all()
+    days: dict[date, dict] = {}
+    for col, rows in (("client_receipts", inflow), ("refunds", refunds), ("vendor_payments", outflow)):
+        for d, amt in rows:
+            days.setdefault(d, {"client_receipts": Decimal(0), "refunds": Decimal(0),
+                                "vendor_payments": Decimal(0)})[col] = amt
+    for d in sorted(days):
+        v = days[d]
+        yield {"date": d, **v, "net": v["client_receipts"] - v["refunds"] - v["vendor_payments"]}
+
+
+@report("client_decisions", "Client decisions", "projects.view")
+def r_decisions(db, ids, start, end):
+    codes = dict(db.execute(select(Project.id, Project.code)).all())
+    for d in db.scalars(select(DecisionRequest).where(DecisionRequest.project_id.in_(ids))
+                        .order_by(DecisionRequest.due_date.nulls_last())):
+        yield {"project": codes[d.project_id], "kind": d.kind, "title": d.title, "due_date": d.due_date,
+               "status": d.status, "responded_at": d.responded_at}
+
+
+@report("snag_aging", "Snag aging", "quality.manage")
+def r_snags(db, ids, start, end):
+    today = date.today()
+    codes = dict(db.execute(select(Project.id, Project.code)).all())
+    for s in db.scalars(select(Snag).where(Snag.project_id.in_(ids), Snag.status != "closed")
+                        .order_by(Snag.created_at)):
+        yield {"project": codes[s.project_id], "defect": s.defect_type, "trade": s.trade, "priority": s.priority,
+               "status": s.status, "mandatory": s.mandatory, "age_days": (today - s.created_at.date()).days,
+               "due_date": s.due_date}
+
+
+@report("warranty", "Warranty and service", "warranty.manage")
+def r_warranty(db, ids, start, end):
+    today = date.today()
+    codes = dict(db.execute(select(Project.id, Project.code)).all())
+    for w in db.scalars(select(WarrantyItem).where(WarrantyItem.project_id.in_(ids)).order_by(WarrantyItem.end_date)):
+        open_tickets = db.scalar(select(func.count()).select_from(ServiceTicket).where(
+            ServiceTicket.warranty_item_id == w.id, ServiceTicket.status.not_in(["closed", "verified"])))
+        yield {"project": codes[w.project_id], "item": w.title, "start_date": w.start_date, "end_date": w.end_date,
+               "active": w.start_date <= today <= w.end_date, "open_tickets": open_tickets}
+
+
+@report("approvals", "Pending approvals (mine)", "projects.view")
+def r_approvals(db, ids, start, end, p=None):
+    for i in approvals_queue(db, p):
+        if uuid.UUID(i["project_id"]) in ids:
+            yield {"kind": i["kind"], "title": i["title"], "since": i["since"]}
+
+
+@report("enquiries", "Enquiry pipeline", "crm.manage")
+def r_enquiries(db, ids, start, end):
+    names = dict(db.execute(select(Client.id, Client.name)).all())
+    for e in db.scalars(select(Enquiry).where(func.date(Enquiry.created_at).between(start, end))
+                        .order_by(Enquiry.created_at)):
+        yield {"created": e.created_at.date(), "client": names.get(e.client_id), "source": e.source,
+               "status": e.status, "next_followup": e.next_followup_at}
+
+
+@router.get("/reports")
+def list_reports(p: Principal = Depends(principal)):
+    p.require("reports.view", "projects.view")
+    return [{"key": k, "title": v["title"]} for k, v in REPORTS.items() if p.has(v["perm"]) or p.has("projects.all")
+            and v["perm"] == "projects.view"]
+
+
+@router.get("/reports/{key}")
+def run_report(key: str, project_id: uuid.UUID | None = None, start: date | None = None, end: date | None = None,
+               format: str = Query("json", pattern="^(json|csv)$"), p: Principal = Depends(principal),
+               db: Session = Depends(get_db)):
+    spec = REPORTS.get(key)
+    if spec is None:
+        raise NotFound("Report")
+    p.require("reports.view", "projects.view")
+    ids = set(_scoped_projects(db, p, spec["perm"]))
+    if spec["perm"] == "crm.manage":
+        p.require("crm.manage")
+    if project_id is not None:
+        if project_id not in ids:
+            raise NotFound("Project")
+        ids = {project_id}
+    s, e = _period(start, end)
+    fn = spec["fn"]
+    rows = list(fn(db, ids, s, e, p=p) if key == "approvals" else fn(db, ids, s, e))
+    rows = jsonable(rows)
+    audit(db, "report.run", "report", key, actor=p, authority=spec["perm"], format=format, rows=len(rows))
+    db.commit()
+    if format == "csv":
+        buf = io.StringIO()
+        cols = list(rows[0].keys()) if rows else ["no_rows"]
+        w = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
+        w.writeheader()
+        for r in rows:
+            # Neutralize spreadsheet formula injection in text cells.
+            w.writerow({k: (f"'{v}" if isinstance(v, str) and v[:1] in "=+-@\t\r" else v) for k, v in r.items()})
+        return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8", headers={
+            "Content-Disposition": f'attachment; filename="{key}_{s}_{e}.csv"', "Cache-Control": "private, no-store"})
+    return {"key": key, "title": spec["title"], "start": s, "end": e, "rows": rows}

@@ -1,0 +1,6 @@
+import next from "eslint-config-next";
+
+export default [
+  { ignores: [".next/**", "node_modules/**", "playwright-report/**", "test-results/**", "public/sw.js"] },
+  ...next,
+];
