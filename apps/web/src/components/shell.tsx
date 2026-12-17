@@ -1,0 +1,162 @@
+"use client";
+
+import {
+  Bell, BookOpen, Building2, CalendarCheck, ClipboardCheck, FileBarChart, LayoutDashboard, ListChecks, LogOut, MapPin,
+  Package, Receipt, Settings, ShieldCheck, UserCircle, Users, Wallet,
+} from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+
+import { useToast } from "@/components/toast";
+import { Loading } from "@/components/ui";
+import { api } from "@/lib/api";
+import { LOCALES, useI18n, type Locale } from "@/lib/i18n";
+import { flushDrafts, listDrafts } from "@/lib/offline";
+import { useSession } from "@/lib/session";
+
+type NavItem = { href: string; key: string; module: string; icon: typeof LayoutDashboard };
+
+const NAV: NavItem[] = [
+  { href: "/", key: "nav.dashboard", module: "dashboard", icon: LayoutDashboard },
+  { href: "/enquiries", key: "nav.enquiries", module: "enquiries", icon: Users },
+  { href: "/projects", key: "nav.projects", module: "projects", icon: Building2 },
+  { href: "/my/tasks", key: "nav.my_tasks", module: "tasks", icon: ListChecks },
+  { href: "/attendance", key: "nav.attendance", module: "attendance", icon: MapPin },
+  { href: "/approvals", key: "nav.approvals", module: "approvals", icon: ClipboardCheck },
+  { href: "/materials", key: "nav.materials", module: "materials", icon: Package },
+  { href: "/bills", key: "nav.bills", module: "bills", icon: Receipt },
+  { href: "/finance", key: "nav.finance", module: "payments", icon: Wallet },
+  { href: "/service", key: "nav.service", module: "quality", icon: CalendarCheck },
+  { href: "/reports", key: "nav.reports", module: "reports", icon: FileBarChart },
+  { href: "/people", key: "nav.people", module: "people", icon: ShieldCheck },
+  { href: "/settings", key: "nav.settings", module: "settings", icon: Settings },
+  { href: "/audit", key: "nav.audit", module: "audit", icon: BookOpen },
+];
+
+const CREDIT = process.env.NEXT_PUBLIC_TECH_CREDIT ?? "Manima AI-Tech Solutions";
+
+export function LanguageSelect({ className = "" }: { className?: string }) {
+  const { locale, setLocale, t } = useI18n();
+  return (
+    <label className={`flex items-center gap-2 text-xs text-muted ${className}`}>
+      <span>{t("common.language")}</span>
+      <select value={locale} onChange={(e) => setLocale(e.target.value as Locale)}
+        className="rounded-lg border border-[#dcded4] bg-white px-2 py-1.5 text-xs text-ink">
+        {LOCALES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
+export function Brand({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className={`leading-none font-extrabold tracking-[-0.065em] ${compact ? "text-xl" : "px-2 pt-2 pb-3 text-[23px]"}`}>
+      HYD<span className="text-brand">.</span> STUDIO
+      {!compact ? <small className="mt-2 block text-[10px] font-medium tracking-[0.12em] text-[#c0c3b8]">INTERIOR OPERATIONS</small> : null}
+    </div>
+  );
+}
+
+function OfflineBar() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [online, setOnline] = useState(true);
+  const [pending, setPending] = useState(0);
+  useEffect(() => {
+    const refresh = () => listDrafts().then((d) => setPending(d.length)).catch(() => undefined);
+    const goOnline = async () => {
+      setOnline(true);
+      const r = await flushDrafts().catch(() => ({ sent: 0, failed: 0 }));
+      if (r.sent) toast.success(t("offline.synced", { n: r.sent }));
+      if (r.failed) toast.warning(t("offline.sync_failed", { n: r.failed }));
+      refresh();
+    };
+    setOnline(navigator.onLine);
+    refresh();
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", () => setOnline(false));
+    const id = setInterval(refresh, 15000);
+    return () => { window.removeEventListener("online", goOnline); clearInterval(id); };
+  }, [t, toast]);
+  if (online && !pending) return null;
+  return (
+    <div className="notice rounded-none border-b border-[#f0dca0] text-center" role="status">
+      {!online ? t("offline.banner") : null} {pending ? t("offline.pending", { n: pending }) : null}
+    </div>
+  );
+}
+
+export function StaffShell({ children }: { children: ReactNode }) {
+  const { me, loading, signOut } = useSession();
+  const { t } = useI18n();
+  const pathname = usePathname();
+  const router = useRouter();
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    if (!loading && !me) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    if (me?.mfa_pending) router.replace("/login?mfa=1");
+  }, [loading, me, pathname, router]);
+
+  useEffect(() => {
+    if (!me) return;
+    const load = () => api.get<{ unread: number }>("/notifications?unread=true&limit=1")
+      .then((r) => setUnread((r as { unread?: number }).unread ?? 0)).catch(() => undefined);
+    load();
+    const id = setInterval(load, 60000);
+    return () => clearInterval(id);
+  }, [me, pathname]);
+
+  if (loading || !me) return <div className="p-6"><Loading /></div>;
+  const nav = NAV.filter((n) => me.modules.includes(n.module));
+  const active = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const initials = me.display_name.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
+
+  return (
+    <div className="grid min-h-dvh grid-cols-1 md:grid-cols-[200px_minmax(0,1fr)]">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-2">{t("common.skip_to_content")}</a>
+      <aside className="no-print flex flex-col gap-4 bg-sidebar p-3 text-[#f5f5f1] md:sticky md:top-0 md:h-dvh md:gap-5 md:px-3 md:py-5">
+        <Brand />
+        <nav aria-label={t("nav.main")} className="flex flex-wrap gap-1 md:grid md:overflow-y-auto">
+          {nav.map(({ href, key, icon: Icon }) => (
+            <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
+              className={`flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs ${active(href) ? "bg-brand font-semibold text-ink" : "text-[#d9dbd3] hover:bg-[#3d4138]"}`}>
+              <Icon size={16} aria-hidden className="shrink-0" />
+              <span>{t(key)}</span>
+            </Link>
+          ))}
+        </nav>
+        <p className="mt-auto hidden px-2 text-[10px] leading-relaxed text-[#adb2a5] md:block">
+          {t("brand.technology_by")}<br />{CREDIT}
+        </p>
+      </aside>
+      <div className="min-w-0">
+        <header className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-5 py-3">
+          <div className="flex items-center gap-2.5">
+            <span aria-hidden className="grid h-9 w-9 place-items-center rounded-full bg-brand text-sm font-extrabold text-ink">{initials}</span>
+            <div className="min-w-0">
+              <strong className="block text-[13px]">{me.display_name}</strong>
+              <div className="flex flex-wrap gap-1">
+                {me.roles.map((r) => <span key={r} className="rounded bg-[#f2f1e6] px-1.5 py-0.5 text-[11px] font-medium text-[#515647]">{t(`role.${r}`)}</span>)}
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <LanguageSelect />
+            <Link href="/notifications" className="btn-ghost relative min-h-9 px-2" aria-label={t("nav.notifications")}>
+              <Bell size={18} aria-hidden />
+              {unread ? <span className="absolute -top-0.5 -right-0.5 rounded-full bg-bad px-1.5 text-[10px] font-bold text-white">{unread}</span> : null}
+            </Link>
+            <Link href="/account" className="btn-ghost min-h-9 px-2" aria-label={t("nav.account")}><UserCircle size={18} aria-hidden /></Link>
+            <button type="button" className="btn-ghost min-h-9 px-2" onClick={signOut} aria-label={t("auth.sign_out")}>
+              <LogOut size={18} aria-hidden />
+            </button>
+          </div>
+        </header>
+        <OfflineBar />
+        <main id="main" className="grid gap-4 p-4 md:p-5">{children}</main>
+      </div>
+    </div>
+  );
+}

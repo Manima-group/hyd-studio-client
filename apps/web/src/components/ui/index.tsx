@@ -1,0 +1,248 @@
+"use client";
+
+import {
+  useCallback, useEffect, useId, useRef, useState,
+  type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
+} from "react";
+
+import { useToast } from "@/components/toast";
+import { ApiError } from "@/lib/api";
+import { errorText, useI18n } from "@/lib/i18n";
+
+// ---------------------------------------------------------------- layout
+export function PageHead({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="text-2xl leading-tight font-bold tracking-tight">{title}</h1>
+        {subtitle ? <p className="muted mt-1">{subtitle}</p> : null}
+      </div>
+      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+    </div>
+  );
+}
+
+export function Panel({ title, actions, children, className = "" }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`panel ${className}`}>
+      {title || actions ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          {title ? <h2 className="text-[15px] font-semibold">{title}</h2> : <span />}
+          {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+        </div>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+export function Metric({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
+  return (
+    <div className="panel">
+      <span className="muted">{label}</span>
+      <strong className="mt-1.5 mb-0.5 block text-[23px] leading-tight font-bold tracking-tight">{value}</strong>
+      {hint ? <span className="muted">{hint}</span> : null}
+    </div>
+  );
+}
+
+export function Line({ title, hint, right }: { title: ReactNode; hint?: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-2.5 border-b border-line py-2.5 last:border-b-0">
+      <div className="min-w-0">
+        <strong className="block text-[13px] font-semibold break-words">{title}</strong>
+        {hint ? <span className="muted">{hint}</span> : null}
+      </div>
+      {right ? <div className="shrink-0 text-right">{right}</div> : null}
+    </div>
+  );
+}
+
+export function Progress({ value, label }: { value: number | string; label: string }) {
+  const n = Math.max(0, Math.min(100, Number(value) || 0));
+  return (
+    <div className="track" role="progressbar" aria-label={label} aria-valuenow={n} aria-valuemin={0} aria-valuemax={100}>
+      <b style={{ width: `${n}%` }} />
+    </div>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="rounded-lg bg-[#f6f6f1] px-3 py-4 text-center text-xs text-muted">{children}</p>;
+}
+
+export function Loading() {
+  const { t } = useI18n();
+  return <p className="muted py-4" role="status">{t("common.loading")}</p>;
+}
+
+export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="rounded-lg bg-[#fae8e3] px-3 py-2.5 text-xs text-[#a24a39]" role="alert">
+      {errorText(t, error)}{" "}
+      {onRetry ? <button type="button" className="font-semibold underline" onClick={onRetry}>{t("common.retry")}</button> : null}
+    </div>
+  );
+}
+
+const STATUS_TONE: Record<string, string> = {
+  verified: "ok", approved: "ok", accepted: "ok", paid: "ok", done: "ok", published: "ok", closed: "ok", active: "ok",
+  issued: "info", submitted: "info", review: "info", awaiting_client: "info", in_progress: "info", ordered: "info",
+  received: "ok", completed: "ok", finalized: "ok", handed_over: "ok", converted: "ok", applied: "ok", pass: "ok",
+  client_approved: "ok", valid: "ok", clean: "ok",
+  pending: "warn", draft: "gray", assigned: "warn", partially_paid: "warn", partially_received: "warn", returned: "warn",
+  correction_requested: "warn", new_requested: "warn", changes_requested: "warn", blocked: "bad", rework: "warn",
+  exception: "warn", open: "warn", requested: "warn", validated: "info", project_verified: "info", accounts_reviewed: "info",
+  reversal_pending: "warn", owner_approved: "info", impact_estimated: "info", corrected: "info", scheduled: "info",
+  resolved: "info", reopened: "warn", locked: "bad", on_hold: "warn", quality_inspection: "info", handover_ready: "info",
+  rejected: "bad", cancelled: "gray", revoked: "gray", expired: "gray", withdrawn: "gray", superseded: "gray",
+  reversed: "gray", lost: "gray", fail: "bad", failed: "bad", overdue: "bad", client_declined: "gray", archived: "gray",
+};
+
+export function StatusTag({ status, label }: { status: string; label?: string }) {
+  const { t } = useI18n();
+  const tone = STATUS_TONE[status] ?? "gray";
+  return <span className={`tag-${tone}`}>{label ?? t(`status.${status}`)}</span>;
+}
+
+// ---------------------------------------------------------------- form controls
+type FieldProps = { label: string; error?: string; hint?: string; className?: string };
+
+export function TextField({ label, error, hint, className = "", ...rest }: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId();
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="field-label">{label}{rest.required ? " *" : ""}</label>
+      <input id={id} className="input" aria-invalid={error ? true : undefined} aria-describedby={error || hint ? `${id}-d` : undefined} {...rest} />
+      {error || hint ? <p id={`${id}-d`} className={`mt-1 text-[11px] ${error ? "text-bad" : "text-muted"}`}>{error ?? hint}</p> : null}
+    </div>
+  );
+}
+
+export function TextArea({ label, error, hint, className = "", ...rest }: FieldProps & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const id = useId();
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="field-label">{label}{rest.required ? " *" : ""}</label>
+      <textarea id={id} rows={3} className="input" aria-invalid={error ? true : undefined} {...rest} />
+      {error || hint ? <p className={`mt-1 text-[11px] ${error ? "text-bad" : "text-muted"}`}>{error ?? hint}</p> : null}
+    </div>
+  );
+}
+
+export function SelectField({ label, error, className = "", options, placeholder, ...rest }:
+  FieldProps & SelectHTMLAttributes<HTMLSelectElement> & { options: { value: string; label: string }[]; placeholder?: string }) {
+  const id = useId();
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="field-label">{label}{rest.required ? " *" : ""}</label>
+      <select id={id} className="input" aria-invalid={error ? true : undefined} {...rest}>
+        {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      {error ? <p className="mt-1 text-[11px] text-bad">{error}</p> : null}
+    </div>
+  );
+}
+
+export function Check({ label, ...rest }: { label: ReactNode } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <label className="flex items-center gap-2 py-1.5 text-[13px] text-[#32372d]">
+      <input type="checkbox" className="h-4 w-4 accent-brand-deep" {...rest} />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+export function Button({ busy, variant = "primary", children, className = "", disabled, ...rest }:
+  ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean; variant?: "primary" | "secondary" | "danger" | "ghost" }) {
+  return (
+    <button type="button" {...rest} className={`btn-${variant} ${className}`} disabled={busy || disabled} aria-busy={busy || undefined}>
+      {children}
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------- dialogs and tabs
+export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const { t } = useI18n();
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    <dialog ref={ref} onClose={onClose} aria-label={title}
+      className={`m-auto w-[calc(100vw-24px)] ${wide ? "max-w-3xl" : "max-w-lg"} rounded-xl border border-line bg-white p-0 text-ink shadow-2xl backdrop:bg-black/40`}>
+      {open ? (
+        <div className="max-h-[85vh] overflow-auto p-5">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <h2 className="text-lg font-bold">{title}</h2>
+            <button type="button" className="btn-ghost min-h-8 px-2" aria-label={t("common.close")} onClick={onClose}>×</button>
+          </div>
+          {children}
+        </div>
+      ) : null}
+    </dialog>
+  );
+}
+
+export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: string }[]; active: string; onChange: (id: string) => void }) {
+  return (
+    <div role="tablist" className="no-print flex gap-1 overflow-x-auto rounded-[10px] bg-[#e5e6df] p-1">
+      {tabs.map((tab) => (
+        <button key={tab.id} role="tab" type="button" aria-selected={active === tab.id} onClick={() => onChange(tab.id)}
+          className={`rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap ${active === tab.id ? "bg-sidebar text-white" : "text-[#55584e] hover:bg-white/60"}`}>
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- data hooks
+export function useLoad<T>(loader: (signal: AbortSignal) => Promise<T>, deps: unknown[]) {
+  const [data, setData] = useState<T | undefined>(undefined);
+  const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(true);
+  const [tick, setTick] = useState(0);
+  const reload = useCallback(() => setTick((n) => n + 1), []);
+  useEffect(() => {
+    const ctl = new AbortController();
+    setLoading(true);
+    loader(ctl.signal)
+      .then((d) => { setData(d); setError(null); })
+      .catch((e) => { if ((e as Error).name !== "AbortError") setError(e); })
+      .finally(() => { if (!ctl.signal.aborted) setLoading(false); });
+    return () => ctl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, tick]);
+  return { data, error, loading, reload, setData };
+}
+
+/** Runs a mutation with busy state and toasts. Returns the result, or undefined on failure. */
+export function useAction() {
+  const toast = useToast();
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const run = useCallback(async <T,>(fn: () => Promise<T>, success?: string): Promise<T | undefined> => {
+    setBusy(true);
+    setFieldErrors({});
+    try {
+      const out = await fn();
+      if (success) toast.success(success);
+      return out;
+    } catch (e) {
+      if (e instanceof ApiError) setFieldErrors(e.fields);
+      toast.error(e, e instanceof ApiError && e.status === 0 ? t("errors.network_error") : undefined);
+      return undefined;
+    } finally {
+      setBusy(false);
+    }
+  }, [toast, t]);
+  return { run, busy, fieldErrors };
+}
