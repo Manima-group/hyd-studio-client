@@ -201,3 +201,17 @@ def test_attendance_inside_passes_outside_creates_exception(make_user, project):
     exceptions = ok(manager.get("/attendance/exceptions"))
     assert any(e["user_id"] == str(worker.user.id) for e in (exceptions["items"] if isinstance(exceptions, dict)
                                                              else exceptions))
+
+
+def test_upload_fails_closed_when_configured_scanner_is_down(monkeypatch, db):
+    from hyd.config import get_settings
+    from hyd.core.errors import Validation
+    from hyd.services import media
+
+    monkeypatch.setattr(get_settings(), "clamav_host", "127.0.0.1")
+    monkeypatch.setattr(get_settings(), "clamav_port", 9)  # discard port: nothing listens in tests
+    assert media.scan(b"plain text") == "error"
+    import pytest
+    with pytest.raises(Validation) as exc:
+        media.store_upload(db, data=b"%PDF-1.4\n%%EOF\n", filename="a.pdf", kind="document", project_id=None)
+    assert exc.value.code == "upload_scan_unavailable"

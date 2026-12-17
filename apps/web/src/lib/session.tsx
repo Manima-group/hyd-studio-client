@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 
 import { ApiError, api, setCsrf } from "@/lib/api";
 import { useI18n, type Locale } from "@/lib/i18n";
+import { clearDrafts, flushDrafts } from "@/lib/offline";
 
 export type Me = {
   id: string;
@@ -68,6 +69,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
+      // Send anything still queued while the session is valid, then leave nothing on the device.
+      await flushDrafts().catch(() => undefined);
+      await clearDrafts().catch(() => undefined);
       await api.post("/auth/logout");
     } finally {
       setMe(null);

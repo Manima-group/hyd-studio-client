@@ -138,6 +138,9 @@ def store_upload(db: Session, *, data: bytes, filename: str | None, kind: str, p
     if verdict == "infected":
         log.warning("upload_rejected_malware", extra={"kind": kind})
         raise Validation("The file failed the security scan", code="upload_malware")
+    if verdict == "error":  # a configured scanner that cannot be reached fails closed
+        raise Validation("Uploads are paused because the security scanner is unavailable. Try again shortly.",
+                         code="upload_scan_unavailable")
     if mime in IMAGE_MIMES:
         prepared = _clean_image(data, mime)
         if preserve_original:  # bills: keep the exact evidence privately; derivatives are sanitized

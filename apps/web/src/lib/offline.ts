@@ -41,6 +41,8 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 export const listDrafts = () => tx<Draft[]>("readonly", (s) => s.getAll() as IDBRequest<Draft[]>);
 export const saveDraft = (d: Draft) => tx("readwrite", (s) => s.put(d));
 export const removeDraft = (id: string) => tx("readwrite", (s) => s.delete(id));
+/** Removes every queued draft from this device (used on sign-out so nothing is left for the next user). */
+export const clearDrafts = () => tx("readwrite", (s) => s.clear());
 
 /** Sends now if online; otherwise (or on a network failure) keeps a draft for later. */
 export async function sendOrQueue<T>(d: Omit<Draft, "id" | "createdAt">): Promise<{ queued: boolean; result?: T }> {

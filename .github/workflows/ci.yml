@@ -13,6 +13,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets, personal data and no-reject rule
+        run: python3 scripts/scan_sensitive.py
+
   api:
     runs-on: ubuntu-latest
     services:

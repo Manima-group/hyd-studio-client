@@ -1,0 +1,25 @@
+# Staff guide
+
+Everyone signs in at the same address with their own email and password. What you see depends on your roles and the projects you are assigned to.
+
+## Daily work
+- **Dashboard** shows tasks, approvals, follow-ups and site status for you.
+- **My tasks**: open a task, post an update with photos, mark it submitted. Progress only counts once someone else verifies it.
+- **Attendance**: tap *Check in* on arrival and *Check out* when leaving. Your location is read once when you tap, never tracked in the background. If you are outside the site boundary, the location is inaccurate, or you are offline, the tap is still recorded and a manager reviews it. Forgot to tap? Use *Request correction*.
+- **Offline**: task updates, daily reports and attendance taps made without a connection are saved on the phone and sent automatically when you reconnect. The banner shows how many are waiting.
+
+## Project workspace tabs
+- **Overview**: status, team, progress shared with the client, finance summary.
+- **Planning**: rooms, stages, tasks, dependencies, milestones.
+- **Measurements**: room-wise lines in feet and inches; deduct openings; submit for verification; share with the client.
+- **Estimates**: internal costs, wastage, overhead, contingency, margin; propose a budget.
+- **Design**: design versions and drawings; send to the client for a decision.
+- **Quotations**: build lines or a package price, milestones and terms; submit for review; issue (this freezes it and makes it visible to the client); revise when the client asks for a correction.
+- **Change orders**: request, estimate the impact, owner approval, client decision, apply.
+- **Materials**: material requests, purchase orders, deliveries, returns, site stock.
+- **Bills**: upload the bill photo or PDF, check the suggested values, submit. Site verifies, accounts reviews, then approval.
+- **Finance**: invoices from the accepted quotation, record offline payments (cash, UPI, bank transfer, cheque) with proof, verification by a second person, receipts, reversals and refunds.
+- **Photos and reports**: upload photos, daily reports, documents; request publication. Nothing reaches the client until a reviewer publishes it.
+- **Attendance**: site boundary and exception review.
+- **Quality and handover**: inspections, snags, handover checklist, client acceptance, warranty, service requests.
+- **Client access**: create the client's private link and code, share them in separate messages (WhatsApp opens with the text ready; you press send yourself), replace or revoke access, read and answer client messages.
