@@ -20,6 +20,7 @@ export function TokenPasswordForm({ endpoint, title }: { endpoint: string; title
     const url = new URL(window.location.href);
     const tok = url.searchParams.get("token");
     if (tok) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the one-time token from the URL after hydration, then strips it
       setToken(tok);
       url.searchParams.delete("token");
       window.history.replaceState(null, "", url.pathname);

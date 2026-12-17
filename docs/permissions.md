@@ -1,0 +1,85 @@
+# Permission and approval matrix
+
+Generated from `apps/api/hyd/core/permissions.py` (`ROLE_PRESETS`). Roles are data: an administrator can edit them in **People → Roles**, and per-person grant/deny overrides apply on top (deny always wins). Project scope is enforced separately: unless a person holds `projects.all`, they only reach projects they are a member of, and anything outside scope answers 404.
+
+Role presets are a starting point for a small team: one person can hold several roles and gets the union of their permissions in one sign-in.
+
+| Permission | Meaning | Owner / Admin | Project Manager | Interior Designer | Site Supervisor | Worker / Contractor | Accounts | Procurement |
+|---|---|---|---|---|---|---|---|---|
+| `admin.users` | Manage people, roles, permission grants and project membership | ✓ |  |  |  |  |  |  |
+| `admin.settings` | Manage organization identity, numbering, units, templates and thresholds | ✓ |  |  |  |  |  |  |
+| `admin.audit` | View the audit log | ✓ |  |  |  |  |  |  |
+| `tax.configure` | Maintain accountant-reviewed tax configuration | ✓ |  |  |  |  | ✓ |  |
+| `projects.all` | Access every project without membership | ✓ |  |  |  |  |  |  |
+| `projects.view` | View assigned projects | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `projects.manage` | Create projects, edit details and change project status | ✓ | ✓ |  |  |  |  |  |
+| `crm.manage` | Manage clients, properties, enquiries, follow-ups and site visits | ✓ | ✓ |  |  |  |  |  |
+| `survey.edit` | Record site surveys and room measurements | ✓ | ✓ | ✓ | ✓ |  |  |  |
+| `survey.verify` | Verify submitted measurement revisions | ✓ | ✓ |  |  |  |  |  |
+| `survey.publish` | Publish verified measurements to the client | ✓ | ✓ |  |  |  |  |  |
+| `design.manage` | Upload and revise designs | ✓ | ✓ | ✓ |  |  |  |  |
+| `design.publish` | Send design versions for client decision | ✓ | ✓ | ✓ |  |  |  |  |
+| `costing.view` | See internal costs, supplier rates and margins | ✓ |  |  |  |  |  |  |
+| `estimate.manage` | Prepare internal estimates | ✓ |  |  |  |  |  |  |
+| `estimate.approve` | Approve estimates and project budgets | ✓ |  |  |  |  |  |  |
+| `quote.manage` | Prepare quotation drafts and revisions | ✓ |  |  |  |  | ✓ |  |
+| `quote.issue` | Issue reviewed quotations and record offline acceptance | ✓ |  |  |  |  | ✓ |  |
+| `changeorder.request` | Raise change orders | ✓ | ✓ |  |  |  |  |  |
+| `changeorder.approve` | Owner approval of change orders | ✓ |  |  |  |  |  |  |
+| `tasks.manage` | Plan stages, tasks, dependencies and assignments | ✓ | ✓ |  |  |  |  |  |
+| `tasks.submit` | Submit updates on own assigned tasks | ✓ |  |  | ✓ | ✓ |  |  |
+| `tasks.verify` | Verify or return submitted task work | ✓ | ✓ |  | ✓ |  |  |  |
+| `milestones.verify` | Review milestones | ✓ | ✓ |  |  |  |  |  |
+| `reports.daily` | Submit daily site reports | ✓ | ✓ |  | ✓ |  |  |  |
+| `updates.publish` | Review and publish client-facing updates and photos | ✓ | ✓ |  |  |  |  |  |
+| `attendance.self` | Check in and out on assigned sites | ✓ |  |  | ✓ | ✓ |  |  |
+| `attendance.review` | Review attendance exceptions | ✓ | ✓ |  | ✓ |  |  |  |
+| `attendance.adjust` | Approve attendance corrections as independent approver | ✓ |  |  |  |  |  |  |
+| `attendance.configure` | Configure site geofences and attendance policy | ✓ | ✓ |  |  |  |  |  |
+| `materials.request` | Raise material requests | ✓ | ✓ |  | ✓ | ✓ |  |  |
+| `materials.validate` | Validate material requests for a site | ✓ | ✓ |  | ✓ |  |  |  |
+| `materials.approve` | Approve material requests within threshold | ✓ |  |  |  |  |  | ✓ |
+| `procurement.manage` | Manage vendors, purchase orders, deliveries and returns | ✓ |  |  |  |  |  | ✓ |
+| `stock.adjust` | Record documented stock adjustments | ✓ |  |  |  |  |  | ✓ |
+| `bills.submit` | Submit site bills | ✓ |  |  | ✓ | ✓ |  | ✓ |
+| `bills.verify` | Project verification of bills (attribution) | ✓ | ✓ |  |  |  |  |  |
+| `bills.review` | Accounts review of bills | ✓ |  |  |  |  | ✓ |  |
+| `bills.approve` | Approve expenses | ✓ |  |  |  |  | ✓ |  |
+| `finance.view` | View budgets, collections and finance summaries | ✓ |  |  |  |  | ✓ |  |
+| `invoices.manage` | Prepare and issue client invoices | ✓ |  |  |  |  | ✓ |  |
+| `payments.record` | Record offline client payments | ✓ |  |  |  |  | ✓ |  |
+| `payments.verify` | Verify recorded payments and approve reversals | ✓ |  |  |  |  | ✓ |  |
+| `vendorpayments.manage` | Record vendor payments | ✓ |  |  |  |  | ✓ |  |
+| `media.upload` | Upload project photos and documents | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
+| `client_access.manage` | Create, rotate and revoke client access | ✓ | ✓ |  |  |  |  |  |
+| `quality.manage` | Run inspections, snags and handover checklists | ✓ | ✓ |  | ✓ |  |  |  |
+| `quality.verify` | Verify snag corrections and approve waivers | ✓ | ✓ |  |  |  |  |  |
+| `handover.finalize` | Finalize handover | ✓ |  |  |  |  |  |  |
+| `warranty.manage` | Manage warranty items and service tickets | ✓ | ✓ |  |  |  |  |  |
+| `reports.view` | View and export reports | ✓ | ✓ |  |  |  | ✓ |  |
+
+## Independent approval (segregation of duties)
+
+The server refuses these when the approver is the same person who created, estimated, recorded or submitted the item, whatever roles they hold (`self_approval_forbidden`). A second eligible person must act; if none exists, the item stays pending and appears in **Approvals** for whoever is eligible.
+
+| Action | Who cannot do it (server check in `apps/api/hyd/routers`) |
+|---|---|
+| Verify a recorded client payment, or reject it | The person who recorded it (`finance.py`) |
+| Approve a payment reversal | The person who requested the reversal (`finance.py`) |
+| Cancel an issued invoice | The person who issued it (`finance.py`) |
+| Verify, review or approve an expense bill | The person who submitted it; above the configured bill threshold, approval also needs someone other than the accounts reviewer (`finance.py`) |
+| Reverse an approved expense or pay a bill | The submitter (and for reversal, the approver) (`finance.py`) |
+| Reverse a vendor payment | The person who recorded it (`finance.py`) |
+| Owner decision on a change order | The requester and the estimator (`estimates.py`) |
+| Verify or return submitted task work | The submitter, the person it was recorded on behalf of, and the assignee (`projects.py`) |
+| Review a daily site report | Its author (`projects.py`) |
+| Approve or reject a material request / purchase order | The requester / creator (`procurement.py`) |
+| Resolve an attendance exception or correction | The person it is about (`attendance.py`) |
+| Verify a snag correction | The person who corrected it (`quality.py`) |
+| Verify a resolved service ticket | Its assignee (`quality.py`) |
+
+Measurement verification, quotation issue, tax-rate and terms approval are permission-gated but not independence-checked, so a two-person team can operate them; tighten this per the owner's approval policy if required (see the open decisions in `docs/requirements-checklist.md`).
+
+## Client (portal) actions
+
+Clients never sign in as staff. With a valid private link and access code they can: view published progress, photos, measurements and documents; respond to a quotation with **Approve**, **Request correction** or **Request new quotation** (there is no reject action anywhere); approve or ask for changes on design decisions; approve or decline change orders; send messages and reference photos; view verified payments and receipts; accept handover; raise warranty service requests after handover.

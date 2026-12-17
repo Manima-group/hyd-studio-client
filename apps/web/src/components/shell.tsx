@@ -72,6 +72,7 @@ function OfflineBar() {
       if (r.failed) toast.warning(t("offline.sync_failed", { n: r.failed }));
       refresh();
     };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncs with the browser's online status on mount
     setOnline(navigator.onLine);
     refresh();
     window.addEventListener("online", goOnline);

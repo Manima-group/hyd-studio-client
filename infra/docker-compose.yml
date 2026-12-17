@@ -1,0 +1,121 @@
+# Local and staging stack. Production deployment needs separate approval; see docs/runbooks/deploy.md.
+# Usage: cp .env.example .env  (fill in values)  &&  docker compose -f infra/docker-compose.yml --env-file .env up --build
+name: hyd-studio
+
+x-api-env: &api-env
+  HYD_ENVIRONMENT: ${HYD_ENVIRONMENT:-development}
+  HYD_SECRET_KEY: ${HYD_SECRET_KEY:?set HYD_SECRET_KEY in .env}
+  HYD_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-hyd}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-hyd}
+  HYD_REDIS_URL: redis://redis:6379/0
+  HYD_COOKIE_SECURE: ${HYD_COOKIE_SECURE:-true}
+  HYD_ALLOWED_ORIGINS: ${HYD_ALLOWED_ORIGINS:-["http://localhost:3000"]}
+  HYD_PORTAL_BASE_URL: ${HYD_PORTAL_BASE_URL:-http://localhost:3000/p}
+  HYD_STORAGE_BACKEND: s3
+  HYD_S3_ENDPOINT_URL: ${HYD_S3_ENDPOINT_URL:-http://minio:9000}
+  HYD_S3_BUCKET: ${HYD_S3_BUCKET:-hyd-private}
+  HYD_S3_REGION: ${HYD_S3_REGION:-ap-south-1}
+  HYD_S3_ACCESS_KEY: ${HYD_S3_ACCESS_KEY:?set HYD_S3_ACCESS_KEY in .env}
+  HYD_S3_SECRET_KEY: ${HYD_S3_SECRET_KEY:?set HYD_S3_SECRET_KEY in .env}
+  HYD_CLAMAV_HOST: ${HYD_CLAMAV_HOST:-}
+  HYD_OCR_MODE: ${HYD_OCR_MODE:-off}
+  HYD_TIMEZONE: ${HYD_TIMEZONE:-Asia/Kolkata}
+  FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-*}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hyd}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-hyd}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # S3-compatible private object storage. Buckets are private; the API hands out short-lived signed URLs.
+  minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${HYD_S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${HYD_S3_SECRET_KEY}
+    volumes: [objects:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on: { minio: { condition: service_healthy } }
+    entrypoint: ["sh", "-c"]
+    command:
+      - mc alias set local http://minio:9000 "$$MINIO_USER" "$$MINIO_PASS" && mc mb --ignore-existing local/$${BUCKET} && mc anonymous set none local/$${BUCKET}
+    environment:
+      MINIO_USER: ${HYD_S3_ACCESS_KEY}
+      MINIO_PASS: ${HYD_S3_SECRET_KEY}
+      BUCKET: ${HYD_S3_BUCKET:-hyd-private}
+    restart: "no"
+
+  migrate:
+    build: { context: .., dockerfile: infra/docker/api.Dockerfile }
+    command: ["hyd", "migrate"]
+    environment: *api-env
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  api:
+    build: { context: .., dockerfile: infra/docker/api.Dockerfile }
+    environment: *api-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  worker:
+    build: { context: .., dockerfile: infra/docker/api.Dockerfile }
+    command: ["hyd", "worker"]
+    environment: *api-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck: { disable: true }
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_TECH_CREDIT: ${NEXT_PUBLIC_TECH_CREDIT:-}
+    environment:
+      HYD_API_ORIGIN: http://api:8000
+    ports: ["${WEB_PORT:-3000}:3000"]
+    depends_on: { api: { condition: service_healthy } }
+    restart: unless-stopped
+
+  # Optional malware scanning for uploads: docker compose --profile clamav up, and set HYD_CLAMAV_HOST=clamav.
+  clamav:
+    image: clamav/clamav:stable
+    profiles: ["clamav"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  objects:

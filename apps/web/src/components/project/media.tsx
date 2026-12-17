@@ -72,7 +72,7 @@ function Photos({ project }: TabProps) {
           {items(list.data).map((m) => (
             <figure key={m.id} className="overflow-hidden rounded-lg border border-line bg-white">
               <a href={m.url} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
+                { }
                 {m.thumb_url ? <img src={m.thumb_url} alt={m.caption ?? t("media.photo")} loading="lazy" className="aspect-square w-full object-cover" />
                   : <span className="flex aspect-square items-center justify-center text-xs text-muted">{m.mime}</span>}
               </a>

@@ -63,7 +63,7 @@ function CheckInOut() {
               <SelectField label={t("attendance.site")} value={project} onChange={(e) => setPid(e.target.value)} options={active.map((p) => ({ value: p.id, label: `${p.code} · ${p.title}` }))} />
             )}
             <Button busy={busy} className="min-h-14 text-base" onClick={() => void tap(open ? "check-out" : "check-in")}>
-              {open ? t("attendance.check-out") : t("attendance.check-in")}
+              {open ? t("attendance.check_out") : t("attendance.check_in")}
             </Button>
             <p className="muted">{t("attendance.location_once")}</p>
             {last && !last.passed ? <p className="notice">{t("attendance.exception_reasons")}: {last.reasons.map((r) => t(`geo_reason.${r}`)).join(", ")}</p> : null}

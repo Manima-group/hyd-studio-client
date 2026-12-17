@@ -42,7 +42,7 @@ export default function PortalEntry() {
 
   return (
     <AuthCard title={t("portal.welcome")} subtitle={org?.display_name ? t("portal.from_org", { org: org.display_name }) : t("portal.enter_code_hint")}>
-      {org?.has_logo ? /* eslint-disable-next-line @next/next/no-img-element */ <img src="/api/v1/public/logo" alt="" className="mx-auto mb-3 max-h-14" /> : null}
+      {org?.has_logo ? <img src="/api/v1/public/logo" alt="" className="mx-auto mb-3 max-h-14" /> : null}
       <form onSubmit={submit} className="grid gap-3">
         <TextField label={t("portal.access_code")} required autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false}
           value={code} onChange={(e) => setCode(e.target.value)} className="font-mono" error={error ?? undefined} hint={t("portal.code_hint")} />

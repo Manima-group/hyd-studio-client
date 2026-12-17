@@ -37,6 +37,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const saved = (typeof window !== "undefined" && window.localStorage.getItem(STORAGE_KEY)) as Locale | null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- locale is read from localStorage after hydration to avoid a server/client mismatch
     if (saved && saved in DICTS) setLocaleState(saved);
   }, []);
 

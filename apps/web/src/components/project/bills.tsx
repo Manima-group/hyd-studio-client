@@ -31,7 +31,7 @@ function Original({ mediaId }: { mediaId: string }) {
   return (
     <div className="rounded-lg border border-line bg-[#f6f6f1] p-2">
       {!failed ? (
-        // eslint-disable-next-line @next/next/no-img-element
+         
         <img src={`${url}?variant=web`} alt={t("bills.original")} className="max-h-[60vh] w-full object-contain" onError={() => setFailed(true)} />
       ) : <p className="muted p-4 text-center">{t("bills.preview_unavailable")}</p>}
       <a className="mt-2 inline-block text-xs underline" href={url} target="_blank" rel="noreferrer">{t("bills.open_original")}</a>
@@ -59,10 +59,13 @@ function BillEditor({ bill, vendors, rooms, onDone }: { bill: Bill; vendors: Ven
   });
   useEffect(() => {
     if (!job || ["done", "failed"].includes(job.status)) return;
-    const h = setTimeout(async () => setJob(await api.get<Job>(`/extraction-jobs/${job.id}`)), 1500);
+    const h = setTimeout(async () => {
+      const next = await api.get<Job>(`/extraction-jobs/${job.id}`);
+      setJob(next);
+      if (next.status === "done") setExt(next.fields);
+    }, 1500);
     return () => clearTimeout(h);
   }, [job]);
-  useEffect(() => { if (job?.status === "done") setExt(job.fields); }, [job]);
   const applySuggestions = () => {
     const x = ext?.fields ?? {};
     setF({
@@ -88,7 +91,7 @@ function BillEditor({ bill, vendors, rooms, onDone }: { bill: Bill; vendors: Ven
         </label>
         {bill.original_media_id ? <Button variant="secondary" busy={busy || (job !== null && !["done", "failed"].includes(job.status))} onClick={async () => {
           const j = await run(() => api.post<Job>(`/bills/${bill.id}/extract`));
-          if (j) setJob(j);
+          if (j) { setJob(j); if (j.status === "done") setExt(j.fields); }
         }}>{t("bills.read_bill")}</Button> : null}
         {job ? <p className="muted" role="status">{t(`job.${job.status}`)}{job.error ? ` · ${job.error}` : ""}</p> : null}
         {ext?.fields && Object.keys(ext.fields).length ? (
