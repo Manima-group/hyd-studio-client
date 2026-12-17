@@ -107,7 +107,7 @@ export function StatusTag({ status, label }: { status: string; label?: string })
 }
 
 // ---------------------------------------------------------------- form controls
-type FieldProps = { label: string; error?: string; hint?: string; className?: string };
+type FieldProps = { label: ReactNode; error?: string; hint?: string; className?: string };
 
 export function TextField({ label, error, hint, className = "", ...rest }: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();
