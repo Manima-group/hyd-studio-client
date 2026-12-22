@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>HYD Studio | Interactive demo</title>
+<style>
+:root{--yellow:#f4ca46;--yellow-soft:#fdf3d0;--ink:#242823;--muted:#72766e;--line:#e6e7df;--bg:#f6f6f1;--side:#252823;--green:#2f7d4f;--green-soft:#e3f2e8;--red:#b3402f;--red-soft:#f8e4df;--blue:#2f5f8a;--blue-soft:#e2ecf5;--amber:#9a6a00;--amber-soft:#fbefd2}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.45 Inter,"Noto Sans","Noto Sans Telugu","Noto Sans Devanagari",system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#e9eae3}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.45}
+a{color:inherit}
+svg.i{width:16px;height:16px;flex:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* demo bar */
+.demobar{position:sticky;top:0;z-index:40;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 14px;background:#fffdf3;border-bottom:1px solid #eadfae;font-size:12.5px}
+.demobar b{font-weight:700}
+.demobar .tag{background:var(--yellow);color:var(--ink);border-radius:999px;padding:2px 9px;font-weight:700;font-size:11px;letter-spacing:.03em}
+.demobar .sp{flex:1}
+.seg{display:flex;flex-wrap:wrap;gap:2px;background:#ecece4;border-radius:9px;padding:3px}
+.seg button{border:0;background:transparent;padding:6px 10px;border-radius:7px;font-size:12px;color:#55584e}
+.seg button.on{background:var(--side);color:#fff}
+.demobar select{border:1px solid var(--line);border-radius:7px;padding:5px 7px;background:#fff;font-size:12px}
+.linkbtn{border:0;background:none;text-decoration:underline;font-size:12px;color:#55584e;padding:4px}
+
+/* shell */
+.shell{display:grid;grid-template-columns:212px minmax(0,1fr);min-height:calc(100vh - 47px)}
+.aside{background:var(--side);color:#f5f5f1;padding:20px 12px;display:flex;flex-direction:column;gap:16px;position:sticky;top:47px;height:calc(100vh - 47px);overflow:auto}
+.brand{font-weight:800;font-size:23px;line-height:1;letter-spacing:-.06em;padding:6px 8px 4px}
+.brand span{color:var(--yellow)}
+.brand small{display:block;font-size:9.5px;font-weight:500;letter-spacing:.14em;margin-top:8px;color:#c0c3b8}
+.nav{display:grid;gap:3px}
+.nav button{display:flex;align-items:center;gap:10px;border:0;background:transparent;color:#d9dbd3;padding:9px 10px;border-radius:8px;font-size:12.5px;text-align:left;min-height:38px}
+.nav button:hover{background:#3d4138}
+.nav button.on{background:var(--yellow);color:var(--ink);font-weight:650}
+.nav .badge{margin-left:auto;background:#3d4138;color:#fff;border-radius:999px;font-size:10.5px;padding:1px 7px}
+.nav button.on .badge{background:var(--ink)}
+.credit{margin-top:auto;font-size:10.5px;color:#9a9d93;padding:0 8px;line-height:1.5}
+.main{min-width:0;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:10px;padding:14px 24px;background:#fff;border-bottom:1px solid var(--line)}
+.top h1{font-size:19px;margin:0;letter-spacing:-.02em}
+.top .crumb{color:var(--muted);font-size:12px}
+.top .sp{flex:1}
+.iconbtn{position:relative;border:1px solid var(--line);background:#fff;border-radius:9px;min-width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 9px;font-size:12.5px}
+.iconbtn .dot{position:absolute;top:-4px;right:-4px;background:var(--red);color:#fff;font-size:10px;border-radius:999px;padding:0 5px;line-height:16px}
+.who{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--yellow);display:grid;place-items:center;font-weight:700;font-size:12px}
+.content{padding:22px 24px 60px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-content:start}
+
+/* blocks */
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{font-size:15px;margin:0 0 10px;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+.card h3{font-size:13.5px;margin:14px 0 8px}
+.sub{color:var(--muted);font-size:12.5px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi .l{font-size:12px;color:var(--muted)}
+.kpi .v{font-size:23px;font-weight:750;letter-spacing:-.03em;margin-top:4px}
+.kpi .n{font-size:11.5px;color:var(--muted);margin-top:2px}
+.kpi.hl{background:var(--side);color:#fff;border-color:var(--side)}
+.kpi.hl .l,.kpi.hl .n{color:#c0c3b8}
+.kpi.hl .v{color:var(--yellow)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row .sp{flex:1}
+.stack{display:grid;gap:10px}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:11.5px;color:var(--muted);font-weight:600;background:#fafaf6;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tfoot td{font-weight:650;background:#fafaf6}
+.pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:600;white-space:nowrap;background:#eeeee8;color:#55584e}
+.pill.g{background:var(--green-soft);color:var(--green)}
+.pill.r{background:var(--red-soft);color:var(--red)}
+.pill.b{background:var(--blue-soft);color:var(--blue)}
+.pill.a{background:var(--amber-soft);color:var(--amber)}
+.pill.y{background:var(--yellow);color:var(--ink)}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px;min-height:34px}
+.btn:hover:not(:disabled){border-color:#c9cbbf}
+.btn.p{background:var(--yellow);border-color:var(--yellow)}
+.btn.p:hover:not(:disabled){background:#efbf2c}
+.btn.d{background:var(--side);border-color:var(--side);color:#fff}
+.btn.sm{padding:4px 9px;min-height:28px;font-size:12px}
+.btn.ghost{border-color:transparent;background:transparent}
+.tabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.tabs button{border:0;background:transparent;padding:9px 12px;font-size:12.5px;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button.on{color:var(--ink);font-weight:650;border-bottom-color:var(--yellow)}
+.field{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.field input,.field select,.field textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;font-size:13px;color:var(--ink);min-height:36px}
+.field textarea{min-height:70px;resize:vertical}
+.form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-items:end}
+.bar{height:8px;background:#ecece4;border-radius:999px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--yellow);border-radius:999px}
+.note{border-radius:10px;padding:10px 12px;font-size:12.5px;background:var(--blue-soft);color:#21435f;display:flex;gap:8px;align-items:flex-start}
+.note.warn{background:var(--amber-soft);color:#6a4a00}
+.note.ok{background:var(--green-soft);color:#1f5a37}
+.note.lock{background:#f1f1ec;color:#55584e}
+.list{display:grid}
+.li{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.li:last-child{border-bottom:0}
+.li .t{font-weight:600;font-size:13px}
+.li .m{color:var(--muted);font-size:12px}
+.li .sp{flex:1}
+.chain{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11.5px}
+.chain span{padding:3px 8px;border-radius:6px;background:#eeeee8;color:var(--muted)}
+.chain span.done{background:var(--green-soft);color:var(--green)}
+.chain span.cur{background:var(--yellow);color:var(--ink);font-weight:650}
+.chain em{color:#c3c5bb;font-style:normal}
+.empty{color:var(--muted);font-size:13px;padding:14px 0;text-align:center}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.ph{border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#fff}
+.ph .img{aspect-ratio:4/3;display:grid;place-items:center;color:#fff}
+.ph .img svg{width:28px;height:28px;opacity:.85}
+.ph .cap{padding:7px 9px;font-size:11.5px}
+.stages{display:grid;gap:10px}
+.stage{display:grid;grid-template-columns:minmax(120px,190px) 1fr 46px auto;gap:10px;align-items:center;font-size:13px}
+.guide{background:#2e322c;border-radius:10px;padding:11px;font-size:11.5px;color:#d9dbd3;display:grid;gap:6px}
+.guide b{color:var(--yellow);font-size:11px;letter-spacing:.08em}
+.guide button{border:0;background:#3d4138;color:#f5f5f1;text-align:left;border-radius:7px;padding:7px 8px;font-size:11.5px}
+.guide button:hover{background:#4a4f44}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--side);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:0 8px 24px #0003;z-index:80;max-width:92vw}
+.modal-bg{position:fixed;inset:0;background:#0007;z-index:70;display:grid;place-items:center;padding:16px}
+.modal{background:#fff;border-radius:14px;max-width:520px;width:100%;padding:20px;display:grid;gap:12px;max-height:90vh;overflow:auto}
+.modal h2{margin:0;font-size:17px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.muted{color:var(--muted)}
+.right{text-align:right}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.chk input{margin-top:3px}
+.mini{font-size:11.5px}
+.barchart{display:grid;gap:8px}
+.barchart .r{display:grid;grid-template-columns:150px 1fr 110px;gap:10px;align-items:center;font-size:12.5px}
+.barchart .r .bar{height:14px}
+
+/* client portal */
+.portal{max-width:980px;margin:0 auto;padding:0 0 60px}
+.phead{background:var(--side);color:#fff;padding:18px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.phead .brand{font-size:20px;padding:0}
+.phead .sp{flex:1}
+.phead .proj{font-size:12.5px;color:#c0c3b8}
+.phead .proj b{color:#fff;font-size:14px;display:block}
+.pbody{padding:18px 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.ptabs{background:#fff;border-bottom:1px solid var(--line);padding:0 14px}
+.gate{max-width:420px;margin:40px auto;background:#fff;border:1px solid var(--line);border-radius:14px;padding:24px;display:grid;gap:14px}
+.gate h2{margin:0}
+.codein{font-size:22px;letter-spacing:.35em;text-align:center;font-family:ui-monospace,monospace}
+.qdoc{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.qdoc .qh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;background:#fafaf6;border-bottom:1px solid var(--line)}
+.qact{display:flex;gap:8px;flex-wrap:wrap;padding:14px 16px;border-top:1px solid var(--line);background:#fffdf3}
+.chat{display:grid;gap:8px}
+.msg{max-width:78%;padding:8px 12px;border-radius:12px;font-size:13px}
+.msg.me{justify-self:end;background:var(--yellow-soft)}
+.msg.them{background:#f0f0ea}
+.msg small{display:block;color:var(--muted);font-size:10.5px;margin-top:3px}
+
+@media (max-width:900px){
+ .shell{grid-template-columns:minmax(0,1fr)}
+ .aside{min-width:0}
+ .aside{position:static;height:auto;flex-direction:column;padding:12px;gap:10px}
+ .brand{font-size:19px}
+ .brand small{margin-top:5px}
+ .nav{display:flex;overflow-x:auto;gap:4px;padding-bottom:4px}
+ .nav button{white-space:nowrap;min-height:36px}
+ .guide,.credit{display:none}
+ .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .g3{grid-template-columns:1fr 1fr}
+ .top{padding:12px 14px}
+ .content{padding:14px 12px 50px}
+}
+@media (max-width:600px){
+ .g2,.g3{grid-template-columns:1fr}
+ .who span:not(.avatar){display:none}
+ .tw table{min-width:620px}
+ .qdoc .tw table{min-width:0}
+ .qdoc th,.qdoc td{padding:8px 7px}
+ .stage{grid-template-columns:1fr 46px;}
+ .stage .bar{grid-column:1/-1;grid-row:2}
+ .stage .btn{grid-column:1/-1}
+ .barchart .r{grid-template-columns:1fr 90px}
+ .barchart .r .bar{grid-column:1/-1;grid-row:2}
+ .pbody{padding:14px 12px}
+ .demobar{font-size:12px}
+ .kpi .v{font-size:19px}
+ .msg{max-width:92%}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+/* Icons: Lucide (ISC licence), copied from the lucide-react package the app uses. */
+const ICONS = {"bell":[["path",{"d":"M10.268 21a2 2 0 0 0 3.464 0"}],["path",{"d":"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"}]],"package":[["path",{"d":"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"}],["path",{"d":"M12 22V12"}],["polyline",{"points":"3.29 7 12 12 20.71 7"}],["path",{"d":"m7.5 4.27 9 5.15"}]],"receipt":[["path",{"d":"M12 17V7"}],["path",{"d":"M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8"}],["path",{"d":"M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z"}]],"clipboard-check":[["rect",{"width":"8","height":"4","x":"8","y":"2","rx":"1","ry":"1"}],["path",{"d":"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"}],["path",{"d":"m9 14 2 2 4-4"}]],"building-2":[["path",{"d":"M10 12h4"}],["path",{"d":"M10 8h4"}],["path",{"d":"M14 21v-3a2 2 0 0 0-4 0v3"}],["path",{"d":"M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"}],["path",{"d":"M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"}]],"book-open":[["path",{"d":"M12 5v16"}],["path",{"d":"M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"}]],"users":[["path",{"d":"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"}],["path",{"d":"M16 3.128a4 4 0 0 1 0 7.744"}],["path",{"d":"M22 21v-2a4 4 0 0 0-3-3.87"}],["circle",{"cx":"9","cy":"7","r":"4"}]],"plus":[["path",{"d":"M5 12h14"}],["path",{"d":"M12 5v14"}]],"shield-check":[["path",{"d":"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"}],["path",{"d":"m9 12 2 2 4-4"}]],"lock":[["rect",{"width":"18","height":"11","x":"3","y":"11","rx":"2","ry":"2"}],["path",{"d":"M7 11V7a5 5 0 0 1 10 0v4"}]],"image":[["rect",{"width":"18","height":"18","x":"3","y":"3","rx":"2","ry":"2"}],["circle",{"cx":"9","cy":"9","r":"2"}],["path",{"d":"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"}]],"x":[["path",{"d":"M18 6 6 18"}],["path",{"d":"m6 6 12 12"}]],"send":[["path",{"d":"M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z"}],["path",{"d":"M20.7 3.3 9.34 14.66"}]],"message-square":[["path",{"d":"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"}]],"camera":[["path",{"d":"M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"}],["circle",{"cx":"12","cy":"13","r":"3"}]],"check":[["path",{"d":"M20 6 9 17l-5-5"}]],"map-pin":[["path",{"d":"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"}],["circle",{"cx":"12","cy":"10","r":"3"}]],"list-checks":[["path",{"d":"M13 5h8"}],["path",{"d":"M13 12h8"}],["path",{"d":"M13 19h8"}],["path",{"d":"m3 17 2 2 4-4"}],["path",{"d":"m3 7 2 2 4-4"}]],"calendar-check":[["path",{"d":"M8 2v3"}],["path",{"d":"M16 2v3"}],["rect",{"x":"3","y":"3","width":"18","height":"18","rx":"2"}],["path",{"d":"M3 9h18"}],["path",{"d":"m9 15 2 2 4-4"}]],"settings":[["path",{"d":"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"}],["circle",{"cx":"12","cy":"12","r":"3"}]],"key-round":[["path",{"d":"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"}],["circle",{"cx":"16.5","cy":"7.5","r":".5","fill":"currentColor"}]],"file-text":[["path",{"d":"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"}],["path",{"d":"M14 2v5a1 1 0 0 0 1 1h5"}],["path",{"d":"M10 9H8"}],["path",{"d":"M16 13H8"}],["path",{"d":"M16 17H8"}]],"download":[["path",{"d":"M12 15V3"}],["path",{"d":"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"}],["path",{"d":"m7 10 5 5 5-5"}]],"layout-dashboard":[["rect",{"width":"7","height":"9","x":"3","y":"3","rx":"1"}],["rect",{"width":"7","height":"5","x":"14","y":"3","rx":"1"}],["rect",{"width":"7","height":"9","x":"14","y":"12","rx":"1"}],["rect",{"width":"7","height":"5","x":"3","y":"16","rx":"1"}]],"wallet":[["path",{"d":"M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"}],["path",{"d":"M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"}]],"file-chart-column":[["path",{"d":"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"}],["path",{"d":"M14 2v5a1 1 0 0 0 1 1h5"}],["path",{"d":"M8 18v-1"}],["path",{"d":"M12 18v-6"}],["path",{"d":"M16 18v-3"}]]};
+/* Labels in English, Telugu and Hindi, copied from the app's own dictionaries (apps/web/src/lib/i18n). */
+const I18N = {"en":{"attendance.check_in":"Check in","attendance.check_out":"Check out","attendance.checked_in_since":"Checked in since {time}","attendance.day_register":"Day register","attendance.fence_hint":"Check-ins within this radius of the site are accepted automatically. Others go to review.","attendance.in":"In","attendance.latitude":"Latitude","attendance.location_once":"Location is read once, only when you tap. It is never tracked continuously.","attendance.longitude":"Longitude","attendance.out":"Out","attendance.person":"Person","attendance.radius":"Radius (m)","attendance.recorded_for_review":"Recorded. A manager will review it.","attendance.site_fence":"Site boundary","attendance.today":"Today","brand.technology_by":"Technology by","common.add":"Add","common.add_line":"Add line","common.amount":"Amount","common.assignee":"Assignee","common.cancel":"Cancel","common.date":"Date","common.description":"Description","common.due_date":"Due date","common.gstin":"GSTIN","common.language":"Language","common.name":"Name","common.next":"Next","common.note":"Note","common.phone":"Phone","common.quantity":"Quantity","common.rate":"Rate","common.remove":"Remove","common.return":"Return for changes","common.save":"Save","common.saved":"Saved","common.status":"Status","common.submit":"Submit","common.total":"Total","common.unit":"Unit","common.verify":"Verify","common.view_all":"View all","common.when":"When","nav.account":"My account","nav.approvals":"Approvals","nav.attendance":"Attendance","nav.audit":"Audit trail","nav.bills":"Bills","nav.dashboard":"Dashboard","nav.enquiries":"Enquiries","nav.finance":"Finance","nav.main":"Main navigation","nav.materials":"Materials","nav.my_tasks":"My tasks","nav.notifications":"Notifications","nav.people":"People","nav.projects":"Projects","nav.reports":"Reports","nav.service":"Service","nav.settings":"Settings","portal.accept_handover":"Accept handover","portal.access_code":"Access code","portal.action_APPROVE":"Approve quotation","portal.action_REQUEST_CORRECTION":"Request correction","portal.action_REQUEST_NEW_QUOTATION":"Request new quotation","portal.approve_confirm":"I have read this quotation and approve it.","portal.approve_explainer":"You are approving quotation {number}, revision {revision}, for a total of {total}.","portal.code_hint":"Enter the access code your project team sent you separately.","portal.contract_value":"Contract value","portal.decision_approve":"Approve","portal.decision_changes_requested":"Ask for changes","portal.decisions_waiting":"{n} decisions waiting for you","portal.done_APPROVE":"Quotation approved. Thank you.","portal.done_REQUEST_CORRECTION":"Correction request sent.","portal.done_REQUEST_NEW_QUOTATION":"Request for a new quotation sent.","portal.download":"Download","portal.enter_code_hint":"For your security, the code is not included in the link.","portal.expected_handover":"Expected handover","portal.explain_APPROVE":"Approving confirms the scope, price and payment terms in this revision.","portal.explain_REQUEST_CORRECTION":"Tell us what to correct. We will send a revised quotation.","portal.explain_REQUEST_NEW_QUOTATION":"Tell us what you need instead. We will prepare a new quotation.","portal.handover":"Handover","portal.handover_accepted":"Handover accepted. Thank you.","portal.handover_confirm":"I confirm the work has been handed over to me.","portal.handover_document":"Handover document","portal.handover_later":"Handover details will appear here when the work is ready.","portal.invoiced":"Invoiced","portal.issue_title":"What is the issue?","portal.measurement_note":"Measurements are shared for your reference. The quotation is the final price.","portal.measurements":"Measurements","portal.message_sent":"Message sent to your project team.","portal.message_team":"Message your team","portal.no_decisions":"Nothing needs your decision right now.","portal.no_measurements":"No measurements shared yet.","portal.no_payments":"No payments recorded yet.","portal.no_photos":"No photos shared yet.","portal.no_quotes":"No quotations shared yet.","portal.open":"Open","portal.outstanding":"Outstanding","portal.paid":"Paid","portal.payments_note":"Payments appear here after your project team verifies them.","portal.payments_received":"Payments received","portal.photos":"Photos","portal.price_change":"Price change","portal.progress":"Progress","portal.project_manager":"Project manager","portal.quote_waiting":"{n} quotations waiting for your response","portal.raise_request":"Raise a service request","portal.request_sent":"Request sent.","portal.response_sent":"Your response has been sent.","portal.revision_history":"Revision history","portal.send":"Send","portal.service_after_handover":"Service requests open after handover.","portal.sign_out":"Sign out","portal.signed_out":"You are signed out. Open the link your project team sent you to sign in again.","portal.stages":"Stages","portal.tab_decisions":"Decisions","portal.tab_handover":"Handover","portal.tab_measurements":"Measurements","portal.tab_messages":"Messages","portal.tab_overview":"Overview","portal.tab_payments":"Payments","portal.tab_quotes":"Quotations","project_tabs.attendance":"Attendance","project_tabs.bills":"Bills","project_tabs.change_orders":"Change orders","project_tabs.client_access":"Client access","project_tabs.design":"Design","project_tabs.estimates":"Estimates","project_tabs.finance":"Finance","project_tabs.materials":"Materials","project_tabs.measurements":"Measurements","project_tabs.media":"Photos and reports","project_tabs.overview":"Overview","project_tabs.planning":"Planning","project_tabs.quality":"Quality and handover","project_tabs.quotations":"Quotations","quote_action.APPROVE":"Approved","quote_action.REQUEST_CORRECTION":"Correction requested","quote_action.REQUEST_NEW_QUOTATION":"New quotation requested","role.accounts":"Accounts","role.designer":"Interior designer","role.manager":"Project manager","role.owner":"Owner / Admin","role.procurement":"Procurement","role.supervisor":"Site supervisor","role.worker":"Worker / Contractor","status.accepted":"Accepted","status.accounts_reviewed":"Accounts reviewed","status.acknowledged":"Acknowledged","status.active":"Active","status.applied":"Applied","status.approved":"Approved","status.archived":"Archived","status.assigned":"Assigned","status.awaiting_client":"Waiting for client","status.blocked":"Blocked","status.cancelled":"Cancelled","status.changes_requested":"Changes requested","status.client_approved":"Client approved","status.client_declined":"Client declined","status.closed":"Closed","status.completed":"Completed","status.contacted":"Contacted","status.converted":"Converted","status.corrected":"Corrected","status.correction_requested":"Correction requested","status.denied":"Denied","status.done":"Done","status.draft":"Draft","status.estimate_requested":"Estimate requested","status.expired":"Expired","status.failed":"Failed","status.handed_over":"Handed over","status.handover_ready":"Ready for handover","status.impact_estimated":"Impact estimated","status.in_progress":"In progress","status.invited":"Invited","status.issued":"Issued","status.locked":"Locked","status.lost":"Lost","status.mobilizing":"Mobilizing","status.new":"New","status.new_requested":"New quotation requested","status.not_started":"Not started","status.on_hold":"On hold","status.open":"Open","status.ordered":"Ordered","status.overdue":"Overdue","status.owner_approved":"Owner approved","status.owner_returned":"Returned by owner","status.paid":"Paid","status.partially_paid":"Partly paid","status.partially_received":"Partly received","status.pending":"Pending","status.planned":"Planned","status.project_verified":"Verified by project","status.published":"Published","status.queued":"Queued","status.received":"Received","status.reopened":"Reopened","status.requested":"Requested","status.requirements_captured":"Requirements captured","status.resolved":"Resolved","status.returned":"Returned","status.reversal_pending":"Reversal pending","status.reversed":"Reversed","status.review":"In review","status.revoked":"Revoked","status.rework":"Rework","status.running":"Running","status.scheduled":"Scheduled","status.site_visit_scheduled":"Site visit scheduled","status.submitted":"Submitted","status.superseded":"Superseded","status.validated":"Validated","status.verified":"Verified","status.waived":"Waived","status.withdrawn":"Withdrawn"},"te":{"attendance.check_in":"చెక్ ఇన్","attendance.check_out":"చెక్ అవుట్","attendance.checked_in_since":"{time} నుండి చెక్ ఇన్ అయ్యారు","attendance.day_register":"రోజువారీ రిజిస్టర్","attendance.fence_hint":"సైట్ నుండి ఈ వ్యాసార్థంలో చెక్ ఇన్‌లు స్వయంచాలకంగా అంగీకరించబడతాయి. మిగతావి సమీక్షకు వెళ్తాయి.","attendance.in":"లోపలికి","attendance.latitude":"అక్షాంశం","attendance.location_once":"మీరు నొక్కినప్పుడు మాత్రమే స్థానం ఒకసారి తీసుకోబడుతుంది. నిరంతరం ట్రాక్ చేయబడదు.","attendance.longitude":"రేఖాంశం","attendance.out":"బయటకు","attendance.person":"వ్యక్తి","attendance.radius":"వ్యాసార్థం (మీ)","attendance.recorded_for_review":"నమోదైంది. మేనేజర్ సమీక్షిస్తారు.","attendance.site_fence":"సైట్ సరిహద్దు","attendance.today":"ఈ రోజు","brand.technology_by":"సాంకేతికత","common.add":"జోడించండి","common.add_line":"అంశం జోడించండి","common.amount":"మొత్తం","common.assignee":"కేటాయించిన వ్యక్తి","common.cancel":"రద్దు","common.date":"తేదీ","common.description":"వివరణ","common.due_date":"గడువు తేదీ","common.gstin":"GSTIN","common.language":"భాష","common.name":"పేరు","common.next":"తదుపరి","common.note":"గమనిక","common.phone":"ఫోన్","common.quantity":"పరిమాణం","common.rate":"రేటు","common.remove":"తీసివేయండి","common.return":"మార్పుల కోసం తిరిగి పంపండి","common.save":"సేవ్ చేయండి","common.saved":"సేవ్ అయింది","common.status":"స్థితి","common.submit":"సమర్పించండి","common.total":"మొత్తం","common.unit":"యూనిట్","common.verify":"ధృవీకరించండి","common.view_all":"అన్నీ చూడండి","common.when":"ఎప్పుడు","nav.account":"నా ఖాతా","nav.approvals":"ఆమోదాలు","nav.attendance":"హాజరు","nav.audit":"ఆడిట్ రికార్డు","nav.bills":"బిల్లులు","nav.dashboard":"డాష్‌బోర్డ్","nav.enquiries":"విచారణలు","nav.finance":"ఆర్థికం","nav.main":"ప్రధాన నావిగేషన్","nav.materials":"సామగ్రి","nav.my_tasks":"నా పనులు","nav.notifications":"నోటిఫికేషన్‌లు","nav.people":"వ్యక్తులు","nav.projects":"ప్రాజెక్ట్‌లు","nav.reports":"నివేదికలు","nav.service":"సర్వీస్","nav.settings":"సెట్టింగ్‌లు","portal.accept_handover":"హ్యాండోవర్ అంగీకరించండి","portal.access_code":"యాక్సెస్ కోడ్","portal.action_APPROVE":"కొటేషన్ ఆమోదించండి","portal.action_REQUEST_CORRECTION":"సవరణ అభ్యర్థించండి","portal.action_REQUEST_NEW_QUOTATION":"కొత్త కొటేషన్ అభ్యర్థించండి","portal.approve_confirm":"నేను ఈ కొటేషన్ చదివి ఆమోదిస్తున్నాను.","portal.approve_explainer":"మీరు కొటేషన్ {number}, రివిజన్ {revision}, మొత్తం {total} ను ఆమోదిస్తున్నారు.","portal.code_hint":"మీ ప్రాజెక్ట్ బృందం వేరుగా పంపిన యాక్సెస్ కోడ్‌ను నమోదు చేయండి.","portal.contract_value":"కాంట్రాక్ట్ విలువ","portal.decision_approve":"ఆమోదించండి","portal.decision_changes_requested":"మార్పులు అడగండి","portal.decisions_waiting":"{n} నిర్ణయాలు మీ కోసం వేచి ఉన్నాయి","portal.done_APPROVE":"కొటేషన్ ఆమోదించబడింది. ధన్యవాదాలు.","portal.done_REQUEST_CORRECTION":"సవరణ అభ్యర్థన పంపబడింది.","portal.done_REQUEST_NEW_QUOTATION":"కొత్త కొటేషన్ అభ్యర్థన పంపబడింది.","portal.download":"డౌన్‌లోడ్","portal.enter_code_hint":"మీ భద్రత కోసం, కోడ్ లింక్‌లో ఉండదు.","portal.expected_handover":"ఆశించిన హ్యాండోవర్","portal.explain_APPROVE":"ఆమోదించడం ఈ రివిజన్‌లోని పని పరిధి, ధర మరియు చెల్లింపు నిబంధనలను నిర్ధారిస్తుంది.","portal.explain_REQUEST_CORRECTION":"ఏమి సరిచేయాలో చెప్పండి. మేము సవరించిన కొటేషన్ పంపుతాము.","portal.explain_REQUEST_NEW_QUOTATION":"మీకు బదులుగా ఏమి కావాలో చెప్పండి. మేము కొత్త కొటేషన్ సిద్ధం చేస్తాము.","portal.handover":"హ్యాండోవర్","portal.handover_accepted":"హ్యాండోవర్ అంగీకరించబడింది. ధన్యవాదాలు.","portal.handover_confirm":"పని నాకు అప్పగించబడిందని నిర్ధారిస్తున్నాను.","portal.handover_document":"హ్యాండోవర్ పత్రం","portal.handover_later":"పని సిద్ధమైనప్పుడు హ్యాండోవర్ వివరాలు ఇక్కడ కనిపిస్తాయి.","portal.invoiced":"ఇన్‌వాయిస్ చేసినది","portal.issue_title":"సమస్య ఏమిటి?","portal.measurement_note":"కొలతలు మీ సూచన కోసం పంచుకోబడ్డాయి. తుది ధర కొటేషన్‌లో ఉంటుంది.","portal.measurements":"కొలతలు","portal.message_sent":"మీ ప్రాజెక్ట్ బృందానికి సందేశం పంపబడింది.","portal.message_team":"మీ బృందానికి సందేశం","portal.no_decisions":"ప్రస్తుతం మీ నిర్ణయం అవసరమైనది ఏదీ లేదు.","portal.no_measurements":"ఇంకా కొలతలు పంచుకోలేదు.","portal.no_payments":"ఇంకా చెల్లింపులు నమోదు కాలేదు.","portal.no_photos":"ఇంకా ఫోటోలు పంచుకోలేదు.","portal.no_quotes":"ఇంకా కొటేషన్‌లు పంచుకోలేదు.","portal.open":"తెరవండి","portal.outstanding":"బాకీ","portal.paid":"చెల్లించినది","portal.payments_note":"మీ ప్రాజెక్ట్ బృందం ధృవీకరించిన తర్వాత చెల్లింపులు ఇక్కడ కనిపిస్తాయి.","portal.payments_received":"స్వీకరించిన చెల్లింపులు","portal.photos":"ఫోటోలు","portal.price_change":"ధర మార్పు","portal.progress":"పురోగతి","portal.project_manager":"ప్రాజెక్ట్ మేనేజర్","portal.quote_waiting":"{n} కొటేషన్‌లు మీ స్పందన కోసం వేచి ఉన్నాయి","portal.raise_request":"సర్వీస్ అభ్యర్థన చేయండి","portal.request_sent":"అభ్యర్థన పంపబడింది.","portal.response_sent":"మీ స్పందన పంపబడింది.","portal.revision_history":"రివిజన్ చరిత్ర","portal.send":"పంపండి","portal.service_after_handover":"హ్యాండోవర్ తర్వాత సర్వీస్ అభ్యర్థనలు తెరుచుకుంటాయి.","portal.sign_out":"సైన్ అవుట్","portal.signed_out":"మీరు సైన్ అవుట్ అయ్యారు. మళ్లీ సైన్ ఇన్ చేయడానికి మీ బృందం పంపిన లింక్‌ను తెరవండి.","portal.stages":"దశలు","portal.tab_decisions":"నిర్ణయాలు","portal.tab_handover":"హ్యాండోవర్","portal.tab_measurements":"కొలతలు","portal.tab_messages":"సందేశాలు","portal.tab_overview":"సారాంశం","portal.tab_payments":"చెల్లింపులు","portal.tab_quotes":"కొటేషన్‌లు","project_tabs.attendance":"హాజరు","project_tabs.bills":"బిల్లులు","project_tabs.change_orders":"మార్పు ఆర్డర్‌లు","project_tabs.client_access":"క్లయింట్ యాక్సెస్","project_tabs.design":"డిజైన్","project_tabs.estimates":"అంచనాలు","project_tabs.finance":"ఆర్థికం","project_tabs.materials":"సామగ్రి","project_tabs.measurements":"కొలతలు","project_tabs.media":"ఫోటోలు మరియు నివేదికలు","project_tabs.overview":"సారాంశం","project_tabs.planning":"ప్రణాళిక","project_tabs.quality":"నాణ్యత మరియు హ్యాండోవర్","project_tabs.quotations":"కొటేషన్‌లు","quote_action.APPROVE":"ఆమోదించారు","quote_action.REQUEST_CORRECTION":"సవరణ అభ్యర్థించారు","quote_action.REQUEST_NEW_QUOTATION":"కొత్త కొటేషన్ అభ్యర్థించారు","role.accounts":"అకౌంట్స్","role.designer":"ఇంటీరియర్ డిజైనర్","role.manager":"ప్రాజెక్ట్ మేనేజర్","role.owner":"యజమాని / అడ్మిన్","role.procurement":"కొనుగోళ్లు","role.supervisor":"సైట్ సూపర్‌వైజర్","role.worker":"కార్మికుడు / కాంట్రాక్టర్","status.accepted":"అంగీకరించబడింది","status.accounts_reviewed":"అకౌంట్స్ సమీక్షించింది","status.acknowledged":"గుర్తించబడింది","status.active":"క్రియాశీలం","status.applied":"వర్తింపజేయబడింది","status.approved":"ఆమోదించబడింది","status.archived":"ఆర్కైవ్ చేయబడింది","status.assigned":"కేటాయించబడింది","status.awaiting_client":"క్లయింట్ కోసం వేచి ఉంది","status.blocked":"అడ్డుపడింది","status.cancelled":"రద్దయింది","status.changes_requested":"మార్పులు అభ్యర్థించబడ్డాయి","status.client_approved":"క్లయింట్ ఆమోదించారు","status.client_declined":"క్లయింట్ తిరస్కరించారు","status.closed":"మూసివేయబడింది","status.completed":"పూర్తైంది","status.contacted":"సంప్రదించబడింది","status.converted":"మార్చబడింది","status.corrected":"సరిచేయబడింది","status.correction_requested":"సవరణ అభ్యర్థించబడింది","status.denied":"నిరాకరించబడింది","status.done":"పూర్తైంది","status.draft":"డ్రాఫ్ట్","status.estimate_requested":"అంచనా అభ్యర్థించబడింది","status.expired":"గడువు ముగిసింది","status.failed":"విఫలమైంది","status.handed_over":"అప్పగించబడింది","status.handover_ready":"హ్యాండోవర్‌కు సిద్ధం","status.impact_estimated":"ప్రభావం అంచనా వేయబడింది","status.in_progress":"జరుగుతోంది","status.invited":"ఆహ్వానించబడింది","status.issued":"జారీ అయింది","status.locked":"లాక్ అయింది","status.lost":"కోల్పోయింది","status.mobilizing":"సిద్ధమవుతోంది","status.new":"కొత్తది","status.new_requested":"కొత్త కొటేషన్ అభ్యర్థించబడింది","status.not_started":"ప్రారంభించలేదు","status.on_hold":"నిలిపివేయబడింది","status.open":"తెరిచి ఉంది","status.ordered":"ఆర్డర్ చేయబడింది","status.overdue":"గడువు దాటింది","status.owner_approved":"యజమాని ఆమోదించారు","status.owner_returned":"యజమాని తిరిగి పంపారు","status.paid":"చెల్లించబడింది","status.partially_paid":"పాక్షికంగా చెల్లించబడింది","status.partially_received":"పాక్షికంగా స్వీకరించబడింది","status.pending":"పెండింగ్","status.planned":"ప్రణాళికలో","status.project_verified":"ప్రాజెక్ట్ ధృవీకరించింది","status.published":"ప్రచురించబడింది","status.queued":"వరుసలో ఉంది","status.received":"స్వీకరించబడింది","status.reopened":"మళ్లీ తెరవబడింది","status.requested":"అభ్యర్థించబడింది","status.requirements_captured":"అవసరాలు నమోదయ్యాయి","status.resolved":"పరిష్కరించబడింది","status.returned":"తిరిగి పంపబడింది","status.reversal_pending":"రద్దు పెండింగ్","status.reversed":"రద్దు చేయబడింది","status.review":"సమీక్షలో ఉంది","status.revoked":"రద్దు చేయబడింది","status.rework":"మళ్లీ పని","status.running":"జరుగుతోంది","status.scheduled":"షెడ్యూల్ అయింది","status.site_visit_scheduled":"సైట్ సందర్శన షెడ్యూల్ అయింది","status.submitted":"సమర్పించబడింది","status.superseded":"భర్తీ చేయబడింది","status.validated":"ధృవీకరించబడింది","status.verified":"ధృవీకరించబడింది","status.waived":"మినహాయించబడింది","status.withdrawn":"ఉపసంహరించబడింది"},"hi":{"attendance.check_in":"चेक इन","attendance.check_out":"चेक आउट","attendance.checked_in_since":"{time} से चेक इन","attendance.day_register":"दैनिक रजिस्टर","attendance.fence_hint":"साइट के इस दायरे में चेक-इन अपने आप स्वीकार होते हैं। बाकी समीक्षा में जाते हैं।","attendance.in":"आगमन","attendance.latitude":"अक्षांश","attendance.location_once":"स्थान केवल टैप करने पर एक बार लिया जाता है। लगातार ट्रैक नहीं किया जाता।","attendance.longitude":"देशांतर","attendance.out":"प्रस्थान","attendance.person":"व्यक्ति","attendance.radius":"त्रिज्या (मी)","attendance.recorded_for_review":"दर्ज हो गया। प्रबंधक समीक्षा करेंगे।","attendance.site_fence":"साइट सीमा","attendance.today":"आज","brand.technology_by":"तकनीक","common.add":"जोड़ें","common.add_line":"पंक्ति जोड़ें","common.amount":"राशि","common.assignee":"सौंपा गया व्यक्ति","common.cancel":"रद्द करें","common.date":"तिथि","common.description":"विवरण","common.due_date":"नियत तिथि","common.gstin":"GSTIN","common.language":"भाषा","common.name":"नाम","common.next":"अगला","common.note":"नोट","common.phone":"फ़ोन","common.quantity":"मात्रा","common.rate":"दर","common.remove":"हटाएं","common.return":"बदलाव के लिए लौटाएं","common.save":"सहेजें","common.saved":"सहेजा गया","common.status":"स्थिति","common.submit":"जमा करें","common.total":"कुल","common.unit":"इकाई","common.verify":"सत्यापित करें","common.view_all":"सभी देखें","common.when":"कब","nav.account":"मेरा खाता","nav.approvals":"मंज़ूरियाँ","nav.attendance":"उपस्थिति","nav.audit":"ऑडिट रिकॉर्ड","nav.bills":"बिल","nav.dashboard":"डैशबोर्ड","nav.enquiries":"पूछताछ","nav.finance":"वित्त","nav.main":"मुख्य नेविगेशन","nav.materials":"सामग्री","nav.my_tasks":"मेरे कार्य","nav.notifications":"सूचनाएँ","nav.people":"लोग","nav.projects":"प्रोजेक्ट","nav.reports":"रिपोर्ट","nav.service":"सेवा","nav.settings":"सेटिंग्स","portal.accept_handover":"हैंडओवर स्वीकार करें","portal.access_code":"एक्सेस कोड","portal.action_APPROVE":"कोटेशन मंज़ूर करें","portal.action_REQUEST_CORRECTION":"सुधार का अनुरोध करें","portal.action_REQUEST_NEW_QUOTATION":"नया कोटेशन माँगें","portal.approve_confirm":"मैंने यह कोटेशन पढ़ लिया है और इसे मंज़ूर करता/करती हूँ।","portal.approve_explainer":"आप कोटेशन {number}, संशोधन {revision}, कुल {total} को मंज़ूर कर रहे हैं।","portal.code_hint":"अपनी प्रोजेक्ट टीम द्वारा अलग से भेजा गया एक्सेस कोड दर्ज करें।","portal.contract_value":"अनुबंध मूल्य","portal.decision_approve":"मंज़ूर करें","portal.decision_changes_requested":"बदलाव माँगें","portal.decisions_waiting":"{n} निर्णय आपकी प्रतीक्षा में","portal.done_APPROVE":"कोटेशन मंज़ूर हुआ। धन्यवाद।","portal.done_REQUEST_CORRECTION":"सुधार अनुरोध भेजा गया।","portal.done_REQUEST_NEW_QUOTATION":"नए कोटेशन का अनुरोध भेजा गया।","portal.download":"डाउनलोड","portal.enter_code_hint":"आपकी सुरक्षा के लिए, कोड लिंक में शामिल नहीं है।","portal.expected_handover":"अपेक्षित हैंडओवर","portal.explain_APPROVE":"मंज़ूरी देने से इस संशोधन का कार्य-क्षेत्र, मूल्य और भुगतान शर्तें पुष्ट होती हैं।","portal.explain_REQUEST_CORRECTION":"बताएं क्या सुधारना है। हम संशोधित कोटेशन भेजेंगे।","portal.explain_REQUEST_NEW_QUOTATION":"बताएं आपको इसके बजाय क्या चाहिए। हम नया कोटेशन तैयार करेंगे।","portal.handover":"हैंडओवर","portal.handover_accepted":"हैंडओवर स्वीकार हुआ। धन्यवाद।","portal.handover_confirm":"मैं पुष्टि करता/करती हूँ कि काम मुझे सौंप दिया गया है।","portal.handover_document":"हैंडओवर दस्तावेज़","portal.handover_later":"काम तैयार होने पर हैंडओवर विवरण यहाँ दिखेगा।","portal.invoiced":"इनवॉइस किया गया","portal.issue_title":"समस्या क्या है?","portal.measurement_note":"माप आपके संदर्भ के लिए साझा किए गए हैं। अंतिम मूल्य कोटेशन में है।","portal.measurements":"माप","portal.message_sent":"आपकी प्रोजेक्ट टीम को संदेश भेजा गया।","portal.message_team":"अपनी टीम को संदेश भेजें","portal.no_decisions":"अभी आपके निर्णय के लिए कुछ नहीं है।","portal.no_measurements":"अभी कोई माप साझा नहीं हुआ।","portal.no_payments":"अभी कोई भुगतान दर्ज नहीं।","portal.no_photos":"अभी कोई फ़ोटो साझा नहीं हुई।","portal.no_quotes":"अभी कोई कोटेशन साझा नहीं हुआ।","portal.open":"खोलें","portal.outstanding":"बकाया","portal.paid":"भुगतान किया","portal.payments_note":"आपकी प्रोजेक्ट टीम द्वारा सत्यापन के बाद भुगतान यहाँ दिखते हैं।","portal.payments_received":"प्राप्त भुगतान","portal.photos":"फ़ोटो","portal.price_change":"मूल्य परिवर्तन","portal.progress":"प्रगति","portal.project_manager":"प्रोजेक्ट मैनेजर","portal.quote_waiting":"{n} कोटेशन आपके उत्तर की प्रतीक्षा में","portal.raise_request":"सेवा अनुरोध करें","portal.request_sent":"अनुरोध भेजा गया।","portal.response_sent":"आपका उत्तर भेज दिया गया।","portal.revision_history":"संशोधन इतिहास","portal.send":"भेजें","portal.service_after_handover":"हैंडओवर के बाद सेवा अनुरोध खुलते हैं।","portal.sign_out":"साइन आउट","portal.signed_out":"आप साइन आउट हैं। फिर से साइन इन करने के लिए टीम द्वारा भेजा लिंक खोलें।","portal.stages":"चरण","portal.tab_decisions":"निर्णय","portal.tab_handover":"हैंडओवर","portal.tab_measurements":"माप","portal.tab_messages":"संदेश","portal.tab_overview":"सारांश","portal.tab_payments":"भुगतान","portal.tab_quotes":"कोटेशन","project_tabs.attendance":"उपस्थिति","project_tabs.bills":"बिल","project_tabs.change_orders":"परिवर्तन आदेश","project_tabs.client_access":"क्लाइंट एक्सेस","project_tabs.design":"डिज़ाइन","project_tabs.estimates":"अनुमान","project_tabs.finance":"वित्त","project_tabs.materials":"सामग्री","project_tabs.measurements":"माप","project_tabs.media":"फ़ोटो और रिपोर्ट","project_tabs.overview":"सारांश","project_tabs.planning":"योजना","project_tabs.quality":"गुणवत्ता और हैंडओवर","project_tabs.quotations":"कोटेशन","quote_action.APPROVE":"मंज़ूर किया","quote_action.REQUEST_CORRECTION":"सुधार माँगा","quote_action.REQUEST_NEW_QUOTATION":"नया कोटेशन माँगा","role.accounts":"अकाउंट्स","role.designer":"इंटीरियर डिज़ाइनर","role.manager":"प्रोजेक्ट मैनेजर","role.owner":"मालिक / एडमिन","role.procurement":"खरीद","role.supervisor":"साइट सुपरवाइज़र","role.worker":"कर्मचारी / ठेकेदार","status.accepted":"स्वीकृत","status.accounts_reviewed":"अकाउंट्स द्वारा समीक्षित","status.acknowledged":"स्वीकार किया गया","status.active":"सक्रिय","status.applied":"लागू","status.approved":"मंज़ूर","status.archived":"संग्रहीत","status.assigned":"सौंपा गया","status.awaiting_client":"क्लाइंट की प्रतीक्षा","status.blocked":"अवरुद्ध","status.cancelled":"रद्द","status.changes_requested":"बदलाव माँगे गए","status.client_approved":"क्लाइंट ने मंज़ूर किया","status.client_declined":"क्लाइंट ने अस्वीकार किया","status.closed":"बंद","status.completed":"पूर्ण","status.contacted":"संपर्क किया","status.converted":"परिवर्तित","status.corrected":"ठीक किया गया","status.correction_requested":"सुधार माँगा गया","status.denied":"अस्वीकृत","status.done":"पूर्ण","status.draft":"ड्राफ़्ट","status.estimate_requested":"अनुमान माँगा गया","status.expired":"समाप्त","status.failed":"विफल","status.handed_over":"सौंप दिया गया","status.handover_ready":"हैंडओवर के लिए तैयार","status.impact_estimated":"प्रभाव का अनुमान लगाया","status.in_progress":"प्रगति में","status.invited":"आमंत्रित","status.issued":"जारी","status.locked":"लॉक","status.lost":"खो गया","status.mobilizing":"तैयारी में","status.new":"नया","status.new_requested":"नया कोटेशन माँगा गया","status.not_started":"शुरू नहीं हुआ","status.on_hold":"रुका हुआ","status.open":"खुला","status.ordered":"ऑर्डर किया गया","status.overdue":"अतिदेय","status.owner_approved":"मालिक ने मंज़ूर किया","status.owner_returned":"मालिक ने लौटाया","status.paid":"भुगतान हुआ","status.partially_paid":"आंशिक भुगतान","status.partially_received":"आंशिक रूप से प्राप्त","status.pending":"लंबित","status.planned":"नियोजित","status.project_verified":"प्रोजेक्ट द्वारा सत्यापित","status.published":"प्रकाशित","status.queued":"कतार में","status.received":"प्राप्त","status.reopened":"फिर से खोला गया","status.requested":"अनुरोधित","status.requirements_captured":"आवश्यकताएँ दर्ज","status.resolved":"हल हुआ","status.returned":"लौटाया गया","status.reversal_pending":"उलटाव लंबित","status.reversed":"उलटा गया","status.review":"समीक्षा में","status.revoked":"रद्द","status.rework":"पुनः कार्य","status.running":"चल रहा है","status.scheduled":"निर्धारित","status.site_visit_scheduled":"साइट विज़िट तय","status.submitted":"जमा किया गया","status.superseded":"प्रतिस्थापित","status.validated":"मान्य किया गया","status.verified":"सत्यापित","status.waived":"छूट दी गई","status.withdrawn":"वापस लिया गया"}};
+
+const STORE = "hyd-studio-demo-v1";
+const LANGS = [["en","English"],["te","తెలుగు"],["hi","हिन्दी"]];
+const ROLES = {
+  owner:{key:"role.owner", who:"Owner (demo)", ini:"OW"},
+  manager:{key:"role.manager", who:"Project manager A", ini:"PM"},
+  supervisor:{key:"role.supervisor", who:"Site supervisor A", ini:"SS"},
+  accounts:{key:"role.accounts", who:"Accounts A", ini:"AC"},
+  procurement:{key:"role.procurement", who:"Procurement A", ini:"PR"},
+};
+const NAV = [
+  ["dashboard","nav.dashboard","layout-dashboard",["owner","manager","supervisor","accounts","procurement"]],
+  ["enquiries","nav.enquiries","users",["owner","manager"]],
+  ["projects","nav.projects","building-2",["owner","manager","supervisor","accounts","procurement"]],
+  ["mytasks","nav.my_tasks","list-checks",["owner","manager","supervisor"]],
+  ["attendance","nav.attendance","map-pin",["owner","manager","supervisor"]],
+  ["approvals","nav.approvals","clipboard-check",["owner","manager","supervisor","accounts","procurement"]],
+  ["materials","nav.materials","package",["owner","manager","supervisor","procurement"]],
+  ["bills","nav.bills","receipt",["owner","manager","supervisor","accounts"]],
+  ["finance","nav.finance","wallet",["owner","accounts"]],
+  ["service","nav.service","calendar-check",["owner","manager"]],
+  ["reports","nav.reports","file-chart-column",["owner","manager","accounts"]],
+  ["people","nav.people","shield-check",["owner"]],
+  ["settings","nav.settings","settings",["owner"]],
+  ["audit","nav.audit","book-open",["owner"]],
+];
+const TABS = [
+  ["overview",[]],["planning",["owner","manager","supervisor"]],["measurements",["owner","manager","supervisor"]],
+  ["estimates",["owner","manager"]],["design",["owner","manager"]],["quotations",["owner","manager","accounts"]],
+  ["change_orders",["owner","manager","supervisor"]],["materials",["owner","manager","supervisor","procurement"]],
+  ["bills",["owner","manager","supervisor","accounts"]],["finance",["owner","accounts"]],["media",["owner","manager","supervisor"]],
+  ["attendance",["owner","manager","supervisor"]],["quality",["owner","manager","supervisor"]],["client_access",["owner","manager"]],
+];
+const STATUS_TONE = {approved:"g",client_approved:"g",paid:"g",verified:"g",done:"g",completed:"g",received:"g",handed_over:"g",resolved:"g",converted:"g",owner_approved:"g",published:"g",accepted:"g",active:"g",
+  in_progress:"b",submitted:"b",project_verified:"b",accounts_reviewed:"b",validated:"b",ordered:"b",scheduled:"b",issued:"b",contacted:"b",site_visit_scheduled:"b",requirements_captured:"b",mobilizing:"b",partially_paid:"b",
+  awaiting_client:"a",correction_requested:"a",new_requested:"a",requested:"a",pending:"a",review:"a",open:"a",new:"a",rework:"a",handover_ready:"a",invited:"a",changes_requested:"a",
+  overdue:"r",blocked:"r",lost:"r",superseded:"",draft:"",not_started:"",planned:""};
+
+/* ---------- sample data (fictional; no real people, clients or figures) ---------- */
+function seed(){
+  return {
+    role:"owner", lang:"en", mode:"staff", view:"dashboard", pid:"P1", tab:"overview", portalPid:"P2", portalTab:"overview", portalUnlocked:false,
+    seq:100,
+    enquiries:[
+      {id:"E1", name:"Sample enquiry D", phone:"+91 90000 00001", area:"Kondapur", scope:"2BHK full interiors", budget:900000, source:"Website", status:"new", date:"2026-12-19"},
+      {id:"E2", name:"Sample enquiry E", phone:"+91 90000 00002", area:"Madhapur", scope:"Modular kitchen", budget:350000, source:"Referral", status:"site_visit_scheduled", date:"2026-12-16"},
+      {id:"E3", name:"Sample enquiry F", phone:"+91 90000 00003", area:"Kokapet", scope:"Villa living and dining", budget:1800000, source:"Walk-in", status:"contacted", date:"2026-12-12"},
+    ],
+    projects:[
+      {id:"P1", code:"HYD-2026-014", name:"Sample Residence A", scope:"3BHK apartment interiors", client:"Client A (sample)", site:"Gachibowli, Hyderabad", status:"in_progress", start:"2026-10-06", handover:"2027-02-15", contract:2360000, portalCode:"482913",
+       stages:[["Design sign-off",100],["Civil and electrical",100],["False ceiling",80],["Carpentry and modular",45],["Painting and polish",0],["Cleaning and handover",0]]},
+      {id:"P2", code:"HYD-2026-019", name:"Sample Villa B", scope:"Kitchen, wardrobes and living", client:"Client B (sample)", site:"Kokapet, Hyderabad", status:"mobilizing", start:"2027-01-05", handover:"2027-04-10", contract:0, portalCode:"730416",
+       stages:[["Measurements",100],["Design concepts",60],["Quotation approval",0],["Execution",0],["Handover",0]]},
+      {id:"P3", code:"HYD-2026-006", name:"Sample Office C", scope:"Office fit-out, 40 seats", client:"Client C (sample)", site:"Hitec City, Hyderabad", status:"handed_over", start:"2026-06-02", handover:"2026-09-20", contract:4130000, portalCode:"159260",
+       stages:[["Design",100],["Execution",100],["Handover",100]]},
+    ],
+    tasks:[
+      {id:"T1", pid:"P1", title:"Master bedroom wardrobe carcass", stage:"Carpentry and modular", who:"supervisor", due:"2026-12-23", status:"in_progress"},
+      {id:"T2", pid:"P1", title:"Living room false ceiling: second coat", stage:"False ceiling", who:"supervisor", due:"2026-12-22", status:"submitted"},
+      {id:"T3", pid:"P1", title:"Kitchen shutters: finalise laminate", stage:"Carpentry and modular", who:"manager", due:"2026-12-24", status:"not_started"},
+      {id:"T4", pid:"P1", title:"Electrical points: final check", stage:"Civil and electrical", who:"supervisor", due:"2026-12-10", status:"verified"},
+      {id:"T5", pid:"P2", title:"Prepare kitchen 3D views", stage:"Design concepts", who:"manager", due:"2026-12-27", status:"in_progress"},
+      {id:"T6", pid:"P1", title:"TV unit back panel", stage:"Carpentry and modular", who:"supervisor", due:"2026-12-19", status:"not_started"},
+    ],
+    measurements:{
+      P1:[["Living room",18,14],["Master bedroom",14,12],["Bedroom 2",12,11],["Kitchen",10,8]],
+      P2:[["Kitchen",12,9],["Master bedroom",15,13],["Living and dining",24,16]],
+      P3:[["Open office",60,40],["Conference room",18,14]],
+    },
+    measurePublished:{P1:true,P2:true,P3:true},
+    estimates:{
+      P2:[["Modular kitchen (BWP ply, acrylic)",1,"lot",232000,285000],["Wardrobes (sliding, laminate)",96,"sq ft",1080,1450],["False ceiling (gypsum)",384,"sq ft",95,140],["Painting (premium emulsion)",1800,"sq ft",19,28]],
+    },
+    designs:[
+      {id:"D1", pid:"P2", title:"Kitchen layout, option 1", ver:2, status:"published"},
+      {id:"D2", pid:"P2", title:"Living room concept board", ver:1, status:"draft"},
+      {id:"D3", pid:"P1", title:"Wardrobe elevations", ver:3, status:"published"},
+    ],
+    quotes:[
+      {id:"Q1", pid:"P1", no:"QT-2026-0031", rev:2, status:"client_approved", date:"2026-09-28",
+       lines:[["Full interiors as per approved design",1,"lot",2000000]], history:[["2026-09-20","Revision 1 issued"],["2026-09-22","Client requested a correction: add study table"],["2026-09-28","Revision 2 approved by client"]]},
+      {id:"Q2", pid:"P2", no:"QT-2026-0044", rev:1, status:"awaiting_client", date:"2026-12-18",
+       lines:[["Modular kitchen (BWP ply, acrylic)",1,"lot",285000],["Wardrobes (sliding, laminate)",96,"sq ft",1450],["False ceiling (gypsum)",384,"sq ft",140],["Painting (premium emulsion)",1800,"sq ft",28]], history:[["2026-12-18","Revision 1 issued to client"]]},
+    ],
+    changeOrders:[
+      {id:"C1", pid:"P1", no:"CO-001", title:"Add a study unit in bedroom 2", impact:45000, days:4, status:"awaiting_client"},
+      {id:"C2", pid:"P1", no:"CO-000", title:"Upgrade kitchen hardware to soft-close", impact:18500, days:0, status:"client_approved"},
+    ],
+    materials:[
+      {id:"M1", pid:"P1", item:"18 mm BWP plywood", qty:"40 sheets", by:"supervisor", status:"requested", date:"2026-12-20"},
+      {id:"M2", pid:"P1", item:"Laminate 1 mm (walnut)", qty:"24 sheets", by:"supervisor", status:"validated", date:"2026-12-18"},
+      {id:"M3", pid:"P1", item:"Gypsum board 12.5 mm", qty:"30 boards", by:"supervisor", status:"ordered", date:"2026-12-14"},
+      {id:"M4", pid:"P1", item:"Soft-close hinges", qty:"120 pcs", by:"manager", status:"received", date:"2026-12-09"},
+    ],
+    bills:[
+      {id:"B1", pid:"P1", no:"BL-0108", vendor:"Vendor 1 (sample)", what:"Plywood supply, lot 2", amount:186400, by:"supervisor", status:"submitted", date:"2026-12-20"},
+      {id:"B2", pid:"P1", no:"BL-0104", vendor:"Vendor 2 (sample)", what:"Ceiling labour, week 50", amount:42000, by:"supervisor", status:"project_verified", date:"2026-12-17"},
+      {id:"B3", pid:"P1", no:"BL-0101", vendor:"Vendor 3 (sample)", what:"Electrical fittings", amount:27850, by:"manager", status:"accounts_reviewed", date:"2026-12-12"},
+      {id:"B4", pid:"P1", no:"BL-0097", vendor:"Vendor 1 (sample)", what:"Plywood supply, lot 1", amount:164200, by:"supervisor", status:"paid", date:"2026-11-28"},
+    ],
+    invoices:[
+      {id:"I1", pid:"P1", no:"INV-2026-0052", what:"Milestone 1: booking (20%)", amount:472000, status:"paid", date:"2026-10-01"},
+      {id:"I2", pid:"P1", no:"INV-2026-0067", what:"Milestone 2: civil and ceiling (30%)", amount:708000, status:"partially_paid", date:"2026-11-25"},
+      {id:"I3", pid:"P3", no:"INV-2026-0040", what:"Final milestone", amount:826000, status:"paid", date:"2026-09-22"},
+    ],
+    payments:[
+      {id:"Y1", pid:"P1", inv:"I1", amount:472000, mode:"Bank transfer", ref:"UTR ending 4471", status:"verified", by:"accounts", date:"2026-10-03"},
+      {id:"Y2", pid:"P1", inv:"I2", amount:400000, mode:"Bank transfer", ref:"UTR ending 9025", status:"verified", by:"accounts", date:"2026-11-29"},
+      {id:"Y3", pid:"P1", inv:"I2", amount:150000, mode:"Cheque", ref:"Cheque ending 118", status:"submitted", by:"accounts", date:"2026-12-19"},
+      {id:"Y4", pid:"P3", inv:"I3", amount:826000, mode:"Bank transfer", ref:"UTR ending 3310", status:"verified", by:"accounts", date:"2026-09-25"},
+    ],
+    media:[
+      {id:"F1", pid:"P1", cap:"Living room ceiling, grid done", date:"2026-12-18", hue:28, shared:true},
+      {id:"F2", pid:"P1", cap:"Wardrobe carcass in progress", date:"2026-12-19", hue:200, shared:true},
+      {id:"F3", pid:"P1", cap:"Kitchen wall tiling", date:"2026-12-20", hue:140, shared:false},
+      {id:"F4", pid:"P1", cap:"Electrical conduit check", date:"2026-12-05", hue:320, shared:true},
+    ],
+    reports:[{id:"R1", pid:"P1", date:"2026-12-20", text:"Ceiling second coat done in living room. Wardrobe carcass 60% complete. 6 workers on site.", by:"supervisor"}],
+    attendance:{inSince:null, sessions:[
+      {who:"Site supervisor A", date:"2026-12-20", in:"09:02", out:"18:11", dist:34, status:"accepted"},
+      {who:"Worker A", date:"2026-12-20", in:"09:40", out:"17:55", dist:610, status:"review", reason:"Outside site boundary"},
+      {who:"Worker B", date:"2026-12-20", in:"09:15", out:"18:02", dist:22, status:"accepted"},
+    ], fence:{lat:"17.4401", lng:"78.3489", radius:150}},
+    quality:{P1:[["Ceiling level within 3 mm","pass"],["Wardrobe shutters aligned","pending"],["Paint finish: no patches","pending"],["Electrical points tested","pass"],["Plumbing pressure test","pass"]],
+             P3:[["All items","pass"]]},
+    snags:[{id:"S1", pid:"P1", text:"Chipped edge on kitchen loft shutter", status:"open"}],
+    handover:{P1:"not_ready", P2:"not_ready", P3:"accepted"},
+    tickets:[
+      {id:"W1", pid:"P3", no:"SR-0012", title:"Cabin door closer needs adjustment", status:"scheduled", date:"2026-12-15", visit:"2026-12-23"},
+      {id:"W2", pid:"P3", no:"SR-0009", title:"Pantry drawer channel replacement", status:"resolved", date:"2026-11-02", visit:"2026-11-05"},
+    ],
+    messages:{P1:[["them","Ceiling work in the living room is done. Photos are shared.","2026-12-18 17:20"]], P2:[["them","Your quotation is ready. Please review it when convenient.","2026-12-18 11:05"]], P3:[]},
+    people:[
+      ["Owner (demo)","owner","active"],["Project manager A","manager","active"],["Site supervisor A","supervisor","active"],["Accounts A","accounts","active"],
+      ["Procurement A","procurement","active"],["Interior designer A","designer","active"],["Worker A","worker","active"],["Worker B","worker","active"],
+    ],
+    settings:{company:"Your studio name", gstin:"Set by your team", cgst:9, sgst:9, prefix:"QT", hours:"09:00 to 18:30"},
+    notes:[["2026-12-20 18:15","Bill BL-0108 submitted for verification"],["2026-12-19 10:02","Payment of ₹1,50,000 recorded, waiting for verification"],["2026-12-18 11:05","Quotation QT-2026-0044 issued to Client B"]],
+    audit:[
+      ["2026-12-20 18:15","Site supervisor","Submitted bill BL-0108 (₹1,86,400)"],
+      ["2026-12-19 10:02","Accounts","Recorded payment ₹1,50,000 against INV-2026-0067"],
+      ["2026-12-18 11:05","Project manager","Issued quotation QT-2026-0044 rev 1 to client"],
+      ["2026-12-17 16:40","Project manager","Verified bill BL-0104"],
+    ],
+  };
+}
+
+let S = load();
+function load(){ try{ const s = JSON.parse(localStorage.getItem(STORE)); if(s && s.projects) return s; }catch(e){} return seed(); }
+function save(){ try{ localStorage.setItem(STORE, JSON.stringify(S)); }catch(e){} }
+
+/* ---------- helpers ---------- */
+const $ = (s,r=document)=>r.querySelector(s);
+function esc(v){ return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function t(k,vars){ const d=I18N[S.lang]||{}; let s=d[k]||I18N.en[k]||k; if(vars) for(const v in vars) s=s.replace("{"+v+"}",vars[v]); return s; }
+const inr = new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2,minimumFractionDigits:2});
+const inr0 = new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0});
+function money(rupees,dec){ return (dec?inr:inr0).format(rupees); }
+function icon(n){ const d=ICONS[n]; if(!d) return ""; return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d.map(([tag,a])=>"<"+tag+" "+Object.entries(a).map(([k,v])=>k+'="'+v+'"').join(" ")+"/>").join("")+"</svg>"; }
+function pill(st){ return '<span class="pill '+(STATUS_TONE[st]||"")+'">'+esc(t("status."+st))+"</span>"; }
+function now(){ const d=new Date(); const p=n=>String(n).padStart(2,"0"); return "2026-12-21 "+p(d.getHours())+":"+p(d.getMinutes()); }
+function nid(p){ S.seq++; return p+S.seq; }
+function roleName(r){ return t("role."+r); }
+function proj(id){ return S.projects.find(p=>p.id===id); }
+function audit(what){ S.audit.unshift([now(), roleShort(), what]); }
+function roleShort(){ return {owner:"Owner",manager:"Project manager",supervisor:"Site supervisor",accounts:"Accounts",procurement:"Procurement",client:"Client"}[S.mode==="client"?"client":S.role]; }
+function notify(what){ S.notes.unshift([now(), what]); }
+let toastTimer;
+function toast(msg){ let el=$(".toast"); if(!el){ el=document.createElement("div"); el.className="toast"; el.setAttribute("role","status"); document.body.appendChild(el);} el.textContent=msg; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.remove(),3200); }
+function can(...roles){ return roles.includes(S.role); }
+function lineAmt(l){ return Math.round(l[1]*100)*l[3]/100; }
+function quoteTotals(q){ const sub=q.lines.reduce((a,l)=>a+lineAmt(l),0); const c=Math.round(sub*S.settings.cgst)/100, s=Math.round(sub*S.settings.sgst)/100; return {sub, cgst:c, sgst:s, total:sub+c+s}; }
+function projPct(p){ return Math.round(p.stages.reduce((a,s)=>a+s[1],0)/p.stages.length); }
+function invoicePaid(i){ return S.payments.filter(y=>y.inv===i.id && y.status==="verified").reduce((a,y)=>a+y.amount,0); }
+function field(label,html){ return '<label class="field">'+esc(label)+html+"</label>"; }
+function chain(steps,cur){ const i=steps.indexOf(cur); return '<div class="chain">'+steps.map((s,k)=>'<span class="'+(k<i||i===steps.length-1?"done":k===i?"cur":"")+'">'+esc(t("status."+s))+"</span>").join("<em>›</em>")+"</div>"; }
+function why(msg){ return ' title="'+esc(msg)+'"'; }
+
+/* ---------- approvals queue (what the current role must act on) ---------- */
+const BILL_FLOW=["submitted","project_verified","accounts_reviewed","owner_approved","paid"];
+const BILL_NEXT={submitted:["manager","project_verified","Verify"],project_verified:["accounts","accounts_reviewed","Review"],accounts_reviewed:["owner","owner_approved","Approve"],owner_approved:["accounts","paid","Mark paid"]};
+const MAT_FLOW=["requested","validated","approved","ordered","received"];
+const MAT_NEXT={requested:["manager","validated","Validate"],validated:["owner","approved","Approve"],approved:["procurement","ordered","Place order"],ordered:["supervisor","received","Mark received"]};
+function queue(role){
+  const q=[];
+  S.bills.forEach(b=>{ const n=BILL_NEXT[b.status]; if(n && n[0]===role) q.push({kind:"Bill", title:b.no+" · "+b.what, amt:b.amount, st:b.status, act:"bill", id:b.id, label:n[2]}); });
+  S.materials.forEach(m=>{ const n=MAT_NEXT[m.status]; if(n && n[0]===role) q.push({kind:"Material", title:m.item+" · "+m.qty, st:m.status, act:"mat", id:m.id, label:n[2]}); });
+  if(role==="owner") S.payments.forEach(y=>{ if(y.status==="submitted") q.push({kind:"Payment", title:"Payment "+y.ref, amt:y.amount, st:y.status, act:"payverify", id:y.id, label:"Verify"}); });
+  if(role==="manager") S.tasks.forEach(k=>{ if(k.status==="submitted") q.push({kind:"Task", title:k.title, st:k.status, act:"taskverify", id:k.id, label:"Verify"}); });
+  if(role==="manager"||role==="owner") S.attendance.sessions.forEach((a,i)=>{ if(a.status==="review") q.push({kind:"Attendance", title:a.who+" · "+a.date+" ("+a.dist+" m from site)", st:"review", act:"attok", id:i, label:"Accept"}); });
+  return q;
+}
+
+/* ---------- render ---------- */
+function render(){
+  const a=document.activeElement; const focusId=a&&a.id;
+  document.documentElement.lang=S.lang;
+  $("#app").innerHTML = demoBar() + (S.mode==="client" ? portal() : shell());
+  if(focusId){ const el=document.getElementById(focusId); if(el) el.focus(); }
+  save();
+}
+function demoBar(){
+  return '<div class="demobar"><span class="tag">DEMO</span><span><b>Interactive preview</b> with sample data. Everything runs in this page; nothing is sent anywhere.</span><span class="sp"></span>'+
+   '<span class="muted">View as</span><div class="seg" role="group" aria-label="View as">'+
+   Object.keys(ROLES).map(r=>'<button data-act="role" data-v="'+r+'" class="'+(S.mode==="staff"&&S.role===r?"on":"")+'">'+esc(roleName(r))+"</button>").join("")+
+   '<button data-act="client" class="'+(S.mode==="client"?"on":"")+'">Client</button></div>'+
+   '<select data-act="lang" aria-label="'+esc(t("common.language"))+'">'+LANGS.map(([c,l])=>'<option value="'+c+'"'+(S.lang===c?" selected":"")+">"+l+"</option>").join("")+"</select>"+
+   '<button class="linkbtn" data-act="reset">Reset demo</button></div>';
+}
+function shell(){
+  const nav=NAV.filter(n=>n[3].includes(S.role));
+  if(!nav.find(n=>n[0]===S.view) && S.view!=="project" && S.view!=="notifications" && S.view!=="account") S.view="dashboard";
+  const qn=queue(S.role).length;
+  const titleKey = S.view==="project" ? null : (NAV.find(n=>n[0]===S.view)||[0,"nav."+S.view])[1];
+  const p=proj(S.pid);
+  return '<div class="shell"><aside class="aside"><div class="brand">HYD<span>.</span> STUDIO<small>INTERIOR OPERATIONS</small></div>'+
+   '<nav class="nav" aria-label="'+esc(t("nav.main"))+'">'+nav.map(([id,k,ic])=>'<button data-act="go" data-v="'+id+'" class="'+(S.view===id||(S.view==="project"&&id==="projects")?"on":"")+'">'+icon(ic)+esc(t(k))+(id==="approvals"&&qn?'<span class="badge">'+qn+"</span>":"")+"</button>").join("")+"</nav>"+
+   guide()+
+   '<div class="credit">'+esc(t("brand.technology_by"))+"<br>Manima AI-Tech Solutions</div></aside>"+
+   '<div class="main"><header class="top"><div><div class="crumb">'+(S.view==="project"?esc(t("nav.projects"))+" / "+esc(p.code):esc(roleName(S.role)))+'</div><h1>'+(S.view==="project"?esc(p.name):esc(t(titleKey)))+'</h1></div><span class="sp"></span>'+
+   '<button class="iconbtn" data-act="go" data-v="notifications" aria-label="'+esc(t("nav.notifications"))+'">'+icon("bell")+(S.notes.length?'<span class="dot">'+Math.min(S.notes.length,9)+"</span>":"")+"</button>"+
+   '<button class="iconbtn who" data-act="go" data-v="account"><span class="avatar">'+ROLES[S.role].ini+"</span><span>"+esc(ROLES[S.role].who)+"</span></button></header>"+
+   '<main class="content" id="main">'+view()+"</main></div></div>";
+}
+function guide(){
+  const g=[["Approve a bill step by step","tour-bill"],["Build and issue a quotation","tour-quote"],["See the client's side","tour-client"],["Check in at the site","tour-att"],["Turn an enquiry into a project","tour-enq"]];
+  return '<div class="guide"><b>TRY THIS</b>'+g.map(([l,a])=>'<button data-act="'+a+'">'+esc(l)+"</button>").join("")+"</div>";
+}
+function view(){
+  switch(S.view){
+    case "dashboard": return vDashboard();
+    case "enquiries": return vEnquiries();
+    case "projects": return vProjects();
+    case "project": return vProject();
+    case "mytasks": return vMyTasks();
+    case "attendance": return vAttendance();
+    case "approvals": return vApprovals();
+    case "materials": return '<div class="card"><h2>'+icon("package")+esc(t("nav.materials"))+'</h2><p class="sub">Requests from every project. Each request moves through validation, approval, ordering and receipt, by different people.</p>'+materialsTable(S.materials)+"</div>"+materialForm();
+    case "bills": return '<div class="card"><h2>'+icon("receipt")+esc(t("nav.bills"))+'</h2><p class="sub">Vendor and labour bills from every project. A bill passes four separate checks before it is paid, and nobody can approve their own bill.</p>'+billsTable(S.bills)+"</div>"+billForm();
+    case "finance": return vFinance();
+    case "service": return vService();
+    case "reports": return vReports();
+    case "people": return vPeople();
+    case "settings": return vSettings();
+    case "audit": return vAudit();
+    case "notifications": return '<div class="card"><h2>'+icon("bell")+esc(t("nav.notifications"))+'</h2><div class="list">'+S.notes.map(n=>'<div class="li"><div><div class="t">'+esc(n[1])+'</div><div class="m">'+esc(n[0])+"</div></div></div>").join("")+"</div></div>";
+    case "account": return vAccount();
+  }
+  return "";
+}
+
+function vDashboard(){
+  const active=S.projects.filter(p=>p.status!=="handed_over");
+  const q=queue(S.role);
+  const recv=S.payments.filter(y=>y.status==="verified").reduce((a,y)=>a+y.amount,0);
+  const billed=S.invoices.reduce((a,i)=>a+i.amount,0);
+  const pendingBills=S.bills.filter(b=>b.status!=="paid").reduce((a,b)=>a+b.amount,0);
+  const myTasks=S.tasks.filter(k=>k.who===S.role && k.status!=="verified");
+  let k;
+  if(S.role==="supervisor") k=[["My open tasks",myTasks.length,"Across your sites"],["Waiting on me",q.length,"Needs your action"],["Materials on the way",S.materials.filter(m=>m.status==="ordered").length,"Ordered, not received"],["Photos shared this week",S.media.filter(m=>m.shared).length,"Visible to clients"]];
+  else if(S.role==="accounts") k=[["Received",money(recv),"Verified payments"],["Outstanding",money(billed-recv),"Invoiced, not yet received"],["Bills in progress",money(pendingBills),S.bills.filter(b=>b.status!=="paid").length+" bills"],["Waiting on me",q.length,"Reviews and payments"]];
+  else k=[["Active projects",active.length,S.projects.length+" in total"],["Waiting on me",q.length,"Approvals for "+roleName(S.role)],["Received",money(recv),"Verified payments"],["Outstanding",money(billed-recv),"Invoiced, not yet received"]];
+  return '<div class="grid g4">'+k.map((x,i)=>'<div class="kpi'+(i===1?" hl":"")+'"><div class="l">'+esc(x[0])+'</div><div class="v">'+esc(x[1])+'</div><div class="n">'+esc(x[2])+"</div></div>").join("")+"</div>"+
+   '<div class="grid g2"><div class="card"><h2>'+icon("clipboard-check")+'Needs your attention</h2>'+(q.length?'<div class="list">'+q.slice(0,5).map(queueRow).join("")+"</div>":'<div class="empty">Nothing is waiting on you.</div>')+(q.length>5?'<button class="btn sm" data-act="go" data-v="approvals">'+esc(t("common.view_all"))+"</button>":"")+"</div>"+
+   '<div class="card"><h2>'+icon("building-2")+'Projects at a glance</h2><div class="list">'+S.projects.map(p=>'<div class="li"><div style="min-width:0;flex:1"><div class="t">'+esc(p.name)+' <span class="muted mini">'+esc(p.code)+'</span></div><div class="m">'+esc(p.scope)+'</div><div class="bar" style="margin-top:6px"><i style="width:'+projPct(p)+'%"></i></div></div><div class="right">'+pill(p.status)+'<div class="m">'+projPct(p)+'% done</div></div><button class="btn sm" data-act="open" data-v="'+p.id+'">'+esc(t("portal.open"))+"</button></div>").join("")+"</div></div></div>"+
+   '<div class="card"><h2>'+icon("book-open")+'Latest activity</h2><div class="list">'+S.audit.slice(0,5).map(a=>'<div class="li"><div><div class="t">'+esc(a[2])+'</div><div class="m">'+esc(a[0])+" · "+esc(a[1])+"</div></div></div>").join("")+"</div></div>";
+}
+function queueRow(x){
+  return '<div class="li"><span class="pill">'+esc(x.kind)+'</span><div style="flex:1;min-width:160px"><div class="t">'+esc(x.title)+'</div><div class="m">'+(x.amt?money(x.amt)+" · ":"")+esc(t("status."+x.st))+'</div></div><button class="btn sm p" data-act="'+x.act+'" data-v="'+x.id+'">'+esc(x.label)+"</button></div>";
+}
+
+const ENQ_FLOW=["new","contacted","site_visit_scheduled","requirements_captured","converted"];
+function vEnquiries(){
+  return '<div class="card"><h2>'+icon("users")+esc(t("nav.enquiries"))+'</h2><p class="sub">Every new lead, from first call to a signed project. Move each one forward; converting creates the project with its workspace.</p><div class="tw"><table><thead><tr><th>'+esc(t("common.name"))+"</th><th>Scope</th><th>Area</th><th class=num>Budget</th><th>Source</th><th>"+esc(t("common.status"))+"</th><th></th></tr></thead><tbody>"+
+   S.enquiries.map(e=>{ const i=ENQ_FLOW.indexOf(e.status); const nx=ENQ_FLOW[i+1];
+     return "<tr><td><b>"+esc(e.name)+'</b><div class="m mini muted">'+esc(e.phone)+"</div></td><td>"+esc(e.scope)+"</td><td>"+esc(e.area)+'</td><td class="num">'+money(e.budget)+"</td><td>"+esc(e.source)+"</td><td>"+pill(e.status)+"</td><td>"+
+      (nx?'<button class="btn sm '+(nx==="converted"?"p":"")+'" data-act="enq" data-v="'+e.id+'">'+(nx==="converted"?"Convert to project":"Mark "+esc(t("status."+nx).toLowerCase()))+"</button>":'<span class="mini muted">Project created</span>')+"</td></tr>"; }).join("")+
+   "</tbody></table></div></div>"+
+   '<div class="card"><h2>'+icon("plus")+'Add an enquiry</h2><div class="form">'+field(t("common.name"),'<input id="enqName" placeholder="Lead name">')+field(t("common.phone"),'<input id="enqPhone" placeholder="+91 …">')+field("Area",'<input id="enqArea" placeholder="Locality">')+field("Scope",'<input id="enqScope" placeholder="e.g. 2BHK interiors">')+field("Budget (₹)",'<input id="enqBudget" type="number" min="0" placeholder="0">')+'<button class="btn p" data-act="enqadd">'+esc(t("common.add"))+"</button></div></div>";
+}
+function vProjects(){
+  return '<div class="card"><h2>'+icon("building-2")+esc(t("nav.projects"))+'</h2><div class="tw"><table><thead><tr><th>Project</th><th>Client</th><th>Site</th><th>Progress</th><th class=num>Contract value</th><th>'+esc(t("common.status"))+"</th><th></th></tr></thead><tbody>"+
+   S.projects.map(p=>"<tr><td><b>"+esc(p.name)+'</b><div class="mini muted">'+esc(p.code)+" · "+esc(p.scope)+"</div></td><td>"+esc(p.client)+"</td><td>"+esc(p.site)+'</td><td style="min-width:120px"><div class="bar"><i style="width:'+projPct(p)+'%"></i></div><div class="mini muted">'+projPct(p)+'%</div></td><td class="num">'+(p.contract?money(p.contract):'<span class="muted">Not yet approved</span>')+"</td><td>"+pill(p.status)+'</td><td><button class="btn sm p" data-act="open" data-v="'+p.id+'">'+esc(t("portal.open"))+"</button></td></tr>").join("")+
+   "</tbody></table></div></div>";
+}
+
+function vProject(){
+  const p=proj(S.pid);
+  const tabs=TABS.filter(([id,r])=>!r.length||r.includes(S.role));
+  if(!tabs.find(x=>x[0]===S.tab)) S.tab="overview";
+  return '<div class="card" style="padding:10px 16px"><div class="row"><span class="mini muted">'+esc(p.code)+" · "+esc(p.client)+" · "+esc(p.site)+'</span><span class="sp"></span>'+pill(p.status)+'</div><div class="tabs" role="tablist">'+tabs.map(([id])=>'<button role="tab" aria-selected="'+(S.tab===id)+'" data-act="tab" data-v="'+id+'" class="'+(S.tab===id?"on":"")+'">'+esc(t("project_tabs."+id))+"</button>").join("")+"</div></div>"+
+   '<div class="note lock">'+icon("shield-check")+"<span>You see the tabs your role allows ("+esc(roleName(S.role))+"). Switch role at the top to see how the same project looks to others.</span></div>"+
+   tabBody(p);
+}
+function tabBody(p){
+  switch(S.tab){
+    case "overview": return tOverview(p);
+    case "planning": return tPlanning(p);
+    case "measurements": return tMeasure(p);
+    case "estimates": return tEstimates(p);
+    case "design": return tDesign(p);
+    case "quotations": return tQuotes(p);
+    case "change_orders": return tCO(p);
+    case "materials": return '<div class="card"><h2>'+esc(t("project_tabs.materials"))+"</h2>"+materialsTable(S.materials.filter(m=>m.pid===p.id))+"</div>"+materialForm(p.id);
+    case "bills": return '<div class="card"><h2>'+esc(t("project_tabs.bills"))+"</h2>"+billsTable(S.bills.filter(b=>b.pid===p.id))+"</div>"+billForm(p.id);
+    case "finance": return tFinance(p);
+    case "media": return tMedia(p);
+    case "attendance": return attendancePanel();
+    case "quality": return tQuality(p);
+    case "client_access": return tAccess(p);
+  }
+  return "";
+}
+function tOverview(p){
+  const inv=S.invoices.filter(i=>i.pid===p.id), billed=inv.reduce((a,i)=>a+i.amount,0), paid=inv.reduce((a,i)=>a+invoicePaid(i),0);
+  const showMoney=can("owner","manager","accounts");
+  return '<div class="grid g4"><div class="kpi"><div class="l">Progress</div><div class="v">'+projPct(p)+'%</div><div class="n">'+p.stages.filter(s=>s[1]===100).length+" of "+p.stages.length+' stages done</div></div><div class="kpi"><div class="l">Start</div><div class="v" style="font-size:18px">'+esc(p.start)+'</div></div><div class="kpi"><div class="l">'+esc(t("portal.expected_handover"))+'</div><div class="v" style="font-size:18px">'+esc(p.handover)+"</div></div>"+
+   (showMoney?'<div class="kpi hl"><div class="l">'+esc(t("portal.contract_value"))+'</div><div class="v" style="font-size:19px">'+(p.contract?money(p.contract):"—")+'</div><div class="n">Received '+money(paid)+" of "+money(billed)+" invoiced</div></div>":'<div class="kpi"><div class="l">Open tasks</div><div class="v">'+S.tasks.filter(k=>k.pid===p.id&&k.status!=="verified").length+"</div></div>")+"</div>"+
+   '<div class="card"><h2>'+esc(t("portal.stages"))+'</h2><div class="stages">'+p.stages.map((s,i)=>'<div class="stage"><span>'+esc(s[0])+'</span><div class="bar"><i style="width:'+s[1]+'%"></i></div><b class="right">'+s[1]+"%</b>"+(can("owner","manager","supervisor")&&s[1]<100?'<button class="btn sm" data-act="stage" data-v="'+i+'">+20%</button>':"<span></span>")+"</div>").join("")+"</div></div>";
+}
+const TASK_FLOW=["not_started","in_progress","submitted","verified"];
+function taskRow(k,showProj){
+  let act="";
+  if(k.status==="not_started"&&can("supervisor","manager","owner")) act='<button class="btn sm" data-act="task" data-v="'+k.id+'">Start</button>';
+  else if(k.status==="in_progress"&&can("supervisor","manager","owner")) act='<button class="btn sm" data-act="task" data-v="'+k.id+'">Submit with photo</button>';
+  else if(k.status==="submitted") act=can("manager","owner")?'<button class="btn sm p" data-act="taskverify" data-v="'+k.id+'">'+esc(t("common.verify"))+'</button> <button class="btn sm" data-act="taskrework" data-v="'+k.id+'">Send back</button>':'<span class="mini muted">Waiting for project manager</span>';
+  const late=k.status!=="verified"&&k.due<"2026-12-21";
+  return "<tr><td><b>"+esc(k.title)+'</b><div class="mini muted">'+(showProj?esc(proj(k.pid).name)+" · ":"")+esc(k.stage)+"</div></td><td>"+esc(roleName(k.who))+"</td><td"+(late?' style="color:var(--red)"':"")+">"+esc(k.due)+(late?" · late":"")+"</td><td>"+pill(k.status)+"</td><td>"+act+"</td></tr>";
+}
+function taskTable(list,showProj){
+  return list.length?'<div class="tw"><table><thead><tr><th>Task</th><th>'+esc(t("common.assignee"))+"</th><th>"+esc(t("common.due_date"))+"</th><th>"+esc(t("common.status"))+"</th><th></th></tr></thead><tbody>"+list.map(k=>taskRow(k,showProj)).join("")+"</tbody></table></div>":'<div class="empty">No tasks.</div>';
+}
+function tPlanning(p){
+  return '<div class="card"><h2>'+esc(t("project_tabs.planning"))+'</h2><p class="sub">Site staff start and submit tasks with photos. The project manager verifies or sends them back. Late tasks show in red.</p>'+taskTable(S.tasks.filter(k=>k.pid===p.id))+"</div>"+
+   (can("owner","manager")?'<div class="card"><h2>'+icon("plus")+'Add a task</h2><div class="form">'+field("Task",'<input id="taskTitle" placeholder="What needs doing">')+field(t("common.assignee"),'<select id="taskWho"><option value="supervisor">'+esc(roleName("supervisor"))+'</option><option value="manager">'+esc(roleName("manager"))+"</option></select>")+field(t("common.due_date"),'<input id="taskDue" type="date" value="2026-12-28">')+'<button class="btn p" data-act="taskadd">'+esc(t("common.add"))+"</button></div></div>":"");
+}
+function tMeasure(p){
+  const rows=S.measurements[p.id]||[]; const tot=rows.reduce((a,r)=>a+r[1]*r[2],0);
+  return '<div class="card"><div class="row"><h2>'+esc(t("project_tabs.measurements"))+'</h2><span class="sp"></span>'+(S.measurePublished[p.id]?'<span class="pill g">Shared with client</span>':'<span class="pill">Not shared</span>')+'</div><div class="tw"><table><thead><tr><th>Room</th><th class=num>Length (ft)</th><th class=num>Width (ft)</th><th class=num>Floor area (sq ft)</th></tr></thead><tbody>'+
+   rows.map(r=>"<tr><td>"+esc(r[0])+'</td><td class="num">'+r[1]+'</td><td class="num">'+r[2]+'</td><td class="num">'+(r[1]*r[2]).toLocaleString("en-IN")+"</td></tr>").join("")+'</tbody><tfoot><tr><td colspan="3">'+esc(t("common.total"))+'</td><td class="num">'+tot.toLocaleString("en-IN")+" sq ft</td></tr></tfoot></table></div>"+
+   (can("owner","manager","supervisor")?'<h3>Add a room</h3><div class="form">'+field("Room",'<input id="mRoom" placeholder="e.g. Balcony">')+field("Length (ft)",'<input id="mL" type="number" min="0" step="0.1">')+field("Width (ft)",'<input id="mW" type="number" min="0" step="0.1">')+'<button class="btn" data-act="madd">'+esc(t("common.add"))+"</button>"+(can("owner","manager")?'<button class="btn p" data-act="mpub">'+(S.measurePublished[p.id]?"Unshare":"Share with client")+"</button>":"")+"</div>":"")+"</div>";
+}
+function tEstimates(p){
+  const rows=S.estimates[p.id];
+  if(!rows) return '<div class="card"><h2>'+esc(t("project_tabs.estimates"))+'</h2><div class="empty">No working estimate for this project. Open Sample Villa B to see one.</div></div>';
+  if(!can("owner")) return '<div class="card"><h2>'+esc(t("project_tabs.estimates"))+'</h2><div class="note lock">'+icon("lock")+"<span>Internal cost and margin are visible only to the owner. "+esc(roleName(S.role))+" sees selling rates in the quotation.</span></div></div>";
+  let c=0,s=0;
+  const body=rows.map(r=>{ const cc=r[1]*r[3], ss=r[1]*r[4]; c+=cc; s+=ss; return "<tr><td>"+esc(r[0])+'</td><td class="num">'+r[1]+" "+esc(r[2])+'</td><td class="num">'+money(r[3])+'</td><td class="num">'+money(r[4])+'</td><td class="num">'+money(cc)+'</td><td class="num">'+money(ss)+'</td><td class="num">'+Math.round((ss-cc)/ss*100)+"%</td></tr>"; }).join("");
+  return '<div class="card"><h2>'+esc(t("project_tabs.estimates"))+' <span class="pill">Owner only</span></h2><p class="sub">The working estimate holds internal cost and margin. The client never sees this; the quotation carries selling rates only.</p><div class="tw"><table><thead><tr><th>Item</th><th class=num>Qty</th><th class=num>Cost rate</th><th class=num>Selling rate</th><th class=num>Cost</th><th class=num>Selling</th><th class=num>Margin</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="4">'+esc(t("common.total"))+'</td><td class="num">'+money(c)+'</td><td class="num">'+money(s)+'</td><td class="num">'+Math.round((s-c)/s*100)+"%</td></tr></tfoot></table></div></div>";
+}
+function tDesign(p){
+  const ds=S.designs.filter(d=>d.pid===p.id);
+  return '<div class="card"><h2>'+esc(t("project_tabs.design"))+'</h2><p class="sub">Drawings and concept boards with version history. Only published versions reach the client.</p>'+(ds.length?'<div class="list">'+ds.map(d=>'<div class="li">'+icon("image")+'<div style="flex:1"><div class="t">'+esc(d.title)+'</div><div class="m">Version '+d.ver+"</div></div>"+pill(d.status)+'<button class="btn sm" data-act="dver" data-v="'+d.id+'">Upload new version</button>'+(d.status!=="published"?'<button class="btn sm p" data-act="dpub" data-v="'+d.id+'">Publish to client</button>':"")+"</div>").join("")+"</div>":'<div class="empty">No designs yet.</div>')+"</div>";
+}
+function quoteDoc(q,forClient){
+  const tt=quoteTotals(q);
+  return '<div class="qdoc"><div class="qh"><div><b>'+esc(q.no)+'</b> <span class="muted">· revision '+q.rev+'</span><div class="mini muted">Issued '+esc(q.date)+"</div></div><div>"+pill(q.status)+'</div></div><div class="tw" style="border:0;border-radius:0"><table><thead><tr><th>'+esc(t("common.description"))+'</th><th class=num>'+esc(t("common.quantity"))+'</th><th class=num>'+esc(t("common.rate"))+'</th><th class=num>'+esc(t("common.amount"))+"</th>"+(!forClient&&q.status==="draft"?"<th></th>":"")+"</tr></thead><tbody>"+
+   q.lines.map((l,i)=>"<tr><td>"+esc(l[0])+'</td><td class="num">'+l[1]+" "+esc(l[2])+'</td><td class="num">'+money(l[3],1)+'</td><td class="num">'+money(lineAmt(l),1)+"</td>"+(!forClient&&q.status==="draft"?'<td><button class="btn sm ghost" data-act="qdel" data-v="'+q.id+":"+i+'" aria-label="'+esc(t("common.remove"))+'">'+icon("x")+"</button></td>":"")+"</tr>").join("")+
+   '</tbody><tfoot><tr><td colspan="3">Subtotal</td><td class="num">'+money(tt.sub,1)+'</td></tr><tr><td colspan="3">CGST '+S.settings.cgst+'%</td><td class="num">'+money(tt.cgst,1)+'</td></tr><tr><td colspan="3">SGST '+S.settings.sgst+'%</td><td class="num">'+money(tt.sgst,1)+'</td></tr><tr><td colspan="3">'+esc(t("common.total"))+'</td><td class="num">'+money(tt.total,1)+"</td></tr></tfoot></table></div></div>";
+}
+function tQuotes(p){
+  const qs=S.quotes.filter(q=>q.pid===p.id).slice().reverse();
+  const mayEdit=can("owner","manager");
+  return (qs.length?"":'<div class="card"><div class="empty">No quotations yet.</div></div>')+qs.map(q=>{
+    let foot="";
+    if(q.status==="draft"&&mayEdit) foot='<div class="qact"><div class="form" style="flex:1">'+field(t("common.description"),'<input id="qlD" placeholder="Item">')+field(t("common.quantity"),'<input id="qlQ" type="number" min="0" step="0.01" value="1">')+field(t("common.unit"),'<input id="qlU" value="sq ft">')+field(t("common.rate")+" (₹)",'<input id="qlR" type="number" min="0" step="0.01">')+'<button class="btn" data-act="qline" data-v="'+q.id+'">'+esc(t("common.add_line"))+'</button></div><div class="row" style="width:100%"><span class="sp"></span><button class="btn d" data-act="qissue" data-v="'+q.id+'"'+(q.lines.length?"":" disabled")+">"+icon("send")+"Issue to client</button></div></div>";
+    else if(q.status==="correction_requested"&&mayEdit) foot='<div class="qact"><div class="note warn" style="flex:1">'+icon("message-square")+"<span><b>Client asked for a correction:</b> "+esc(q.clientNote||"")+'</span></div><button class="btn p" data-act="qrevise" data-v="'+q.id+'">Create revision '+(q.rev+1)+"</button></div>";
+    else if(q.status==="new_requested"&&mayEdit) foot='<div class="qact"><div class="note warn" style="flex:1">'+icon("message-square")+"<span><b>Client asked for a new quotation:</b> "+esc(q.clientNote||"")+'</span></div><button class="btn p" data-act="qnew" data-v="'+p.id+'">Start a new quotation</button></div>';
+    else if(q.status==="awaiting_client") foot='<div class="qact"><span class="sub">Waiting for the client. They can approve, ask for a correction, or ask for a new quotation.</span><span class="sp"></span><button class="btn sm" data-act="tour-client">See it as the client</button></div>';
+    return '<div class="card">'+quoteDoc(q)+foot+(q.history?'<h3>'+esc(t("portal.revision_history"))+'</h3><div class="list">'+q.history.map(h=>'<div class="li"><span class="m">'+esc(h[0])+"</span><span>"+esc(h[1])+"</span></div>").join("")+"</div>":"")+"</div>";
+  }).join("")+(mayEdit&&!qs.some(q=>["draft","awaiting_client"].includes(q.status))?'<button class="btn p" data-act="qnew" data-v="'+p.id+'">'+icon("plus")+"New quotation</button>":"");
+}
+function tCO(p){
+  const cs=S.changeOrders.filter(c=>c.pid===p.id);
+  return '<div class="card"><h2>'+esc(t("project_tabs.change_orders"))+'</h2><p class="sub">Any change to scope or price after approval goes through a change order that the client approves in their portal.</p>'+(cs.length?'<div class="tw"><table><thead><tr><th>No.</th><th>Change</th><th class=num>Price change</th><th class=num>Extra days</th><th>'+esc(t("common.status"))+"</th></tr></thead><tbody>"+cs.map(c=>"<tr><td>"+esc(c.no)+"</td><td>"+esc(c.title)+'</td><td class="num">+'+money(c.impact)+'</td><td class="num">'+c.days+"</td><td>"+pill(c.status)+"</td></tr>").join("")+"</tbody></table></div>":'<div class="empty">No change orders.</div>')+
+   (can("owner","manager")?'<h3>Raise a change order</h3><div class="form">'+field("Change",'<input id="coT" placeholder="What changes">')+field("Price change (₹)",'<input id="coA" type="number" min="0">')+field("Extra days",'<input id="coD" type="number" min="0" value="0">')+'<button class="btn p" data-act="coadd">Send to client</button></div>':"")+"</div>";
+}
+function materialsTable(list){
+  return list.length?'<div class="tw"><table><thead><tr><th>Item</th><th>Qty</th><th>Project</th><th>Progress</th><th></th></tr></thead><tbody>'+list.map(m=>{ const n=MAT_NEXT[m.status];
+   const act=n?(S.role===n[0]?'<button class="btn sm p" data-act="mat" data-v="'+m.id+'">'+esc(n[2])+"</button>":'<span class="mini muted">Next: '+esc(roleName(n[0]))+"</span>"):"";
+   return "<tr><td><b>"+esc(m.item)+'</b><div class="mini muted">Requested '+esc(m.date)+" by "+esc(roleName(m.by))+"</div></td><td>"+esc(m.qty)+"</td><td>"+esc(proj(m.pid).name)+"</td><td>"+chain(MAT_FLOW,m.status)+"</td><td>"+act+"</td></tr>"; }).join("")+"</tbody></table></div>":'<div class="empty">No material requests.</div>';
+}
+function materialForm(pid){
+  if(!can("supervisor","manager")) return "";
+  return '<div class="card"><h2>'+icon("plus")+'Request material</h2><div class="form">'+(pid?"":field("Project",'<select id="matP">'+S.projects.filter(p=>p.status!=="handed_over").map(p=>'<option value="'+p.id+'">'+esc(p.name)+"</option>").join("")+"</select>"))+field("Item",'<input id="matI" placeholder="e.g. Edge banding tape">')+field(t("common.quantity"),'<input id="matQ" placeholder="e.g. 10 rolls">')+'<button class="btn p" data-act="matadd" data-v="'+(pid||"")+'">'+esc(t("common.submit"))+"</button></div></div>";
+}
+function billsTable(list){
+  return list.length?'<div class="tw"><table><thead><tr><th>Bill</th><th>Vendor</th><th class=num>Amount</th><th>Progress</th><th></th></tr></thead><tbody>'+list.map(b=>{ const n=BILL_NEXT[b.status]; let act="";
+   if(n){ const own=b.by===S.role; act= S.role===n[0] ? (own?'<button class="btn sm" disabled'+why("You submitted this bill, so someone else must check it.")+'>'+esc(n[2])+'</button><div class="mini muted">Not your own bill</div>':'<button class="btn sm p" data-act="bill" data-v="'+b.id+'">'+esc(n[2])+"</button>"+(b.status!=="owner_approved"?' <button class="btn sm" data-act="billret" data-v="'+b.id+'">'+esc(t("common.return"))+"</button>":"")) : '<span class="mini muted">Next: '+esc(roleName(n[0]))+"</span>"; }
+   if(b.status==="returned") act='<span class="mini muted">Returned to '+esc(roleName(b.by))+"</span>";
+   return "<tr><td><b>"+esc(b.no)+'</b><div class="mini muted">'+esc(b.what)+" · "+esc(proj(b.pid).name)+"</div></td><td>"+esc(b.vendor)+'</td><td class="num">'+money(b.amount)+"</td><td>"+(b.status==="returned"?pill("returned"):chain(BILL_FLOW,b.status))+"</td><td>"+act+"</td></tr>"; }).join("")+"</tbody></table></div>":'<div class="empty">No bills.</div>';
+}
+function billForm(pid){
+  if(!can("supervisor","manager")) return "";
+  return '<div class="card"><h2>'+icon("plus")+'Submit a bill</h2><div class="form">'+(pid?"":field("Project",'<select id="billP">'+S.projects.filter(p=>p.status!=="handed_over").map(p=>'<option value="'+p.id+'">'+esc(p.name)+"</option>").join("")+"</select>"))+field("Vendor",'<input id="billV" placeholder="Vendor name">')+field(t("common.description"),'<input id="billW" placeholder="What is it for">')+field(t("common.amount")+" (₹)",'<input id="billA" type="number" min="1">')+'<button class="btn p" data-act="billadd" data-v="'+(pid||"")+'">'+esc(t("common.submit"))+'</button></div><p class="mini muted" style="margin:8px 0 0">In the app a photo or PDF of the bill is attached here and scanned before it is stored.</p></div>';
+}
+function invTable(list){
+  return '<div class="tw"><table><thead><tr><th>Invoice</th><th>Project</th><th class=num>Amount</th><th class=num>Received</th><th>'+esc(t("common.status"))+"</th></tr></thead><tbody>"+list.map(i=>"<tr><td><b>"+esc(i.no)+'</b><div class="mini muted">'+esc(i.what)+" · "+esc(i.date)+"</div></td><td>"+esc(proj(i.pid).name)+'</td><td class="num">'+money(i.amount)+'</td><td class="num">'+money(invoicePaid(i))+"</td><td>"+pill(i.status)+"</td></tr>").join("")+"</tbody></table></div>";
+}
+function payTable(list){
+  return '<div class="tw"><table><thead><tr><th>'+esc(t("common.date"))+'</th><th>Reference</th><th>Mode</th><th class=num>Amount</th><th>'+esc(t("common.status"))+"</th><th></th></tr></thead><tbody>"+list.map(y=>"<tr><td>"+esc(y.date)+"</td><td>"+esc(y.ref)+"</td><td>"+esc(y.mode)+'</td><td class="num">'+money(y.amount)+"</td><td>"+pill(y.status)+"</td><td>"+(y.status==="submitted"?(S.role==="owner"?'<button class="btn sm p" data-act="payverify" data-v="'+y.id+'">'+esc(t("common.verify"))+"</button>":'<span class="mini muted">Owner verifies</span>'):"")+"</td></tr>").join("")+"</tbody></table></div>";
+}
+function payForm(pid){
+  if(!can("accounts")) return '<p class="mini muted">Accounts records payments; the owner verifies them. Switch to Accounts to record one.</p>';
+  const inv=S.invoices.filter(i=>(!pid||i.pid===pid)&&i.status!=="paid");
+  if(!inv.length) return '<p class="mini muted">No unpaid invoices.</p>';
+  return '<h3>Record a payment received</h3><div class="form">'+field("Invoice",'<select id="payI">'+inv.map(i=>'<option value="'+i.id+'">'+esc(i.no)+" · due "+money(i.amount-invoicePaid(i))+"</option>").join("")+"</select>")+field(t("common.amount")+" (₹)",'<input id="payA" type="number" min="1">')+field("Mode",'<select id="payM"><option>Bank transfer</option><option>UPI</option><option>Cheque</option></select>')+field("Reference",'<input id="payR" placeholder="UTR or cheque no.">')+'<button class="btn p" data-act="payadd">Record</button></div>';
+}
+function tFinance(p){
+  const inv=S.invoices.filter(i=>i.pid===p.id), billed=inv.reduce((a,i)=>a+i.amount,0), paid=inv.reduce((a,i)=>a+invoicePaid(i),0);
+  const costs=S.bills.filter(b=>b.pid===p.id&&b.status==="paid").reduce((a,b)=>a+b.amount,0);
+  return '<div class="grid g4"><div class="kpi"><div class="l">'+esc(t("portal.contract_value"))+'</div><div class="v">'+(p.contract?money(p.contract):"—")+'</div></div><div class="kpi"><div class="l">'+esc(t("portal.invoiced"))+'</div><div class="v">'+money(billed)+'</div></div><div class="kpi hl"><div class="l">Received</div><div class="v">'+money(paid)+'</div></div><div class="kpi"><div class="l">Vendor bills paid</div><div class="v">'+money(costs)+'</div></div></div><div class="card"><h2>Invoices</h2>'+(inv.length?invTable(inv):'<div class="empty">No invoices yet.</div>')+(can("owner","accounts")&&p.contract?'<button class="btn sm" style="margin-top:10px" data-act="invadd" data-v="'+p.id+'">Raise next milestone invoice (20%)</button>':"")+'</div><div class="card"><h2>Payments</h2>'+payTable(S.payments.filter(y=>y.pid===p.id))+payForm(p.id)+"</div>";
+}
+function photoTile(m){ return '<div class="ph"><div class="img" style="background:linear-gradient(135deg,hsl('+m.hue+' 35% 48%),hsl('+(m.hue+40)+' 30% 30%))">'+icon("camera")+'</div><div class="cap"><b>'+esc(m.cap)+'</b><div class="muted">'+esc(m.date)+"</div></div></div>"; }
+function tMedia(p){
+  const ms=S.media.filter(m=>m.pid===p.id);
+  return '<div class="card"><h2>'+esc(t("project_tabs.media"))+'</h2><p class="sub">Site photos are stored privately. Only the ones marked as shared appear in the client portal.</p><div class="photos">'+ms.map(m=>'<div>'+photoTile(m)+'<label class="chk mini" style="margin-top:6px"><input type="checkbox" data-act="share" data-v="'+m.id+'"'+(m.shared?" checked":"")+(can("owner","manager")?"":" disabled")+"> Shared with client</label></div>").join("")+"</div>"+
+   (can("owner","manager","supervisor")?'<div class="row" style="margin-top:12px"><button class="btn" data-act="photoadd">'+icon("camera")+"Add a site photo</button></div>":"")+"</div>"+
+   '<div class="card"><h2>Daily site reports</h2><div class="list">'+S.reports.filter(r=>r.pid===p.id).map(r=>'<div class="li"><div><div class="t">'+esc(r.date)+' · '+esc(roleName(r.by))+'</div><div>'+esc(r.text)+"</div></div></div>").join("")+"</div>"+(can("supervisor","manager")?'<div class="form" style="margin-top:8px">'+field("Today's report",'<textarea id="repT" placeholder="Work done, people on site, issues"></textarea>')+'<button class="btn p" data-act="repadd">'+esc(t("common.submit"))+"</button></div>":"")+"</div>";
+}
+function tQuality(p){
+  const items=S.quality[p.id]||[]; const sn=S.snags.filter(s=>s.pid===p.id); const h=S.handover[p.id];
+  const allPass=items.length&&items.every(i=>i[1]==="pass")&&sn.every(s=>s.status==="resolved");
+  return '<div class="card"><h2>Quality checklist</h2><div class="list">'+items.map((it,i)=>'<div class="li"><span style="flex:1">'+esc(it[0])+"</span>"+(it[1]==="pass"?'<span class="pill g">Passed</span>':'<span class="pill a">'+esc(t("status.pending"))+"</span>")+(it[1]!=="pass"&&can("owner","manager")?'<button class="btn sm" data-act="qc" data-v="'+i+'">Mark passed</button>':"")+"</div>").join("")+"</div></div>"+
+   '<div class="card"><h2>Snags</h2>'+(sn.length?'<div class="list">'+sn.map(s=>'<div class="li"><span style="flex:1">'+esc(s.text)+"</span>"+pill(s.status)+(s.status!=="resolved"&&can("owner","manager","supervisor")?'<button class="btn sm" data-act="snag" data-v="'+s.id+'">Mark fixed</button>':"")+"</div>").join("")+"</div>":'<div class="empty">No snags.</div>')+"</div>"+
+   '<div class="card"><h2>Handover</h2>'+(h==="accepted"?'<div class="note ok">'+icon("check")+"<span>The client accepted the handover in their portal. Warranty and service requests are now open.</span></div>":h==="ready"?'<div class="note">'+icon("send")+'<span>Handover is with the client to accept in their portal.</span></div>':'<p class="sub">When every check has passed and every snag is fixed, the project can be sent to the client for handover.</p><button class="btn p" data-act="handover"'+(allPass&&can("owner","manager")?"":" disabled")+">Send handover to client</button>"+(allPass?"":'<p class="mini muted">Finish the open checks and snags first.</p>'))+"</div>";
+}
+function tAccess(p){
+  return '<div class="card"><h2>'+esc(t("project_tabs.client_access"))+'</h2><p class="sub">The client gets a private link and, separately, a 6-digit code. The portal shows nothing about the project until the code is entered.</p><div class="grid g2"><div class="kpi"><div class="l">Portal link</div><div class="v mono" style="font-size:13px;word-break:break-all">https://your-domain/p/••••••••</div><div class="n">Unique per project, can be revoked</div></div><div class="kpi"><div class="l">'+esc(t("portal.access_code"))+'</div><div class="v mono">'+esc(p.portalCode)+'</div><div class="n">Sent separately, e.g. by SMS or in person</div></div></div><div class="row" style="margin-top:12px"><button class="btn" data-act="regen" data-v="'+p.id+'">New code</button><button class="btn p" data-act="openportal" data-v="'+p.id+'">Open the client portal</button></div></div>';
+}
+function attendancePanel(){
+  const a=S.attendance;
+  return '<div class="grid g2"><div class="card"><h2>'+icon("map-pin")+esc(t("attendance.today"))+'</h2><p class="sub">'+esc(t("attendance.location_once"))+"</p>"+
+   (a.inSince?'<div class="note ok">'+icon("check")+"<span>"+esc(t("attendance.checked_in_since",{time:a.inSince}))+'</span></div><div class="row" style="margin-top:10px"><button class="btn d" data-act="checkout">'+esc(t("attendance.check_out"))+"</button></div>":
+    '<p class="mini muted">Demo: pick where your phone is when you tap.</p><div class="row"><button class="btn p" data-act="checkin" data-v="near">'+icon("map-pin")+esc(t("attendance.check_in"))+' · at site</button><button class="btn" data-act="checkin" data-v="far">'+esc(t("attendance.check_in"))+" · away from site</button></div>")+
+   '</div><div class="card"><h2>'+esc(t("attendance.site_fence"))+'</h2><p class="sub">'+esc(t("attendance.fence_hint"))+'</p><div class="form">'+field(t("attendance.latitude"),'<input value="'+esc(a.fence.lat)+'" disabled>')+field(t("attendance.longitude"),'<input value="'+esc(a.fence.lng)+'" disabled>')+field(t("attendance.radius"),'<input value="'+a.fence.radius+'" disabled>')+"</div></div></div>"+
+   '<div class="card"><h2>'+esc(t("attendance.day_register"))+'</h2><div class="tw"><table><thead><tr><th>'+esc(t("attendance.person"))+"</th><th>"+esc(t("common.date"))+"</th><th>"+esc(t("attendance.in"))+"</th><th>"+esc(t("attendance.out"))+"</th><th class=num>From site</th><th>"+esc(t("common.status"))+"</th><th></th></tr></thead><tbody>"+
+   a.sessions.map((s,i)=>"<tr><td>"+esc(s.who)+"</td><td>"+esc(s.date)+"</td><td>"+esc(s.in)+"</td><td>"+esc(s.out||"—")+'</td><td class="num">'+s.dist+" m</td><td>"+pill(s.status)+(s.reason?'<div class="mini muted">'+esc(s.reason)+"</div>":"")+"</td><td>"+(s.status==="review"&&can("owner","manager")?'<button class="btn sm p" data-act="attok" data-v="'+i+'">Accept</button>':"")+"</td></tr>").join("")+"</tbody></table></div></div>";
+}
+function vAttendance(){ return attendancePanel(); }
+function vMyTasks(){
+  const mine=S.tasks.filter(k=>k.who===S.role||S.role==="owner");
+  return '<div class="card"><h2>'+icon("list-checks")+esc(t("nav.my_tasks"))+'</h2><p class="sub">'+(S.role==="owner"?"As owner you see every task.":"Tasks assigned to "+esc(roleName(S.role))+".")+" Work saved while offline syncs when the phone reconnects.</p>"+taskTable(mine,true)+"</div>";
+}
+function vApprovals(){
+  const q=queue(S.role);
+  return '<div class="card"><h2>'+icon("clipboard-check")+esc(t("nav.approvals"))+'</h2><p class="sub">Everything waiting for '+esc(roleName(S.role))+". Each step is done by a different role, and nobody can approve their own submission.</p>"+(q.length?'<div class="list">'+q.map(queueRow).join("")+"</div>":'<div class="empty">Nothing is waiting on you. Try another role at the top.</div>')+"</div>";
+}
+function vFinance(){
+  const recv=S.payments.filter(y=>y.status==="verified").reduce((a,y)=>a+y.amount,0), billed=S.invoices.reduce((a,i)=>a+i.amount,0);
+  const vp=S.bills.filter(b=>b.status==="paid").reduce((a,b)=>a+b.amount,0), vd=S.bills.filter(b=>b.status==="owner_approved").reduce((a,b)=>a+b.amount,0);
+  return '<div class="grid g4"><div class="kpi"><div class="l">'+esc(t("portal.invoiced"))+'</div><div class="v">'+money(billed)+'</div></div><div class="kpi hl"><div class="l">Received</div><div class="v">'+money(recv)+'</div></div><div class="kpi"><div class="l">'+esc(t("portal.outstanding"))+'</div><div class="v">'+money(billed-recv)+'</div></div><div class="kpi"><div class="l">Vendor payments</div><div class="v">'+money(vp)+'</div><div class="n">'+money(vd)+" approved, to pay</div></div></div>"+
+   '<div class="card"><h2>Invoices</h2>'+invTable(S.invoices)+'</div><div class="card"><h2>Payments received</h2>'+payTable(S.payments)+payForm()+"</div>";
+}
+function vService(){
+  return '<div class="card"><h2>'+icon("calendar-check")+esc(t("nav.service"))+'</h2><p class="sub">After handover, clients raise service requests from their portal. Each request is scheduled, visited and closed, with the warranty it falls under.</p><div class="tw"><table><thead><tr><th>Request</th><th>Project</th><th>Raised</th><th>Visit</th><th>'+esc(t("common.status"))+"</th><th></th></tr></thead><tbody>"+
+   S.tickets.map(w=>"<tr><td><b>"+esc(w.no)+'</b><div class="mini muted">'+esc(w.title)+"</div></td><td>"+esc(proj(w.pid).name)+"</td><td>"+esc(w.date)+"</td><td>"+esc(w.visit||"—")+"</td><td>"+pill(w.status)+"</td><td>"+(w.status==="open"?'<button class="btn sm p" data-act="tk" data-v="'+w.id+'">Schedule visit</button>':w.status==="scheduled"?'<button class="btn sm p" data-act="tk" data-v="'+w.id+'">Mark resolved</button>':"")+"</td></tr>").join("")+"</tbody></table></div></div>";
+}
+function vReports(){
+  const max=Math.max(...S.projects.map(p=>p.contract||1));
+  const byStatus={}; S.bills.forEach(b=>{ byStatus[b.status]=(byStatus[b.status]||0)+b.amount; }); const bmax=Math.max(1,...Object.values(byStatus));
+  return '<div class="grid g2"><div class="card"><h2>Progress by project</h2><div class="barchart">'+S.projects.map(p=>'<div class="r"><span>'+esc(p.name)+'</span><div class="bar"><i style="width:'+projPct(p)+'%"></i></div><b class="right">'+projPct(p)+"%</b></div>").join("")+'</div></div><div class="card"><h2>Contract value</h2><div class="barchart">'+S.projects.map(p=>'<div class="r"><span>'+esc(p.name)+'</span><div class="bar"><i style="width:'+Math.round((p.contract||0)/max*100)+'%;background:#252823"></i></div><b class="right">'+(p.contract?money(p.contract):"—")+"</b></div>").join("")+"</div></div></div>"+
+   '<div class="card"><h2>Bills by stage</h2><div class="barchart">'+BILL_FLOW.filter(s=>byStatus[s]).map(s=>'<div class="r"><span>'+esc(t("status."+s))+'</span><div class="bar"><i style="width:'+Math.round(byStatus[s]/bmax*100)+'%"></i></div><b class="right">'+money(byStatus[s])+"</b></div>").join("")+'</div><p class="mini muted" style="margin:10px 0 0">In the app every report downloads as PDF or CSV.</p></div>';
+}
+function vPeople(){
+  return '<div class="card"><h2>'+icon("shield-check")+esc(t("nav.people"))+'</h2><p class="sub">Each person gets an invite link and sets their own password. Roles decide what they can see and do; access can be removed at any time.</p><div class="tw"><table><thead><tr><th>'+esc(t("common.name"))+"</th><th>Role</th><th>"+esc(t("common.status"))+"</th></tr></thead><tbody>"+S.people.map(p=>"<tr><td>"+esc(p[0])+"</td><td>"+esc(roleName(p[1]))+"</td><td>"+pill(p[2])+"</td></tr>").join("")+"</tbody></table></div>"+
+   '<h3>Invite a team member</h3><div class="form">'+field(t("common.name"),'<input id="pplN" placeholder="Full name">')+field("Role",'<select id="pplR">'+["manager","supervisor","accounts","procurement","designer","worker"].map(r=>'<option value="'+r+'">'+esc(roleName(r))+"</option>").join("")+"</select>")+'<button class="btn p" data-act="ppladd">Send invite</button></div></div>';
+}
+function vSettings(){
+  const s=S.settings;
+  return '<div class="card"><h2>'+icon("settings")+esc(t("nav.settings"))+'</h2><p class="sub">Company details, tax rates and numbering are set here by the owner, not hard-coded. Change the GST rate and the quotations update.</p><div class="form">'+field("Company name",'<input id="setC" value="'+esc(s.company)+'">')+field(t("common.gstin"),'<input id="setG" value="'+esc(s.gstin)+'">')+field("CGST %",'<input id="setCg" type="number" min="0" step="0.5" value="'+s.cgst+'">')+field("SGST %",'<input id="setSg" type="number" min="0" step="0.5" value="'+s.sgst+'">')+field("Quotation prefix",'<input id="setP" value="'+esc(s.prefix)+'">')+field("Site working hours",'<input id="setH" value="'+esc(s.hours)+'">')+'<button class="btn p" data-act="setsave">'+esc(t("common.save"))+"</button></div></div>";
+}
+function vAudit(){
+  return '<div class="card"><h2>'+icon("book-open")+esc(t("nav.audit"))+'</h2><p class="sub">Every important action is recorded with who, what and when. Records cannot be edited or deleted, even by the owner. Actions you take in this demo appear here.</p><div class="tw"><table><thead><tr><th>'+esc(t("common.when"))+"</th><th>Who</th><th>What</th></tr></thead><tbody>"+S.audit.map(a=>'<tr><td class="mono">'+esc(a[0])+"</td><td>"+esc(a[1])+"</td><td>"+esc(a[2])+"</td></tr>").join("")+"</tbody></table></div></div>";
+}
+function vAccount(){
+  return '<div class="card"><h2>'+esc(t("nav.account"))+'</h2><div class="list"><div class="li"><span class="t" style="flex:1">'+esc(ROLES[S.role].who)+'</span><span class="pill">'+esc(roleName(S.role))+'</span></div><div class="li"><span style="flex:1">Two-step sign-in (authenticator app)</span><span class="pill g">On</span></div><div class="li"><span style="flex:1">Active sessions</span><span class="m">This device</span><button class="btn sm">Sign out other devices</button></div><div class="li"><span style="flex:1">'+esc(t("common.language"))+'</span><span class="m">'+esc(LANGS.find(l=>l[0]===S.lang)[1])+"</span></div></div></div>";
+}
+
+/* ---------- client portal ---------- */
+function portal(){
+  const p=proj(S.portalPid);
+  const head='<div class="phead"><div class="brand">HYD<span>.</span> STUDIO</div><span class="sp"></span>'+(S.portalUnlocked?'<div class="proj"><b>'+esc(p.name)+"</b>"+esc(p.code)+"</div>":"")+'<select data-act="pproj" aria-label="Demo project" style="border-radius:7px;padding:5px;border:0;color:#242823;background:#fff;max-width:100%">'+S.projects.map(x=>'<option value="'+x.id+'"'+(x.id===p.id?" selected":"")+">Demo: client of "+esc(x.name)+"</option>").join("")+"</select></div>";
+  if(!S.portalUnlocked) return '<div class="portal">'+head+'<div class="gate"><h2>Welcome</h2><p class="sub" style="margin:0">'+esc(t("portal.code_hint"))+" "+esc(t("portal.enter_code_hint"))+"</p>"+field(t("portal.access_code"),'<input id="pcode" class="codein" inputmode="numeric" maxlength="6" autocomplete="one-time-code">')+'<button class="btn p" data-act="punlock" style="justify-content:center">'+esc(t("common.next"))+'</button><div class="note">'+icon("key-round")+"<span>Demo code for this project: <b class=mono>"+esc(p.portalCode)+"</b>. Nothing about the project is shown until the code is entered.</span></div></div></div>";
+  const pt=[["overview","portal.tab_overview"],["quotes","portal.tab_quotes"],["decisions","portal.tab_decisions"],["measurements","portal.tab_measurements"],["photos","portal.photos"],["payments","portal.tab_payments"],["messages","portal.tab_messages"],["handover","portal.tab_handover"],["service","nav.service"]];
+  const waitingQ=S.quotes.filter(q=>q.pid===p.id&&q.status==="awaiting_client").length, waitingC=S.changeOrders.filter(c=>c.pid===p.id&&c.status==="awaiting_client").length;
+  return '<div class="portal">'+head+'<div class="ptabs"><div class="tabs" style="border:0">'+pt.map(([id,k])=>'<button data-act="ptab" data-v="'+id+'" class="'+(S.portalTab===id?"on":"")+'">'+esc(t(k))+(id==="quotes"&&waitingQ||id==="decisions"&&waitingC?' <span class="pill y">'+(id==="quotes"?waitingQ:waitingC)+"</span>":"")+"</button>").join("")+'</div></div><div class="pbody">'+pBody(p)+'<div class="row"><span class="sp"></span><button class="linkbtn" data-act="plock">'+esc(t("portal.sign_out"))+"</button></div></div></div>";
+}
+function pBody(p){
+  const inv=S.invoices.filter(i=>i.pid===p.id), billed=inv.reduce((a,i)=>a+i.amount,0), paid=inv.reduce((a,i)=>a+invoicePaid(i),0);
+  switch(S.portalTab){
+    case "overview": {
+      const wq=S.quotes.filter(q=>q.pid===p.id&&q.status==="awaiting_client").length, wc=S.changeOrders.filter(c=>c.pid===p.id&&c.status==="awaiting_client").length;
+      return (wq?'<div class="note warn">'+icon("file-text")+"<span>"+esc(t("portal.quote_waiting",{n:wq}))+'</span><span class="sp"></span><button class="btn sm p" data-act="ptab" data-v="quotes">'+esc(t("portal.open"))+"</button></div>":"")+(wc?'<div class="note warn">'+icon("clipboard-check")+"<span>"+esc(t("portal.decisions_waiting",{n:wc}))+'</span><button class="btn sm p" data-act="ptab" data-v="decisions">'+esc(t("portal.open"))+"</button></div>":"")+
+       '<div class="grid g3"><div class="kpi hl"><div class="l">'+esc(t("portal.progress"))+'</div><div class="v">'+projPct(p)+'%</div></div><div class="kpi"><div class="l">'+esc(t("portal.contract_value"))+'</div><div class="v">'+(p.contract?money(p.contract):"—")+'</div></div><div class="kpi"><div class="l">'+esc(t("portal.expected_handover"))+'</div><div class="v" style="font-size:18px">'+esc(p.handover)+'</div></div></div><div class="card"><h2>'+esc(t("portal.stages"))+'</h2><div class="stages">'+p.stages.map(s=>'<div class="stage"><span>'+esc(s[0])+'</span><div class="bar"><i style="width:'+s[1]+'%"></i></div><b class="right">'+s[1]+"%</b><span></span></div>").join("")+'</div></div><div class="card"><h2>'+esc(t("portal.project_manager"))+'</h2><div class="row"><span class="avatar">PM</span><span>Project manager A</span><span class="sp"></span><button class="btn sm" data-act="ptab" data-v="messages">'+esc(t("portal.message_team"))+"</button></div></div>";
+    }
+    case "quotes": {
+      const qs=S.quotes.filter(q=>q.pid===p.id&&q.status!=="draft").slice().reverse();
+      if(!qs.length) return '<div class="card"><div class="empty">'+esc(t("portal.no_quotes"))+"</div></div>";
+      return qs.map(q=>'<div class="card">'+quoteDoc(q,true)+(q.status==="awaiting_client"?'<div class="qact"><button class="btn p" data-act="qc_ask" data-v="'+q.id+':APPROVE">'+icon("check")+esc(t("portal.decision_approve"))+'</button><button class="btn" data-act="qc_ask" data-v="'+q.id+':REQUEST_CORRECTION">'+esc(t("portal.action_REQUEST_CORRECTION"))+'</button><button class="btn" data-act="qc_ask" data-v="'+q.id+':REQUEST_NEW_QUOTATION">'+esc(t("portal.action_REQUEST_NEW_QUOTATION"))+"</button></div>":"")+'<div class="row" style="margin-top:10px"><button class="btn sm" data-act="pdf">'+icon("download")+esc(t("portal.download"))+" PDF</button></div></div>").join("")+
+       '<p class="mini muted">You can approve, ask for a correction, or ask for a fresh quotation. Your team always replies with a revised quotation.</p>';
+    }
+    case "decisions": {
+      const cs=S.changeOrders.filter(c=>c.pid===p.id);
+      if(!cs.length) return '<div class="card"><div class="empty">'+esc(t("portal.no_decisions"))+"</div></div>";
+      return cs.map(c=>'<div class="card"><div class="row"><b>'+esc(c.no)+" · "+esc(c.title)+'</b><span class="sp"></span>'+pill(c.status)+'</div><p class="sub">'+esc(t("portal.price_change"))+": +"+money(c.impact)+(c.days?" · "+c.days+" extra days":"")+"</p>"+(c.status==="awaiting_client"?'<div class="row"><button class="btn p" data-act="co_ok" data-v="'+c.id+'">'+esc(t("portal.decision_approve"))+'</button><button class="btn" data-act="co_chg" data-v="'+c.id+'">'+esc(t("portal.decision_changes_requested"))+"</button></div>":"")+"</div>").join("");
+    }
+    case "measurements": {
+      if(!S.measurePublished[p.id]) return '<div class="card"><div class="empty">'+esc(t("portal.no_measurements"))+"</div></div>";
+      const rows=S.measurements[p.id]||[];
+      return '<div class="card"><h2>'+esc(t("portal.measurements"))+'</h2><div class="tw"><table><thead><tr><th>Room</th><th class=num>Size (ft)</th><th class=num>Area (sq ft)</th></tr></thead><tbody>'+rows.map(r=>"<tr><td>"+esc(r[0])+'</td><td class="num">'+r[1]+" × "+r[2]+'</td><td class="num">'+(r[1]*r[2]).toLocaleString("en-IN")+"</td></tr>").join("")+'</tbody></table></div><p class="mini muted">'+esc(t("portal.measurement_note"))+"</p></div>";
+    }
+    case "photos": {
+      const ms=S.media.filter(m=>m.pid===p.id&&m.shared);
+      return '<div class="card"><h2>'+esc(t("portal.photos"))+"</h2>"+(ms.length?'<div class="photos">'+ms.map(photoTile).join("")+"</div>":'<div class="empty">'+esc(t("portal.no_photos"))+"</div>")+"</div>";
+    }
+    case "payments":
+      return '<div class="grid g3"><div class="kpi"><div class="l">'+esc(t("portal.invoiced"))+'</div><div class="v">'+money(billed)+'</div></div><div class="kpi hl"><div class="l">'+esc(t("portal.paid"))+'</div><div class="v">'+money(paid)+'</div></div><div class="kpi"><div class="l">'+esc(t("portal.outstanding"))+'</div><div class="v">'+money(billed-paid)+"</div></div></div>"+
+       '<div class="card"><h2>'+esc(t("portal.payments_received"))+"</h2>"+(S.payments.filter(y=>y.pid===p.id&&y.status==="verified").map(y=>'<div class="li"><span style="flex:1">'+esc(y.date)+" · "+esc(y.mode)+'</span><b>'+money(y.amount)+"</b></div>").join("")||'<div class="empty">'+esc(t("portal.no_payments"))+"</div>")+'<p class="mini muted">'+esc(t("portal.payments_note"))+"</p></div>";
+    case "messages": {
+      const ms=S.messages[p.id]||[];
+      return '<div class="card"><h2>'+esc(t("portal.message_team"))+'</h2><div class="chat">'+ms.map(m=>'<div class="msg '+m[0]+'">'+esc(m[1])+"<small>"+esc(m[2])+"</small></div>").join("")+'</div><div class="form" style="margin-top:12px">'+field("Message",'<textarea id="pmsg"></textarea>')+'<button class="btn p" data-act="psend">'+esc(t("portal.send"))+"</button></div></div>";
+    }
+    case "handover": {
+      const h=S.handover[p.id];
+      if(h==="accepted") return '<div class="card"><div class="note ok">'+icon("check")+"<span>"+esc(t("portal.handover_accepted"))+'</span></div><div class="row" style="margin-top:10px"><button class="btn sm" data-act="pdf">'+icon("download")+esc(t("portal.handover_document"))+"</button></div></div>";
+      if(h==="ready") return '<div class="card"><h2>'+esc(t("portal.handover"))+'</h2><p class="sub">Your project team has completed the work and the final checks.</p><label class="chk"><input type="checkbox" id="hoChk"> '+esc(t("portal.handover_confirm"))+'</label><div class="row" style="margin-top:10px"><button class="btn p" data-act="hoaccept">'+esc(t("portal.accept_handover"))+"</button></div></div>";
+      return '<div class="card"><div class="empty">'+esc(t("portal.handover_later"))+"</div></div>";
+    }
+    case "service": {
+      if(S.handover[p.id]!=="accepted") return '<div class="card"><div class="empty">'+esc(t("portal.service_after_handover"))+"</div></div>";
+      const ts=S.tickets.filter(w=>w.pid===p.id);
+      return '<div class="card"><h2>'+esc(t("portal.raise_request"))+'</h2><div class="form">'+field(t("portal.issue_title"),'<input id="tkT" placeholder="e.g. Drawer not closing">')+'<button class="btn p" data-act="tkadd">'+esc(t("portal.send"))+'</button></div><div class="list" style="margin-top:10px">'+ts.map(w=>'<div class="li"><span style="flex:1"><b>'+esc(w.no)+"</b> · "+esc(w.title)+"</span>"+pill(w.status)+"</div>").join("")+"</div></div>";
+    }
+  }
+  return "";
+}
+
+/* ---------- modal ---------- */
+function modal(html){ closeModal(); const bg=document.createElement("div"); bg.className="modal-bg"; bg.innerHTML='<div class="modal" role="dialog" aria-modal="true">'+html+"</div>"; bg.addEventListener("click",e=>{ if(e.target===bg) closeModal(); }); document.body.appendChild(bg); const f=bg.querySelector("textarea,input,button.p"); if(f) f.focus(); }
+function closeModal(){ const m=$(".modal-bg"); if(m) m.remove(); }
+
+/* ---------- actions ---------- */
+function val(id){ const el=document.getElementById(id); return el?el.value.trim():""; }
+const A = {
+  role:v=>{ S.mode="staff"; S.role=v; },
+  client:()=>{ S.mode="client"; },
+  reset:()=>{ if(confirmReset()) { S=seed(); toast("Demo reset to the starting sample data."); } },
+  go:v=>{ S.view=v; window.scrollTo(0,0); },
+  open:v=>{ S.pid=v; S.view="project"; S.tab="overview"; window.scrollTo(0,0); },
+  tab:v=>{ S.tab=v; },
+  "tour-bill":()=>{ S.mode="staff"; S.role="manager"; S.view="approvals"; toast("You are the project manager. Verify bill BL-0108, then switch to Accounts, then Owner."); },
+  "tour-quote":()=>{ S.mode="staff"; S.role="manager"; S.pid="P2"; S.view="project"; S.tab="quotations"; toast("Quotation QT-2026-0044 is waiting for the client. Switch to Client to respond."); },
+  "tour-client":()=>{ const p=S.view==="project"?S.pid:"P2"; S.mode="client"; S.portalPid=p; S.portalUnlocked=false; S.portalTab=p==="P2"?"quotes":"overview"; toast("This is what your client sees. Enter the demo code to continue."); },
+  "tour-att":()=>{ S.mode="staff"; S.role="supervisor"; S.view="attendance"; },
+  "tour-enq":()=>{ S.mode="staff"; S.role="manager"; S.view="enquiries"; },
+  enq:v=>{ const e=S.enquiries.find(x=>x.id===v); const nx=ENQ_FLOW[ENQ_FLOW.indexOf(e.status)+1];
+    if(nx==="converted"){ const id=nid("P"); S.projects.push({id, code:"HYD-2026-0"+(S.seq%100), name:e.name.replace("enquiry","project"), scope:e.scope, client:"Client of "+e.name, site:e.area+", Hyderabad", status:"planned", start:"2027-01-15", handover:"2027-05-01", contract:0, portalCode:String(100000+Math.floor(Math.random()*899999)), stages:[["Measurements",0],["Design",0],["Quotation approval",0],["Execution",0],["Handover",0]]}); S.measurements[id]=[]; S.handover[id]="not_ready"; S.messages[id]=[]; toast("Project created. Open it from Projects."); audit("Converted enquiry "+e.name+" into a project"); }
+    else audit("Moved enquiry "+e.name+" to "+t("status."+nx));
+    e.status=nx; },
+  enqadd:()=>{ const n=val("enqName"); if(!n) return toast("Enter a name."); S.enquiries.unshift({id:nid("E"), name:n, phone:val("enqPhone")||"—", area:val("enqArea")||"—", scope:val("enqScope")||"—", budget:Number(val("enqBudget"))||0, source:"Phone", status:"new", date:"2026-12-21"}); audit("Added enquiry "+n); toast("Enquiry added."); },
+  stage:v=>{ const p=proj(S.pid); const s=p.stages[+v]; s[1]=Math.min(100,s[1]+20); audit("Updated stage "+s[0]+" to "+s[1]+"% on "+p.name); },
+  task:v=>{ const k=S.tasks.find(x=>x.id===v); k.status=TASK_FLOW[TASK_FLOW.indexOf(k.status)+1]; audit((k.status==="submitted"?"Submitted":"Started")+" task: "+k.title); if(k.status==="submitted"){ notify("Task submitted for verification: "+k.title); toast("Submitted. The project manager now verifies it."); } },
+  taskverify:v=>{ const k=S.tasks.find(x=>x.id===v); k.status="verified"; audit("Verified task: "+k.title); toast("Task verified."); },
+  taskrework:v=>{ const k=S.tasks.find(x=>x.id===v); k.status="in_progress"; audit("Sent back task: "+k.title); toast("Sent back for rework."); },
+  taskadd:()=>{ const tt=val("taskTitle"); if(!tt) return toast("Enter a task."); S.tasks.push({id:nid("T"), pid:S.pid, title:tt, stage:"General", who:val("taskWho"), due:val("taskDue")||"2026-12-28", status:"not_started"}); audit("Added task: "+tt); },
+  madd:()=>{ const r=val("mRoom"), l=Number(val("mL")), w=Number(val("mW")); if(!r||!(l>0)||!(w>0)) return toast("Enter room, length and width."); (S.measurements[S.pid]=S.measurements[S.pid]||[]).push([r,l,w]); audit("Added measurement: "+r); },
+  mpub:()=>{ S.measurePublished[S.pid]=!S.measurePublished[S.pid]; audit((S.measurePublished[S.pid]?"Shared":"Unshared")+" measurements with client"); toast(S.measurePublished[S.pid]?"Shared with the client portal.":"Hidden from the client portal."); },
+  dpub:v=>{ const d=S.designs.find(x=>x.id===v); d.status="published"; audit("Published design "+d.title+" v"+d.ver); toast("Published to the client."); },
+  dver:v=>{ const d=S.designs.find(x=>x.id===v); d.ver++; d.status="draft"; audit("Uploaded design "+d.title+" v"+d.ver); toast("New version saved as draft. Publish it when ready."); },
+  qnew:v=>{ const n=S.quotes.filter(q=>q.pid===v).length; S.quotes.filter(q=>q.pid===v&&["correction_requested","new_requested"].includes(q.status)).forEach(q=>q.status="superseded"); S.quotes.push({id:nid("Q"), pid:v, no:S.settings.prefix+"-2026-00"+(50+S.seq%50), rev:1, status:"draft", date:"2026-12-21", lines:[], history:[["2026-12-21","Draft started"]]}); audit("Started a new quotation"); toast("Draft created. Add lines, then issue it."); },
+  qline:v=>{ const q=S.quotes.find(x=>x.id===v); const d=val("qlD"), qt=Number(val("qlQ")), r=Number(val("qlR")); if(!d||!(qt>0)||!(r>0)) return toast("Enter description, quantity and rate."); q.lines.push([d,qt,val("qlU")||"nos",r]); },
+  qdel:v=>{ const [id,i]=v.split(":"); S.quotes.find(x=>x.id===id).lines.splice(+i,1); },
+  qissue:v=>{ const q=S.quotes.find(x=>x.id===v); q.status="awaiting_client"; q.date="2026-12-21"; q.history.push(["2026-12-21","Revision "+q.rev+" issued to client"]); audit("Issued quotation "+q.no+" rev "+q.rev+" ("+money(quoteTotals(q).total)+")"); notify("Quotation "+q.no+" issued to the client"); toast("Issued. The client sees it in their portal now."); },
+  qrevise:v=>{ const q=S.quotes.find(x=>x.id===v); const r={...JSON.parse(JSON.stringify(q)), id:nid("Q"), rev:q.rev+1, status:"draft", clientNote:""}; r.history.push(["2026-12-21","Revision "+r.rev+" drafted"]); q.status="superseded"; S.quotes.push(r); audit("Drafted revision "+r.rev+" of "+q.no); toast("Revision drafted. Edit the lines and issue it."); },
+  invadd:v=>{ const p=proj(v); const amt=Math.round(p.contract*0.2); S.invoices.push({id:nid("I"), pid:v, no:"INV-2026-00"+(70+S.seq%30), what:"Milestone invoice (20%)", amount:amt, status:"issued", date:"2026-12-21"}); audit("Raised invoice for "+money(amt)+" on "+p.name); toast("Invoice raised and shared with the client."); },
+  coadd:()=>{ const tt=val("coT"), a=Number(val("coA")); if(!tt||!(a>=0)) return toast("Enter the change and price."); S.changeOrders.push({id:nid("C"), pid:S.pid, no:"CO-00"+(S.seq%100), title:tt, impact:a, days:Number(val("coD"))||0, status:"awaiting_client"}); audit("Sent change order to client: "+tt); toast("Sent to the client for approval."); },
+  mat:v=>{ const m=S.materials.find(x=>x.id===v); const n=MAT_NEXT[m.status]; m.status=n[1]; audit(n[2]+": "+m.item); toast(m.item+": "+t("status."+m.status)); },
+  matadd:v=>{ const i=val("matI"); if(!i) return toast("Enter the item."); S.materials.unshift({id:nid("M"), pid:v||val("matP"), item:i, qty:val("matQ")||"—", by:S.role, status:"requested", date:"2026-12-21"}); audit("Requested material: "+i); toast("Request sent to the project manager."); },
+  bill:v=>{ const b=S.bills.find(x=>x.id===v); const n=BILL_NEXT[b.status]; if(b.by===S.role) return toast("You cannot act on your own bill."); b.status=n[1]; audit(n[2]+" bill "+b.no+" ("+money(b.amount)+")"); notify("Bill "+b.no+": "+t("status."+b.status)); const nx=BILL_NEXT[b.status]; toast(b.no+" "+t("status."+b.status).toLowerCase()+(nx?". Next: "+roleName(nx[0])+".":".")); },
+  billret:v=>{ const b=S.bills.find(x=>x.id===v); b.status="returned"; audit("Returned bill "+b.no+" for changes"); toast("Returned to the submitter."); },
+  billadd:v=>{ const a=Number(val("billA")), w=val("billW"); if(!(a>0)||!w) return toast("Enter description and amount."); S.bills.unshift({id:nid("B"), pid:v||val("billP"), no:"BL-0"+(110+S.seq%90), vendor:val("billV")||"Vendor (sample)", what:w, amount:a, by:S.role, status:"submitted", date:"2026-12-21"}); audit("Submitted bill for "+money(a)); toast("Submitted. "+(S.role==="manager"?"Because you submitted it, you cannot verify it yourself.":"The project manager verifies it next.")); },
+  payadd:()=>{ const i=S.invoices.find(x=>x.id===val("payI")); const a=Number(val("payA")); if(!i||!(a>0)) return toast("Enter the amount."); S.payments.push({id:nid("Y"), pid:i.pid, inv:i.id, amount:a, mode:val("payM"), ref:val("payR")||"—", status:"submitted", by:"accounts", date:"2026-12-21"}); audit("Recorded payment "+money(a)+" against "+i.no); notify("Payment of "+money(a)+" waiting for verification"); toast("Recorded. The owner verifies it before the client sees it."); },
+  payverify:v=>{ const y=S.payments.find(x=>x.id===v); y.status="verified"; const i=S.invoices.find(x=>x.id===y.inv); const pd=invoicePaid(i); i.status=pd>=i.amount?"paid":"partially_paid"; audit("Verified payment "+money(y.amount)); toast("Verified. It now shows in the client's portal."); },
+  share:v=>{ const m=S.media.find(x=>x.id===v); m.shared=!m.shared; audit((m.shared?"Shared":"Unshared")+" photo: "+m.cap); },
+  photoadd:()=>{ S.media.push({id:nid("F"), pid:S.pid, cap:"Site photo "+(S.seq%100), date:"2026-12-21", hue:Math.floor(Math.random()*360), shared:false}); audit("Uploaded a site photo"); toast("Photo saved privately. Tick 'Shared with client' to publish it."); },
+  repadd:()=>{ const tx=val("repT"); if(!tx) return toast("Write the report first."); S.reports.unshift({id:nid("R"), pid:S.pid, date:"2026-12-21", text:tx, by:S.role}); audit("Submitted daily site report"); toast("Report submitted."); },
+  qc:v=>{ const it=S.quality[S.pid][+v]; it[1]="pass"; audit("Quality check passed: "+it[0]); },
+  snag:v=>{ const s=S.snags.find(x=>x.id===v); s.status="resolved"; audit("Snag fixed: "+s.text); },
+  handover:()=>{ S.handover[S.pid]="ready"; proj(S.pid).status="handover_ready"; audit("Sent handover to client"); toast("Sent. The client accepts it in the portal."); },
+  regen:v=>{ const p=proj(v); p.portalCode=String(100000+Math.floor(Math.random()*899999)); audit("Issued a new client access code for "+p.name); toast("New code issued. The old one no longer works."); },
+  openportal:v=>{ S.mode="client"; S.portalPid=v; S.portalUnlocked=false; S.portalTab="overview"; },
+  checkin:v=>{ const near=v==="near"; const d=new Date(); const hh=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); S.attendance.inSince=hh; S.attendance.sessions.unshift({who:ROLES[S.role].who, date:"2026-12-21", in:hh, out:"", dist:near?38:820, status:near?"accepted":"review", reason:near?"":"Outside site boundary"}); audit("Checked in "+(near?"at site":"away from site")); toast(near?"Checked in. You are within the site boundary.":t("attendance.recorded_for_review")); },
+  checkout:()=>{ const d=new Date(); const s=S.attendance.sessions.find(x=>x.who===ROLES[S.role].who&&!x.out); if(s) s.out=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); S.attendance.inSince=null; audit("Checked out"); },
+  attok:v=>{ const s=S.attendance.sessions[+v]; s.status="accepted"; s.reason="Accepted by "+roleName(S.role).toLowerCase(); audit("Accepted attendance exception for "+s.who); },
+  tk:v=>{ const w=S.tickets.find(x=>x.id===v); if(w.status==="open"){ w.status="scheduled"; w.visit="2026-12-24"; } else w.status="resolved"; audit("Service request "+w.no+": "+t("status."+w.status)); },
+  ppladd:()=>{ const n=val("pplN"); if(!n) return toast("Enter a name."); S.people.push([n,val("pplR"),"invited"]); audit("Invited "+n+" as "+roleName(val("pplR"))); toast("Invite created. They set their own password from the link."); },
+  setsave:()=>{ const s=S.settings; s.company=val("setC"); s.gstin=val("setG"); s.cgst=Number(val("setCg"))||0; s.sgst=Number(val("setSg"))||0; s.prefix=val("setP")||"QT"; s.hours=val("setH"); audit("Updated company settings"); toast(t("common.saved")); },
+  /* portal */
+  pproj:v=>{ S.portalPid=v; S.portalUnlocked=false; S.portalTab="overview"; },
+  punlock:()=>{ const p=proj(S.portalPid); if(val("pcode")===p.portalCode){ S.portalUnlocked=true; } else toast("That code does not match. Check the code your team sent you."); },
+  plock:()=>{ S.portalUnlocked=false; toast(t("portal.signed_out")); },
+  ptab:v=>{ S.portalTab=v; window.scrollTo(0,0); },
+  qc_ask:v=>{ const [id,act]=v.split(":"); const q=S.quotes.find(x=>x.id===id); const tt=quoteTotals(q);
+    if(act==="APPROVE") return modal("<h2>"+esc(t("portal.decision_approve"))+"</h2><p>"+esc(t("portal.approve_explainer",{number:q.no,revision:q.rev,total:money(tt.total,1)}))+'</p><label class="chk"><input type="checkbox" id="apChk"> '+esc(t("portal.approve_confirm"))+'</label><div class="row"><span class="sp"></span><button class="btn" data-act="mclose">'+esc(t("common.cancel"))+'</button><button class="btn p" data-act="qc_do" data-v="'+id+':APPROVE">'+esc(t("portal.decision_approve"))+"</button></div>"), "keep";
+    return modal("<h2>"+esc(t("portal.action_"+act))+"</h2><p class=sub>"+esc(t("portal.explain_"+act))+"</p>"+field(t("common.note"),'<textarea id="qcNote"></textarea>')+'<div class="row"><span class="sp"></span><button class="btn" data-act="mclose">'+esc(t("common.cancel"))+'</button><button class="btn p" data-act="qc_do" data-v="'+id+":"+act+'">'+esc(t("portal.send"))+"</button></div>"), "keep"; },
+  qc_do:v=>{ const [id,act]=v.split(":"); const q=S.quotes.find(x=>x.id===id); const p=proj(q.pid);
+    if(act==="APPROVE"){ const c=$("#apChk"); if(!c||!c.checked){ toast("Please tick the box to confirm."); return "keep"; } q.status="client_approved"; p.contract=quoteTotals(q).total; p.status=p.status==="mobilizing"?"in_progress":p.status; const st=p.stages.find(s=>s[0]==="Quotation approval"); if(st) st[1]=100; q.history.push(["2026-12-21","Approved by client"]); }
+    else { const n=val("qcNote"); if(!n){ toast("Please tell us what to change."); return "keep"; } q.status=act==="REQUEST_CORRECTION"?"correction_requested":"new_requested"; q.clientNote=n; q.history.push(["2026-12-21",(act==="REQUEST_CORRECTION"?"Client requested a correction: ":"Client requested a new quotation: ")+n]); }
+    audit("Client response on "+q.no+": "+t("quote_action."+act)); notify("Client responded to "+q.no+": "+t("quote_action."+act)); closeModal(); toast(t("portal.done_"+act)); },
+  mclose:()=>{ closeModal(); return "keep"; },
+  co_ok:v=>{ const c=S.changeOrders.find(x=>x.id===v); c.status="client_approved"; const p=proj(c.pid); if(p.contract) p.contract+=c.impact; audit("Client approved change order "+c.no); toast(t("portal.response_sent")); },
+  co_chg:v=>{ const c=S.changeOrders.find(x=>x.id===v); c.status="changes_requested"; audit("Client asked for changes to "+c.no); toast(t("portal.response_sent")); },
+  psend:()=>{ const m=val("pmsg"); if(!m) return; (S.messages[S.portalPid]=S.messages[S.portalPid]||[]).push(["me",m,now()]); notify("New client message on "+proj(S.portalPid).name); toast(t("portal.message_sent")); },
+  hoaccept:()=>{ const c=$("#hoChk"); if(!c||!c.checked) return toast("Please tick the box to confirm."); S.handover[S.portalPid]="accepted"; const p=proj(S.portalPid); p.status="handed_over"; p.stages.forEach(s=>s[1]=100); audit("Client accepted handover of "+p.name); toast(t("portal.handover_accepted")); },
+  tkadd:()=>{ const tt=val("tkT"); if(!tt) return; S.tickets.unshift({id:nid("W"), pid:S.portalPid, no:"SR-00"+(S.seq%100), title:tt, status:"open", date:"2026-12-21", visit:""}); audit("Client raised service request: "+tt); toast(t("portal.request_sent")); },
+  pdf:()=>{ toast("In the app this downloads a PDF in the client's language."); return "keep"; },
+};
+function confirmReset(){ return true; }
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]"); if(!b||b.tagName==="SELECT"||(b.tagName==="INPUT"&&b.type!=="checkbox")) return;
+  const f=A[b.dataset.act]; if(!f) return;
+  if(b.tagName==="INPUT") { /* checkbox */ }
+  const r=f(b.dataset.v); if(r!=="keep") render();
+});
+document.addEventListener("change",e=>{
+  const s=e.target; if(s.tagName!=="SELECT"||!s.dataset.act) return;
+  if(s.dataset.act==="lang"){ S.lang=s.value; render(); }
+  else if(A[s.dataset.act]){ A[s.dataset.act](s.value); render(); }
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape") closeModal();
+  if(e.key==="Enter"&&e.target.id==="pcode"){ A.punlock(); render(); }
+});
+render();
+</script>
+</body>
+</html>

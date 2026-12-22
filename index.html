@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HYD Studio · Project review</title>
+<meta name="description" content="Project review of the HYD Studio interior operations platform: what has been built, how it was tested, and what comes next.">
+<meta name="robots" content="noindex, nofollow">
+<style>
+  :root {
+    --yellow: #f4ca46; --ink: #242823; --muted: #72766e; --line: #e6e7df; --bg: #f6f6f1; --side: #252823;
+    --ok: #4b8b54; --warn: #d1961b; --info: #48799e; --card: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Telugu", "Noto Sans Devanagari", sans-serif; color: var(--ink); background: var(--bg); }
+  a { color: inherit; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 22px; }
+
+  header.hero { background: var(--side); color: #f3f3ee; padding: 26px 0 64px; }
+  .brand { font-weight: 800; letter-spacing: .5px; font-size: 20px; }
+  .brand span { color: var(--yellow); }
+  .brand small { display: block; font-size: 10.5px; letter-spacing: 2.4px; color: #a9ada1; font-weight: 600; }
+  nav.top { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+  nav.top ul { list-style: none; display: flex; gap: 18px; margin: 0; padding: 0; flex-wrap: wrap; font-size: 14px; }
+  nav.top a { text-decoration: none; color: #c8cbbf; }
+  nav.top a:hover, nav.top a:focus-visible { color: var(--yellow); }
+  .hero h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.12; margin: 54px 0 14px; max-width: 760px; }
+  .hero h1 em { font-style: normal; color: var(--yellow); }
+  .hero p.lead { font-size: 18px; color: #d6d8cf; max-width: 700px; margin: 0; }
+  .meta { margin-top: 26px; display: flex; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+  .pill { border: 1px solid #4a4e47; border-radius: 999px; padding: 4px 12px; color: #d6d8cf; }
+  .demo-cta { display: inline-block; background: var(--yellow); color: #242823; font-weight: 700; text-decoration: none; border-radius: 10px; padding: 11px 18px; margin: 4px 0 6px; }
+  .demo-cta:hover { background: #efbf2c; }
+  .pill.ok { border-color: var(--yellow); color: var(--yellow); }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: -38px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 16px; box-shadow: 0 8px 26px #0000000d; }
+  .stat b { display: block; font-size: 30px; line-height: 1.1; }
+  .stat span { color: var(--muted); font-size: 13.5px; }
+
+  section { padding: 54px 0 8px; }
+  section h2 { font-size: 26px; margin: 0 0 6px; }
+  section p.sub { color: var(--muted); margin: 0 0 22px; max-width: 760px; }
+  .kicker { text-transform: uppercase; letter-spacing: 2px; font-size: 11.5px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+  .kicker::before { content: ""; display: inline-block; width: 18px; height: 3px; background: var(--yellow); vertical-align: middle; margin-right: 8px; border-radius: 2px; }
+
+  .grid { display: grid; gap: 14px; }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g2 { grid-template-columns: repeat(2, 1fr); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 16.5px; }
+  .card p { margin: 0; color: #4b4f48; font-size: 14.5px; }
+  .card ul { margin: 6px 0 0; padding-left: 18px; color: #4b4f48; font-size: 14.5px; }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #eef5ef; color: var(--ok); margin-bottom: 8px; }
+  .tag.warn { background: #fbf3e2; color: #9a6c0e; }
+  .tag.info { background: #eaf1f6; color: var(--info); }
+
+  ol.journey { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; counter-reset: s; }
+  ol.journey li { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 14px 50px; position: relative; font-size: 14px; color: #4b4f48; }
+  ol.journey li b { display: block; color: var(--ink); font-size: 15px; }
+  ol.journey li::before { counter-increment: s; content: counter(s); position: absolute; left: 14px; top: 14px; width: 26px; height: 26px; border-radius: 50%; background: var(--yellow); color: var(--ink); font-weight: 800; font-size: 13px; display: grid; place-items: center; }
+
+  .quote { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; align-items: stretch; }
+  .mock { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .mock .hd { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 12px; }
+  .mock .hd b { font-size: 15px; }
+  .mock .row { display: flex; justify-content: space-between; font-size: 14px; padding: 5px 0; color: #4b4f48; }
+  .mock .row.total { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 10px; font-weight: 800; color: var(--ink); }
+  .btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+  .btn { border-radius: 9px; padding: 10px 8px; font-size: 13px; font-weight: 700; text-align: center; border: 1px solid var(--line); background: #fff; }
+  .btn.primary { background: var(--yellow); border-color: var(--yellow); }
+  .note { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; font-size: 14.5px; }
+  th, td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #fafaf6; font-size: 12.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  td.num { font-weight: 800; white-space: nowrap; }
+  .check { color: var(--ok); font-weight: 800; }
+
+  .langs { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .lang { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 15px; }
+  .lang small { display: block; color: var(--muted); font-size: 12px; }
+
+  .next { counter-reset: n; }
+  .next .card { position: relative; padding-left: 58px; }
+  .next .card::before { counter-increment: n; content: counter(n); position: absolute; left: 18px; top: 18px; width: 28px; height: 28px; border-radius: 8px; background: var(--side); color: var(--yellow); font-weight: 800; display: grid; place-items: center; font-size: 14px; }
+
+  footer { margin-top: 64px; background: var(--side); color: #a9ada1; padding: 28px 0; font-size: 13.5px; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  footer b { color: #f3f3ee; }
+
+  :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; border-radius: 4px; }
+
+  @media (max-width: 900px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .g3 { grid-template-columns: repeat(2, 1fr); }
+    ol.journey { grid-template-columns: repeat(2, 1fr); }
+    .quote { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    nav.top ul { display: none; }
+    .g3, .g2, ol.journey { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat b { font-size: 24px; }
+    th, td { padding: 9px 11px; }
+    .btns { grid-template-columns: 1fr; }
+  }
+  @media print {
+    header.hero, footer { background: #fff; color: var(--ink); }
+    nav.top ul { display: none; }
+    .hero p.lead, .pill { color: var(--ink); }
+    section { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <nav class="top" aria-label="Page sections">
+      <div class="brand">HYD<span>.</span> STUDIO<small>INTERIOR OPERATIONS</small></div>
+      <ul>
+        <li><a href="#summary">Summary</a></li>
+        <li><a href="#modules">What's built</a></li>
+        <li><a href="#journey">Journey</a></li>
+        <li><a href="#portal">Client portal</a></li>
+        <li><a href="#quality">Quality</a></li>
+        <li><a href="#next">Next steps</a></li>
+        <li><a href="demo/">Try the demo</a></li>
+      </ul>
+    </nav>
+    <h1>One place to run every interior project, <em>from first enquiry to warranty.</em></h1>
+    <p class="lead">This review covers the HYD Studio platform as built: what it does, how it was tested, and what we need from you before it goes live.</p>
+    <p><a class="demo-cta" href="demo/">Try the interactive demo &rarr;</a></p>
+    <div class="meta">
+      <span class="pill ok">Build complete</span>
+      <span class="pill">All automated checks passing</span>
+      <span class="pill">Ready for your review and acceptance testing</span>
+      <span class="pill">December 2026</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <div class="stats" role="list">
+      <div class="stat" role="listitem"><b>14</b><span>project workspace areas</span></div>
+      <div class="stat" role="listitem"><b>3</b><span>languages: English, Telugu, Hindi</span></div>
+      <div class="stat" role="listitem"><b>95</b><span>automated tests passing</span></div>
+      <div class="stat" role="listitem"><b>7</b><span>ready-made team roles</span></div>
+    </div>
+
+    <section id="summary" aria-labelledby="summary-h">
+      <div class="kicker">Summary</div>
+      <h2 id="summary-h">Where the project stands</h2>
+      <p class="sub">The whole approved scope has been built as one connected system. Your team signs in once and sees what their role allows. Your clients get a private portal for their own project. All records are kept in a database, so nothing is lost on refresh or restart.</p>
+      <div class="grid g3">
+        <div class="card"><span class="tag">Done</span><h3>Complete application</h3><p>Office, site and client features are connected end to end. Every button works with real data, with no demo screens or placeholder numbers.</p></div>
+        <div class="card"><span class="tag">Done</span><h3>Tested</h3><p>Calculations, approvals, security rules and the client portal are covered by automated tests that run on every change, on desktop and mobile layouts.</p></div>
+        <div class="card"><span class="tag warn">Your input needed</span><h3>Before going live</h3><p>A few business settings need your sign-off, such as tax rules, language wording and data retention. Once you approve them, the app can move to a live server.</p></div>
+      </div>
+    </section>
+
+    <section id="modules" aria-labelledby="modules-h">
+      <div class="kicker">What's built</div>
+      <h2 id="modules-h">Everything the team needs, in one app</h2>
+      <p class="sub">The app works in a phone or computer browser and can be installed on the phone's home screen, so there's no app-store download.</p>
+      <div class="grid g3">
+        <div class="card"><h3>Enquiries and follow-ups</h3><p>Capture leads, log calls and meetings, schedule site visits, and turn a won enquiry into a project in one step.</p></div>
+        <div class="card"><h3>Room-wise measurements</h3><p>Measure each room in feet and inches, subtract doors and windows, and get exact areas. For example, 25′6″ × 20′ gives 510 sq ft.</p></div>
+        <div class="card"><h3>Estimates and budgets</h3><p>Internal costing covers material, labour, wastage, transport, overhead and margin. It stays private to the owner and is never shown to clients.</p></div>
+        <div class="card"><h3>Quotations</h3><p>Build line-by-line or package quotations with GST, discounts, payment milestones and terms. Each one is a branded PDF, and every revision is kept.</p></div>
+        <div class="card"><h3>Designs and change orders</h3><p>Share design versions for approval. Extra work goes through an estimate, owner approval and then the client's approval before it changes the contract.</p></div>
+        <div class="card"><h3>Planning and progress</h3><p>Stages, tasks, dependencies and photo evidence. Progress counts only after a supervisor verifies the work, so the numbers stay honest.</p></div>
+        <div class="card"><h3>Site attendance</h3><p>One-tap check-in that reads location only at that moment. Off-site, inaccurate or offline taps go to a manager for review. There is no background tracking.</p></div>
+        <div class="card"><h3>Materials and bills</h3><p>Material requests, purchase orders, deliveries, returns and site stock. Bill photos are read on your own server to suggest values, with no outside AI services involved.</p></div>
+        <div class="card"><h3>Invoices and payments</h3><p>Invoices come from the approved quotation. Cash, UPI, bank and cheque payments are recorded with proof and checked by a second person before receipts are issued.</p></div>
+        <div class="card"><h3>Photos, reports and documents</h3><p>Daily site reports, photo galleries and documents. Nothing reaches the client until someone on your team reviews and publishes it.</p></div>
+        <div class="card"><h3>Quality and handover</h3><p>Inspections and snag lists. Handover stays blocked until every mandatory item is closed, and then the client accepts it.</p></div>
+        <div class="card"><h3>Warranty and service</h3><p>Warranty records and service requests after handover. Clients can raise requests from their portal.</p></div>
+      </div>
+    </section>
+
+    <section id="journey" aria-labelledby="journey-h">
+      <div class="kicker">The journey</div>
+      <h2 id="journey-h">From first call to after-sales, without losing track</h2>
+      <p class="sub">Each step hands over to the next with the right person approving it. Every action is recorded in a history that can't be edited.</p>
+      <ol class="journey">
+        <li><b>Enquiry</b>Lead captured, follow-ups scheduled</li>
+        <li><b>Site visit and measurement</b>Rooms measured and verified</li>
+        <li><b>Estimate</b>Internal costing and budget approved</li>
+        <li><b>Quotation</b>Issued to the client's portal with a PDF</li>
+        <li><b>Client decision</b>Approve, correct or ask for a new quote</li>
+        <li><b>Invoice and payment</b>Advance and milestone billing, verified receipts</li>
+        <li><b>Execution</b>Tasks, attendance, materials and bills</li>
+        <li><b>Handover and warranty</b>Snags closed, handover accepted, service requests</li>
+      </ol>
+    </section>
+
+    <section id="portal" aria-labelledby="portal-h">
+      <div class="kicker">For your clients</div>
+      <h2 id="portal-h">A private portal for every project</h2>
+      <p class="sub">Clients get a private link and a separate access code. Nothing about their project shows until the code is entered, and access can be replaced or switched off at any time.</p>
+      <div class="quote">
+        <div class="card">
+          <h3>What clients can do</h3>
+          <ul>
+            <li>See verified progress, photos and updates</li>
+            <li>Review quotations and download the PDF</li>
+            <li>Approve designs and change requests</li>
+            <li>See invoices, verified payments and receipts</li>
+            <li>Message the project team and share reference photos</li>
+            <li>Accept handover and raise warranty requests</li>
+          </ul>
+          <p class="note">Clients never see internal costs, margins, staff locations or anything that hasn't been published.</p>
+        </div>
+        <div class="mock" aria-label="Example of the quotation review in the client portal">
+          <div class="hd"><b>Quotation · Revision 2</b><span class="note" style="margin:0">Example layout, sample figures</span></div>
+          <div class="row"><span>Full interior package, 2,000 sq ft × ₹500</span><span>₹10,00,000.00</span></div>
+          <div class="row"><span>CGST 9%</span><span>₹90,000.00</span></div>
+          <div class="row"><span>SGST 9%</span><span>₹90,000.00</span></div>
+          <div class="row total"><span>Total</span><span>₹11,80,000.00</span></div>
+          <div class="btns" aria-hidden="true">
+            <span class="btn primary">Approve quotation</span>
+            <span class="btn">Request correction</span>
+            <span class="btn">Request new quotation</span>
+          </div>
+          <p class="note">Clients choose from exactly these three options. There's no "reject" button, so every response keeps the conversation moving.</p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="lang-h">
+      <div class="kicker">Languages</div>
+      <h2 id="lang-h">Works in your team's and clients' language</h2>
+      <p class="sub">Every screen and document is available in three languages. Each person picks their language, and quotation and invoice PDFs print correctly in Telugu and Hindi script.</p>
+      <div class="langs">
+        <div class="lang">English<small>Full</small></div>
+        <div class="lang">తెలుగు<small>Full, wording review pending</small></div>
+        <div class="lang">हिन्दी<small>Full, wording review pending</small></div>
+      </div>
+    </section>
+
+    <section id="trust" aria-labelledby="trust-h">
+      <div class="kicker">Security and control</div>
+      <h2 id="trust-h">Built so the right people approve the right things</h2>
+      <div class="grid g2">
+        <div class="card"><h3>One login, many roles</h3><p>A small team can hold several roles each, such as owner, manager, designer, supervisor, accounts or procurement. Access can be widened or narrowed per person and per project at any time.</p></div>
+        <div class="card"><h3>No self-approval</h3><p>Nobody can approve their own payment, bill, reversal or change order, even with several roles. A second person always confirms money movements.</p></div>
+        <div class="card"><h3>Private files and photos</h3><p>Uploads are checked for unsafe content and kept in private storage. Location data is removed from photos before anyone sees them.</p></div>
+        <div class="card"><h3>Full history</h3><p>Every approval, payment, publication and access change is recorded with who did it and when, and that record can't be altered.</p></div>
+      </div>
+    </section>
+
+    <section id="quality" aria-labelledby="quality-h">
+      <div class="kicker">Quality evidence</div>
+      <h2 id="quality-h">How we checked it</h2>
+      <p class="sub">These checks run automatically every time the code changes. All of them passed on the final version.</p>
+      <table>
+        <thead><tr><th scope="col">Check</th><th scope="col">What it covers</th><th scope="col">Result</th></tr></thead>
+        <tbody>
+          <tr><td>Business logic tests</td><td>Measurements, GST and rounding, invoices, payments, approvals, attendance rules, handover, client access</td><td class="num"><span class="check">✓</span> 59 passed</td></tr>
+          <tr><td>Screen tests</td><td>Formatting, translations, notifications, error messages</td><td class="num"><span class="check">✓</span> 22 passed</td></tr>
+          <tr><td>Browser walkthroughs</td><td>Sign-in, role restrictions, client portal access and quotation approval, on desktop and mobile layouts</td><td class="num"><span class="check">✓</span> 14 passed</td></tr>
+          <tr><td>Translation completeness</td><td>Every screen text exists in English, Telugu and Hindi</td><td class="num"><span class="check">✓</span> 1,371 × 3</td></tr>
+          <tr><td>Privacy scan</td><td>No passwords, keys or personal details stored in the code</td><td class="num"><span class="check">✓</span> Clean</td></tr>
+          <tr><td>Backup and restore drill</td><td>Database backed up and restored with every record intact</td><td class="num"><span class="check">✓</span> Passed</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="next" aria-labelledby="next-h">
+      <div class="kicker">Next steps</div>
+      <h2 id="next-h">What we need from you before going live</h2>
+      <p class="sub">None of these change what's been built. They are business settings and sign-offs that only you can give.</p>
+      <div class="grid g2 next">
+        <div class="card"><h3>Tax and invoicing rules</h3><p>Your accountant confirms GST rates, invoice formats and payment terms. These are settings in the app, not code changes.</p></div>
+        <div class="card"><h3>Language review</h3><p>A fluent Telugu speaker and a fluent Hindi speaker check the wording on screens and PDFs.</p></div>
+        <div class="card"><h3>Branding and business details</h3><p>Logo, company name, address, GSTIN, document numbering and terms are all entered from the settings screen.</p></div>
+        <div class="card"><h3>Policies</h3><p>Approval limits, site check-in radius and working hours, and how long to keep records and client access.</p></div>
+        <div class="card"><h3>Hands-on trial</h3><p>Your team runs one sample project from enquiry to warranty on their own phones, and we fix anything found.</p></div>
+        <div class="card"><h3>Hosting and go-live</h3><p>Choose where the app is hosted. After a load test there and your written approval, we set it up and train the team.</p></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div><b>HYD Studio</b> · Interior operations platform · Project review, December 2026</div>
+    <div>Technology by <b>Manima AI-Tech Solutions</b></div>
+  </div>
+</footer>
+
+</body>
+</html>
