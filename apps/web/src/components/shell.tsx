@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bell, BookOpen, Building2, CalendarCheck, ClipboardCheck, FileBarChart, LayoutDashboard, ListChecks, LogOut, MapPin,
+  Bell, BookOpen, Building2, CalendarCheck, ClipboardCheck, FileBarChart, Footprints, LayoutDashboard, ListChecks, LogOut, MapPin,
   Package, Receipt, Settings, ShieldCheck, UserCircle, Users, Wallet,
 } from "lucide-react";
 import Link from "next/link";
@@ -20,6 +20,7 @@ type NavItem = { href: string; key: string; module: string; icon: typeof LayoutD
 const NAV: NavItem[] = [
   { href: "/", key: "nav.dashboard", module: "dashboard", icon: LayoutDashboard },
   { href: "/enquiries", key: "nav.enquiries", module: "enquiries", icon: Users },
+  { href: "/visits", key: "nav.visits", module: "site_visits", icon: Footprints },
   { href: "/projects", key: "nav.projects", module: "projects", icon: Building2 },
   { href: "/my/tasks", key: "nav.my_tasks", module: "tasks", icon: ListChecks },
   { href: "/attendance", key: "nav.attendance", module: "attendance", icon: MapPin },

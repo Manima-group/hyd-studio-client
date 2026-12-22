@@ -4,6 +4,8 @@ Everyone signs in at the same address with their own email and password. What yo
 
 ## Daily work
 - **Dashboard** shows tasks, approvals, follow-ups and site status for you.
+- **My to-do list today** (on the dashboard) puts your site visits and tasks in one list, most urgent first. Visits in the next 7 days are below it.
+- **Site visits**: open the visit, press *Start visit* on arrival, and record whether the client approves measurements and photos. If they approve, add each room and your photos, then press *Complete visit*. It needs at least one room and one photo. If they decline, write the reason and the visit ends there.
 - **My tasks**: open a task, post an update with photos, mark it submitted. Progress only counts once someone else verifies it.
 - **Attendance**: tap *Check in* on arrival and *Check out* when leaving. Your location is read once when you tap, never tracked in the background. If you are outside the site boundary, the location is inaccurate, or you are offline, the tap is still recorded and a manager reviews it. Forgot to tap? Use *Request correction*.
 - **Offline**: task updates, daily reports and attendance taps made without a connection are saved on the phone and sent automatically when you reconnect. The banner shows how many are waiting.

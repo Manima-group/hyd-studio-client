@@ -13,6 +13,8 @@ export function resolveLink(link: string | null | undefined, projectId?: string 
   if (!link) return projectId ? `/projects/${projectId}` : "/";
   const parts = link.split("/").filter(Boolean);
   if (parts[0] === "tasks" && parts[1]) return `/tasks/${parts[1]}`;
+  if (parts[0] === "visits" && parts[1]) return `/visits/${parts[1]}`;
+  if (parts[0] === "enquiries") return parts[1] ? `/enquiries?open=${parts[1]}` : "/enquiries";
   if (parts[0] === "service") return "/service";
   if (parts[0] === "my" && parts[1] === "attendance") return "/attendance";
   if (parts[0] === "projects" && parts[1]) {

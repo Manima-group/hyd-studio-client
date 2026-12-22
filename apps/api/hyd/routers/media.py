@@ -16,7 +16,7 @@ from hyd.core.errors import Forbidden, NotFound, Validation
 from hyd.core.serialize import dump
 from hyd.core.workflow import advance
 from hyd.db import get_db, utcnow
-from hyd.models import DocumentRecord, MediaAsset, MediaDerivative, Publication, Room, Stage, Task
+from hyd.models import DocumentRecord, MediaAsset, MediaDerivative, Publication, Room, SiteVisit, Stage, Task
 from hyd.services.media import ALLOWED, store_upload
 from hyd.services.storage import get_storage
 
@@ -38,6 +38,10 @@ def read_upload(file: UploadFile) -> bytes:
 
 
 def can_view_media(db: Session, p: Principal, m: MediaAsset) -> bool:
+    if m.site_visit_id is not None:
+        visit = db.get(SiteVisit, m.site_visit_id)
+        if visit.enquiry_id and (p.has("crm.manage") or visit.assigned_user_id == p.id):
+            return True
     if m.project_id is None:
         return m.kind == "logo" or p.has("admin.settings")
     try:

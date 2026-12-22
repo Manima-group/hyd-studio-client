@@ -2,19 +2,23 @@
 
 import Link from "next/link";
 
+import { VisitLine, type Visit } from "@/components/visits";
 import { ErrorNote, Line, Loading, Metric, PageHead, Panel, Progress, StatusTag, useLoad, Empty } from "@/components/ui";
 import { api } from "@/lib/api";
-import { fmtDate, inr } from "@/lib/format";
+import { fmtDate, fmtDateTime, inr } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
+type Todo = { kind: "visit" | "task"; id: string; title: string; detail: string | null; at: string | null; due: string | null;
+  priority: string; status: string; overdue: boolean };
 type Dash = {
   projects: { id: string; code: string; title: string; status: string; progress: string; handover: string | null;
     overdue_tasks: number; delayed: boolean }[];
   metrics: { active_projects: number; delayed_projects: number; open_enquiries?: number; followups_due?: number };
   finance?: { outstanding: string; overdue: string; collected_this_month: string; payments_pending_verification: number; contract_value: string };
   attendance?: { checked_in_now: number; sessions_today: number; open_exceptions: number };
-  my: { tasks_open: number; tasks_overdue: number; approvals: number };
+  visits?: { today: Visit[]; to_decide: Visit[] };
+  my: { tasks_open: number; tasks_overdue: number; approvals: number; todo: Todo[]; upcoming_visits: Visit[] };
 };
 
 export default function Dashboard() {
@@ -39,6 +43,36 @@ export default function Dashboard() {
         ) : data.attendance ? (
           <Metric label={t("dashboard.on_site_now")} value={data.attendance.checked_in_now}
             hint={t("dashboard.exceptions_n", { n: data.attendance.open_exceptions })} />
+        ) : null}
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel title={t("dashboard.todo")} className={data.visits ? "" : "lg:col-span-2"}>
+          {data.my.todo.length === 0 ? <Empty>{t("dashboard.todo_none")}</Empty> : data.my.todo.map((x) => (
+            <Line key={x.id}
+              title={<Link className="hover:underline" href={x.kind === "visit" ? `/visits/${x.id}` : `/tasks/${x.id}`}>
+                {x.kind === "visit" ? `${t("channel.site_visit")}: ` : ""}{x.title}</Link>}
+              hint={<>{x.at ? fmtDateTime(x.at, locale) : `${t("tasks.due")} ${fmtDate(x.due, locale)}`}{x.detail ? ` · ${x.detail}` : ""}</>}
+              right={<div className="grid justify-items-end gap-1"><StatusTag status={x.status} />
+                {x.overdue ? <StatusTag status="overdue" /> : null}
+                {x.kind === "visit" && x.priority !== "normal" ? <span className="tag-warn">{t(`priority.${x.priority}`)}</span> : null}</div>} />
+          ))}
+          {data.my.upcoming_visits.length ? (
+            <div className="mt-3 border-t border-line pt-3">
+              <h3 className="muted font-semibold">{t("dashboard.upcoming_visits")}</h3>
+              {data.my.upcoming_visits.map((v) => <VisitLine key={v.id} visit={v} />)}
+            </div>
+          ) : null}
+        </Panel>
+        {data.visits ? (
+          <Panel title={t("dashboard.team_visits")} actions={<Link className="btn-secondary" href="/visits">{t("common.view_all")}</Link>}>
+            {data.visits.today.length === 0 ? <Empty>{t("visits.none")}</Empty> : data.visits.today.map((v) => <VisitLine key={v.id} visit={v} showAssignee />)}
+            {data.visits.to_decide.length ? (
+              <div className="mt-3 border-t border-line pt-3">
+                <h3 className="muted font-semibold">{t("dashboard.leads_to_decide")}</h3>
+                {data.visits.to_decide.map((v) => <VisitLine key={v.id} visit={v} showAssignee href={`/enquiries?open=${v.enquiry_id}`} />)}
+              </div>
+            ) : null}
+          </Panel>
         ) : null}
       </div>
       {data.finance ? (

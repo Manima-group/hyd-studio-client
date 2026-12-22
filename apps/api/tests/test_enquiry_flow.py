@@ -1,0 +1,218 @@
+"""The lead journey: enquiry, assigned site visit, client decision, measurements and photos, won, project."""
+
+import io
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from PIL import Image
+from sqlalchemy import select
+
+from tests.conftest import ok
+
+
+def _png() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30), "white").save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@pytest.fixture
+def team(make_user):
+    return make_user("owner"), make_user("manager"), make_user("supervisor")
+
+
+def _enquiry(api, **extra):
+    c = ok(api.post("/clients", json={"name": "Sample Lead", "phone": "+91 00000 22222"}), 201)
+    return ok(api.post("/enquiries", json={"client_id": c["id"], "requirements": "2BHK interiors", **extra}), 201)
+
+
+def _schedule(api, eid, user, *, at=None, status=201, **extra):
+    at = at or datetime.now(UTC) + timedelta(minutes=5)
+    return ok(api.post("/site-visits", json={"enquiry_id": eid, "assigned_user_id": str(user.user.id),
+                                             "scheduled_at": at.isoformat(), "address": "Plot 1, Test City", **extra}), status)
+
+
+def _kinds(api):
+    return [n["kind"] for n in ok(api.get("/notifications?limit=100"))["items"]]
+
+
+def _measure(api, vid):
+    return ok(api.post(f"/site-visits/{vid}/measurements", json={
+        "room_name": "Living room", "room_type": "living", "length_ft": 12, "length_in": 6, "width_ft": 10,
+        "height_ft": 9, "height_in": 6}), 201)
+
+
+def _photo(api, vid):
+    return ok(api.post(f"/site-visits/{vid}/photos", files={"file": ("wall.png", _png(), "image/png")},
+                       data={"caption": "North wall"}), 201)
+
+
+def _visited(manager, visitor):
+    e = _enquiry(manager)
+    v = _schedule(manager, e["id"], visitor)
+    ok(visitor.post(f"/site-visits/{v['id']}/start"))
+    ok(visitor.post(f"/site-visits/{v['id']}/client-decision", json={"decision": "accepted"}))
+    _measure(visitor, v["id"])
+    photo = _photo(visitor, v["id"])
+    ok(visitor.post(f"/site-visits/{v['id']}/complete", json={"summary": "Ready for design"}))
+    return e, v, photo
+
+
+def test_lead_goes_from_enquiry_to_project_with_a_notification_at_each_stage(team):
+    owner, manager, visitor = team
+    e, v, photo = _visited(manager, visitor)
+    eid = e["id"]
+
+    seen = ok(owner.get(f"/enquiries/{eid}"))
+    assert seen["status"] == "site_visit_completed"
+    report = seen["site_visits"][0]
+    assert report["assignee_name"] == visitor.user.display_name and report["outcome"] == "Ready for design"
+    assert report["measurements"][0]["area_sqft"] == "125.0000"
+    assert report["photos"][0]["caption"] == "North wall"
+    assert owner.get(f"/media/{photo['id']}/file").status_code == 200
+
+    ok(manager.post(f"/enquiries/{eid}/transition", json={"to": "won"}))
+    project = ok(manager.post(f"/enquiries/{eid}/convert", json={"title": "Sample flat"}), 201)
+
+    pid = project["project_id"]
+    assert ok(manager.get(f"/projects/{pid}"))["site_address"] == "Plot 1, Test City"
+    room = ok(manager.get(f"/projects/{pid}/rooms"))[0]
+    assert room["name"] == "Living room" and room["notes"] == "12' 6\" x 10', height 9' 6\""
+    assert [m["id"] for m in ok(manager.get(f"/projects/{pid}/media"))["items"]] == [photo["id"]]
+
+    kinds = [n for n in ok(owner.get("/notifications?limit=100"))["items"] if "Sample Lead" in (n["body"] or "")]
+    assert [n["kind"] for n in reversed(kinds)] == [
+        "enquiry.new", "enquiry.site_visit_scheduled", "enquiry.site_visit_in_progress", "site_visit.client_accepted",
+        "enquiry.site_visit_completed", "enquiry.won", "enquiry.converted"]
+    done = next(n for n in kinds if n["kind"] == "enquiry.site_visit_completed")
+    assert "1 photo, 1 room measured" in done["body"] and visitor.user.display_name in done["body"]
+    assert done["link"] == f"/visits/{v['id']}"
+
+
+def test_admin_is_told_about_stages_they_change_themselves(make_user):
+    owner = make_user("owner")
+    e = _enquiry(owner)
+    ok(owner.post(f"/enquiries/{e['id']}/transition", json={"to": "contacted"}))
+    _schedule(owner, e["id"], owner)
+    assert {"enquiry.new", "enquiry.contacted", "enquiry.site_visit_scheduled"} <= set(_kinds(owner))
+
+
+def test_visit_shows_on_the_assigned_persons_day_in_priority_order(team):
+    _, manager, visitor = team
+    soon = datetime.now(UTC) - timedelta(minutes=2)
+    normal = _schedule(manager, _enquiry(manager)["id"], visitor, at=soon - timedelta(minutes=30))
+    urgent = _schedule(manager, _enquiry(manager)["id"], visitor, at=soon, priority="urgent")
+    later = _schedule(manager, _enquiry(manager)["id"], visitor, at=soon + timedelta(days=3))
+    my = ok(visitor.get("/dashboard"))["my"]
+    assert [x["id"] for x in my["todo"]] == [urgent["id"], normal["id"]]
+    assert [x["id"] for x in my["upcoming_visits"]] == [later["id"]]
+    assert "site_visit.assigned" in _kinds(visitor)
+    assert "visits" not in ok(visitor.get("/dashboard"))
+    assert urgent["id"] in [x["id"] for x in ok(manager.get("/dashboard"))["visits"]["today"]]
+    assert {x["id"] for x in ok(visitor.get("/site-visits?status=open"))} == {normal["id"], urgent["id"], later["id"]}
+
+
+def test_nothing_is_recorded_until_the_client_agrees(team):
+    _, manager, visitor = team
+    v = _schedule(manager, _enquiry(manager)["id"], visitor)
+    room = {"room_name": "Kitchen", "length_ft": 8, "width_ft": 8}
+
+    def code(r):
+        assert r.status_code == 422, r.text
+        return r.json()["error"]["code"]
+
+    assert code(visitor.post(f"/site-visits/{v['id']}/measurements", json=room)) == "visit_not_started"
+    ok(visitor.post(f"/site-visits/{v['id']}/start"))
+    assert code(visitor.post(f"/site-visits/{v['id']}/measurements", json=room)) == "visit_needs_approval"
+    ok(visitor.post(f"/site-visits/{v['id']}/client-decision", json={"decision": "accepted"}))
+    assert code(visitor.post(f"/site-visits/{v['id']}/complete", json={})) == "visit_incomplete"
+    _measure(visitor, v["id"])
+    assert code(visitor.post(f"/site-visits/{v['id']}/complete", json={})) == "visit_incomplete"
+    _photo(visitor, v["id"])
+    ok(visitor.post(f"/site-visits/{v['id']}/complete", json={}))
+    assert code(visitor.post(f"/site-visits/{v['id']}/measurements", json=room)) == "visit_not_started"
+
+
+def test_declined_visit_needs_a_reason_and_returns_the_lead(team):
+    owner, manager, visitor = team
+    e = _enquiry(manager)
+    v = _schedule(manager, e["id"], visitor)
+    ok(visitor.post(f"/site-visits/{v['id']}/start"))
+    url = f"/site-visits/{v['id']}/client-decision"
+    assert visitor.post(url, json={"decision": "declined"}).status_code == 422
+    out = ok(visitor.post(url, json={"decision": "declined", "reason": "Wants to wait"}))
+    assert out["status"] == "declined" and out["enquiry_status"] == "contacted"
+    assert "site_visit.client_declined" in _kinds(owner)
+    assert _schedule(manager, e["id"], visitor)["status"] == "scheduled"
+
+
+def test_only_the_assigned_person_and_managers_can_open_a_visit(team, make_user):
+    _, manager, visitor = team
+    stranger, worker = make_user("designer"), make_user("worker")
+    e, v, photo = _visited(manager, visitor)
+    for path in (f"/site-visits/{v['id']}", f"/media/{photo['id']}/file"):
+        assert stranger.get(path).status_code == 404
+        assert visitor.get(path).status_code == 200
+    assert stranger.get("/site-visits").json() == []
+    assert stranger.post("/site-visits", json={"enquiry_id": e["id"], "assigned_user_id": str(stranger.user.id),
+                                               "scheduled_at": "2030-01-01T10:00:00Z"}).status_code == 403
+    v2 = _schedule(manager, _enquiry(manager)["id"], visitor)
+    assert visitor.patch(f"/site-visits/{v2['id']}", json={"priority": "high"}).status_code == 403
+    # Someone whose role does not include surveying cannot be given a visit.
+    assert worker.user.id not in [x["id"] for x in ok(manager.get("/site-visits/assignees"))]
+    _schedule(manager, _enquiry(manager)["id"], worker, status=422)
+
+
+def test_reassigning_and_double_booking(team, make_user):
+    _, manager, visitor = team
+    other = make_user("designer")
+    e = _enquiry(manager)
+    v = _schedule(manager, e["id"], visitor)
+    _schedule(manager, e["id"], other, status=409)
+    ok(manager.patch(f"/site-visits/{v['id']}", json={"assigned_user_id": str(other.user.id)}))
+    assert "site_visit.reassigned" in _kinds(visitor) and "site_visit.assigned" in _kinds(other)
+    assert visitor.get(f"/site-visits/{v['id']}").status_code == 404
+    ok(other.post(f"/site-visits/{v['id']}/start"))
+    assert manager.patch(f"/site-visits/{v['id']}", json={"priority": "high"}).status_code == 422
+
+
+def test_stages_cannot_be_skipped(team):
+    _, manager, visitor = team
+    e = _enquiry(manager)
+    url = f"/enquiries/{e['id']}/transition"
+    assert manager.post(url, json={"to": "won"}).status_code == 409
+    assert manager.post(url, json={"to": "site_visit_completed"}).status_code == 422
+    assert manager.post(f"/enquiries/{e['id']}/convert", json={"title": "X"}).status_code == 409
+    v = _schedule(manager, e["id"], visitor)
+    assert manager.post(url, json={"to": "contacted"}).status_code == 422
+    # Losing the lead also takes the visit off the assigned person's list.
+    ok(manager.post(url, json={"to": "lost", "reason": "Chose another firm"}))
+    assert ok(manager.get(f"/site-visits/{v['id']}"))["status"] == "cancelled"
+    assert "site_visit.cancelled" in _kinds(visitor)
+
+
+def test_cancelling_a_repeat_visit_keeps_the_lead_visited(team):
+    _, manager, visitor = team
+    e, _, _ = _visited(manager, visitor)
+    again = _schedule(manager, e["id"], visitor)
+    out = ok(manager.post(f"/site-visits/{again['id']}/cancel", json={"reason": "Not needed"}))
+    assert out["enquiry_status"] == "site_visit_completed"
+
+
+def test_database_matches_the_models(db):
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    from hyd.db import Base
+
+    diffs = compare_metadata(MigrationContext.configure(db.connection()), Base.metadata)
+    assert [d for d in diffs if "site_visit" in str(d)] == []
+
+
+def test_enquiry_owner_defaults_to_the_creator(team, db):
+    from hyd.models import Enquiry
+
+    _, manager, visitor = team
+    assert _enquiry(manager)["owner_user_id"] == str(manager.user.id)
+    e = _enquiry(manager, owner_user_id=str(visitor.user.id))
+    assert db.scalar(select(Enquiry.owner_user_id).where(Enquiry.id == e["id"])) == visitor.user.id

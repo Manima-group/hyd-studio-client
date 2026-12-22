@@ -16,6 +16,15 @@
 - **Sign out all devices** ends a person's sessions immediately. **Password reset link** creates a one-time link.
 - **Support access** gives a support engineer time-limited access; every action is audited.
 
+## From enquiry to project
+1. **Enquiries → New enquiry**: add the client and what they need. The lead starts as *New*.
+2. **Schedule site visit**: choose the time, the person who will go (you, a manager, a designer or a site supervisor), the address and the priority. The visit appears on that person's dashboard and they are notified.
+3. The assigned person starts the visit, records whether the client approves measurements and photos, adds them, and completes the visit. The stage moves by itself. If the client declines, the reason is recorded and the lead returns to *Contacted*, ready to reschedule or close.
+4. Open the visit from the notification to see who went, the photos, room sizes and summary. Then choose **Mark lead as won**, or close the lead with a reason.
+5. **Start the project**: the rooms and photos from the visit are copied into it.
+
+Administrators get a short notification at every stage, including for changes they make themselves. The person who owns the enquiry is notified too. A lead cannot be won before a site visit is completed.
+
 ## Oversight
 - **Approvals** lists everything waiting for you, grouped by type. Your own submissions are never shown to you.
 - **Audit trail** shows who did what and when. It cannot be edited.

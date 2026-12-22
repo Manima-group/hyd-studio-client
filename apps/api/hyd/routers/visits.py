@@ -1,0 +1,348 @@
+"""Site visits: schedule, assign, carry out on site (client decision, measurements, photos) and report back."""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, File, Form, UploadFile
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from hyd.core.deps import Principal, audit, effective_permissions, ensure_project, get_or_404, member_project_ids, principal
+from hyd.core.errors import Conflict, Forbidden, NotFound, Validation
+from hyd.core.units import Segment, measure
+from hyd.core.workflow import advance
+from hyd.db import get_db, utcnow
+from hyd.models import Enquiry, MediaAsset, Property, SiteVisit, SiteVisitMeasurement, User
+from hyd.routers.media import media_out, read_upload
+from hyd.routers.surveys import ROOM_TYPES
+from hyd.services.enquiry_flow import (
+    OPEN_VISIT,
+    cancel_visit,
+    day_bounds,
+    notify_assignee,
+    notify_stage,
+    notify_visit,
+    open_visits,
+    return_enquiry,
+    visit_counts,
+    visit_order,
+    visit_out,
+    when_text,
+)
+from hyd.services.media import store_upload
+
+router = APIRouter(tags=["site visits"])
+
+VISITOR_PERMISSIONS = {"crm.manage", "survey.edit"}
+
+
+def _can_manage(db: Session, p: Principal, v: SiteVisit) -> bool:
+    if v.enquiry_id:
+        return p.has("crm.manage")
+    return p.has("projects.manage", v.project_id) and (p.has("projects.all") or v.project_id in member_project_ids(db, p))
+
+
+def _load(db: Session, p: Principal, vid: uuid.UUID, *, manage: bool = False) -> SiteVisit:
+    """The assigned person and enquiry managers can open a visit; anyone else gets a 404."""
+    v = get_or_404(db, SiteVisit, vid, "Site visit")
+    managed = _can_manage(db, p, v)
+    if not managed and v.assigned_user_id != p.id:
+        raise NotFound("Site visit")
+    if manage and not managed:
+        raise Forbidden()
+    return v
+
+
+def _load_on_site(db: Session, p: Principal, vid: uuid.UUID) -> SiteVisit:
+    """Measurements and photos are added only during a visit that the client agreed to."""
+    v = _load(db, p, vid)
+    if v.status != "in_progress":
+        raise Validation("Start the visit first", code="visit_not_started")
+    if v.client_decision != "accepted":
+        raise Validation("Record the client's approval before measuring or taking photos", code="visit_needs_approval")
+    return v
+
+
+def _check_assignee(db: Session, user_id: uuid.UUID) -> User:
+    u = db.get(User, user_id)
+    if u is None or not u.is_active or not effective_permissions(db, u)[0] & VISITOR_PERMISSIONS:
+        raise Validation("This person cannot carry out site visits", {"assigned_user_id": "invalid"})
+    return u
+
+
+class VisitIn(BaseModel):
+    enquiry_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    scheduled_at: AwareDatetime
+    assigned_user_id: uuid.UUID
+    priority: str = Field(default="normal", pattern="^(normal|high|urgent)$")
+    address: str | None = Field(default=None, max_length=1000)
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+@router.get("/site-visits/assignees")
+def list_assignees(day: date | None = None, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """People who may carry out a visit, with their roles and how many visits they already have that day."""
+    p.require("crm.manage", "projects.manage")
+    start, end = day_bounds(day)
+    busy = dict(db.execute(select(SiteVisit.assigned_user_id, func.count()).where(
+        SiteVisit.status.in_(OPEN_VISIT), SiteVisit.scheduled_at >= start, SiteVisit.scheduled_at < end)
+        .group_by(SiteVisit.assigned_user_id)).all())
+    out = []
+    for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.display_name)):
+        perms, _, _, roles = effective_permissions(db, u)
+        if perms & VISITOR_PERMISSIONS:
+            out.append({"id": str(u.id), "display_name": u.display_name, "roles": roles, "visits_that_day": busy.get(u.id, 0)})
+    return out
+
+
+@router.post("/site-visits", status_code=201)
+def schedule_visit(body: VisitIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    if bool(body.enquiry_id) == bool(body.project_id):
+        raise Validation("Link the visit to an enquiry or a project")
+    if body.enquiry_id:
+        authority = p.require("crm.manage")
+    else:
+        authority = ensure_project(db, p, body.project_id, "projects.manage")
+    assignee = _check_assignee(db, body.assigned_user_id)
+    v = SiteVisit(**body.model_dump(), created_by=p.id)
+    e = None
+    if body.enquiry_id:
+        # Locked so that two people scheduling at once cannot create two open visits.
+        e = db.scalar(select(Enquiry).where(Enquiry.id == body.enquiry_id).with_for_update())
+        if e is None:
+            raise NotFound("Enquiry")
+        if open_visits(db, e.id):
+            raise Conflict("visit_already_open", "This enquiry already has an open site visit. Reschedule that one instead.")
+        advance("enquiry", e, "site_visit_scheduled", "schedule a site visit")
+        if not v.address and e.property_id:
+            v.address = db.get(Property, e.property_id).address
+    db.add(v)
+    db.flush()
+    notify_assignee(db, v, p, "site_visit.assigned", "Site visit assigned to you")
+    if e:
+        notify_stage(db, e, p, f"{when_text(v.scheduled_at)} · {assignee.display_name}", link=f"/visits/{v.id}")
+    audit(db, "site_visit.scheduled", "site_visit", v.id, actor=p, authority=authority, project_id=v.project_id,
+          assignee=v.assigned_user_id, at=v.scheduled_at)
+    db.commit()
+    return visit_out(db, v, detail=True)
+
+
+@router.get("/site-visits")
+def list_visits(start: date | None = None, end: date | None = None, status: str | None = None, mine: bool = False,
+                p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """``status`` is one status, or ``open`` for everything still to do. Dates are days in the office time zone."""
+    stmt = select(SiteVisit)
+    visible = [SiteVisit.assigned_user_id == p.id]
+    if not mine:
+        if p.has("crm.manage"):
+            visible.append(SiteVisit.enquiry_id.is_not(None))
+        if p.has("projects.manage"):
+            visible.append(SiteVisit.project_id.is_not(None) if p.has("projects.all")
+                           else SiteVisit.project_id.in_(member_project_ids(db, p)))
+    stmt = stmt.where(or_(*visible))
+    if start:
+        stmt = stmt.where(SiteVisit.scheduled_at >= day_bounds(start)[0])
+    if end:
+        stmt = stmt.where(SiteVisit.scheduled_at < day_bounds(end)[1])
+    if status == "open":
+        stmt = stmt.where(SiteVisit.status.in_(OPEN_VISIT))
+    elif status:
+        stmt = stmt.where(SiteVisit.status == status)
+    day = func.date(func.timezone(str(day_bounds()[0].tzinfo), SiteVisit.scheduled_at))
+    past = status not in (None, "open", *OPEN_VISIT)
+    stmt = stmt.order_by(day.desc() if past else day, *visit_order())
+    return [visit_out(db, v) for v in db.scalars(stmt.limit(300))]
+
+
+@router.get("/site-visits/{vid}")
+def get_visit(vid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    v = _load(db, p, vid)
+    return visit_out(db, v, detail=True) | {"can_manage": _can_manage(db, p, v)}
+
+
+class VisitPatch(BaseModel):
+    scheduled_at: AwareDatetime | None = None
+    assigned_user_id: uuid.UUID | None = None
+    priority: str | None = Field(default=None, pattern="^(normal|high|urgent)$")
+    address: str | None = Field(default=None, max_length=1000)
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+@router.patch("/site-visits/{vid}")
+def reschedule_visit(vid: uuid.UUID, body: VisitPatch, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    v = _load(db, p, vid, manage=True)
+    if v.status != "scheduled":
+        raise Validation("Only a visit that has not started can be changed", code="visit_already_started")
+    changes = {k: x for k, x in body.model_dump(exclude_unset=True).items()
+               if x is not None or k in ("address", "notes")}
+    before_user, before_at = v.assigned_user_id, v.scheduled_at
+    if changes.get("assigned_user_id"):
+        _check_assignee(db, changes["assigned_user_id"])
+    for k, x in changes.items():
+        setattr(v, k, x)
+    if v.assigned_user_id != before_user:
+        if before_user:
+            notify_assignee(db, v, p, "site_visit.reassigned", "A site visit was given to someone else", before_user)
+        notify_assignee(db, v, p, "site_visit.assigned", "Site visit assigned to you")
+    elif v.scheduled_at != before_at:
+        notify_assignee(db, v, p, "site_visit.rescheduled", "Your site visit was rescheduled")
+    if v.assigned_user_id != before_user or v.scheduled_at != before_at:
+        notify_visit(db, v, p, "site_visit.changed", "Site visit changed",
+                     f"{when_text(v.scheduled_at)} · {db.get(User, v.assigned_user_id).display_name}")
+    audit(db, "site_visit.changed", "site_visit", v.id, actor=p, project_id=v.project_id, **changes)
+    db.commit()
+    return visit_out(db, v, detail=True)
+
+
+# ---------------------------------------------------------------- on site
+@router.post("/site-visits/{vid}/start")
+def start_visit(vid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    v = _load(db, p, vid)
+    advance("site_visit", v, "in_progress", "start")
+    v.started_at = utcnow()
+    if v.enquiry_id:
+        e = db.get(Enquiry, v.enquiry_id)
+        advance("enquiry", e, "site_visit_in_progress")
+        notify_stage(db, e, p, link=f"/visits/{v.id}")
+    audit(db, "site_visit.started", "site_visit", v.id, actor=p, project_id=v.project_id)
+    db.commit()
+    return visit_out(db, v, detail=True)
+
+
+class ClientDecisionIn(BaseModel):
+    decision: str = Field(pattern="^(accepted|declined)$")
+    reason: str | None = Field(default=None, max_length=2000)
+
+
+@router.post("/site-visits/{vid}/client-decision")
+def client_decision(vid: uuid.UUID, body: ClientDecisionIn, p: Principal = Depends(principal),
+                    db: Session = Depends(get_db)):
+    """Whether the client agreed, on site, to have measurements and photos taken. Declining ends the visit."""
+    v = _load(db, p, vid)
+    if v.status != "in_progress":
+        raise Validation("Start the visit first", code="visit_not_started")
+    if v.client_decision:
+        raise Conflict("decision_already_recorded", "The client's decision is already recorded")
+    reason = (body.reason or "").strip()
+    if body.decision == "declined" and not reason:
+        raise Validation("A reason is required", {"reason": "required"})
+    v.client_decision, v.client_decision_at = body.decision, utcnow()
+    if body.decision == "declined":
+        advance("site_visit", v, "declined", "decline")
+        v.outcome, v.closed_at = reason, utcnow()
+        return_enquiry(db, v)
+        notify_visit(db, v, p, "site_visit.client_declined", "Client declined the site visit", reason[:160])
+    else:
+        notify_visit(db, v, p, "site_visit.client_accepted", "Client approved site measurements")
+    audit(db, "site_visit.client_decision", "site_visit", v.id, actor=p, project_id=v.project_id, decision=body.decision)
+    db.commit()
+    return visit_out(db, v, detail=True)
+
+
+class MeasurementIn(BaseModel):
+    room_name: str = Field(min_length=1, max_length=120)
+    room_type: str = "other"
+    length_ft: Decimal = Field(ge=0, le=1000)
+    length_in: Decimal = Field(default=Decimal(0), ge=0, lt=12)
+    width_ft: Decimal = Field(ge=0, le=1000)
+    width_in: Decimal = Field(default=Decimal(0), ge=0, lt=12)
+    height_ft: Decimal | None = Field(default=None, ge=0, le=100)
+    height_in: Decimal | None = Field(default=None, ge=0, lt=12)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("room_type")
+    @classmethod
+    def _room_type(cls, v: str) -> str:
+        if v not in ROOM_TYPES:
+            raise ValueError("unknown room type")
+        return v
+
+
+@router.post("/site-visits/{vid}/measurements", status_code=201)
+def add_measurement(vid: uuid.UUID, body: MeasurementIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    v = _load_on_site(db, p, vid)
+    area = measure("sq_ft", [Segment(body.length_ft, body.length_in, body.width_ft, body.width_in)]).measured_area_sqft
+    if not area:
+        raise Validation("Enter a length and a width", {"length_ft": "required", "width_ft": "required"})
+    m = SiteVisitMeasurement(visit_id=v.id, **body.model_dump(), area_sqft=area, created_by=p.id)
+    db.add(m)
+    db.flush()
+    audit(db, "site_visit.measured", "site_visit", v.id, actor=p, project_id=v.project_id, room=m.room_name)
+    db.commit()
+    return visit_out(db, v, detail=True)
+
+
+@router.post("/site-visits/{vid}/measurements/{mid}/delete")
+def delete_measurement(vid: uuid.UUID, mid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    v = _load_on_site(db, p, vid)
+    m = db.get(SiteVisitMeasurement, mid)
+    if m is None or m.visit_id != v.id:
+        raise NotFound("Measurement")
+    audit(db, "site_visit.measurement_removed", "site_visit", v.id, actor=p, project_id=v.project_id, room=m.room_name)
+    db.delete(m)
+    db.commit()
+    return visit_out(db, v, detail=True)
+
+
+@router.post("/site-visits/{vid}/photos", status_code=201)
+def add_photo(vid: uuid.UUID, file: UploadFile = File(...), caption: str | None = Form(None, max_length=2000),
+              taken_at: datetime | None = Form(None), p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    v = _load_on_site(db, p, vid)
+    m = store_upload(db, data=read_upload(file), filename=file.filename, kind="photo", project_id=v.project_id,
+                     uploaded_by=p.id, caption=caption, site_visit_id=v.id)
+    m.taken_at = taken_at
+    audit(db, "media.uploaded", "media", m.id, actor=p, project_id=v.project_id, kind="photo", site_visit=v.id)
+    db.commit()
+    return media_out(db, m)
+
+
+@router.post("/site-visits/{vid}/photos/{mid}/delete")
+def remove_photo(vid: uuid.UUID, mid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    v = _load_on_site(db, p, vid)
+    m = db.get(MediaAsset, mid)
+    if m is None or m.site_visit_id != v.id:
+        raise NotFound("Photo")
+    m.status = "withdrawn"
+    audit(db, "media.withdrawn", "media", m.id, actor=p, project_id=v.project_id, site_visit=v.id)
+    db.commit()
+    return visit_out(db, v, detail=True)
+
+
+class CompleteIn(BaseModel):
+    summary: str | None = Field(default=None, max_length=4000)
+
+
+@router.post("/site-visits/{vid}/complete")
+def complete_visit(vid: uuid.UUID, body: CompleteIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    v = _load_on_site(db, p, vid)
+    photos, rooms = visit_counts(db, v)
+    if not photos or not rooms:
+        raise Validation("Add at least one photo and one room measurement before completing the visit",
+                         code="visit_incomplete")
+    advance("site_visit", v, "completed", "complete")
+    v.outcome, v.closed_at = body.summary, utcnow()
+    if v.enquiry_id:
+        e = db.get(Enquiry, v.enquiry_id)
+        advance("enquiry", e, "site_visit_completed")
+        notify_stage(db, e, p, f"{photos} photo{'s' if photos != 1 else ''}, {rooms} room{'s' if rooms != 1 else ''} measured",
+                     link=f"/visits/{v.id}")
+    audit(db, "site_visit.completed", "site_visit", v.id, actor=p, project_id=v.project_id, photos=photos, rooms=rooms)
+    db.commit()
+    return visit_out(db, v, detail=True)
+
+
+class CancelIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/site-visits/{vid}/cancel")
+def cancel(vid: uuid.UUID, body: CancelIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    v = _load(db, p, vid)
+    cancel_visit(db, v, p, body.reason)
+    return_enquiry(db, v)
+    notify_visit(db, v, p, "site_visit.called_off", "Site visit cancelled", body.reason[:160])
+    db.commit()
+    return visit_out(db, v, detail=True)

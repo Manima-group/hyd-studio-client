@@ -14,6 +14,7 @@ from hyd.core.serialize import dump
 from hyd.core.workflow import advance
 from hyd.db import get_db
 from hyd.models import Client, CommunicationLog, Enquiry, Project, ProjectMember, Property, SiteVisit
+from hyd.services.enquiry_flow import cancel_visit, carry_into_project, notify_stage, open_visits, visit_out
 
 router = APIRouter(tags=["crm"])
 
@@ -144,10 +145,11 @@ def create_enquiry(body: EnquiryIn, p: Principal = Depends(principal), db: Sessi
     get_or_404(db, Client, body.client_id)
     if body.budget_min and body.budget_max and body.budget_min > body.budget_max:
         raise Validation("Minimum budget exceeds maximum", {"budget_min": "invalid"})
-    e = Enquiry(**body.model_dump(), owner_user_id=body.owner_user_id or p.id)
+    e = Enquiry(**body.model_dump(exclude={"owner_user_id"}), owner_user_id=body.owner_user_id or p.id)
     db.add(e)
     db.flush()
     audit(db, "enquiry.created", "enquiry", e.id, actor=p, authority=authority)
+    notify_stage(db, e, p, e.requirements)
     db.commit()
     return _enquiry_out(db, e)
 
@@ -158,8 +160,8 @@ def get_enquiry(eid: uuid.UUID, p: Principal = Depends(principal), db: Session =
     e = get_or_404(db, Enquiry, eid)
     logs = [dump(x) for x in db.scalars(select(CommunicationLog).where(CommunicationLog.enquiry_id == e.id)
                                          .order_by(CommunicationLog.created_at.desc()))]
-    visits = [dump(x) for x in db.scalars(select(SiteVisit).where(SiteVisit.enquiry_id == e.id)
-                                           .order_by(SiteVisit.scheduled_at))]
+    visits = [visit_out(db, x, detail=True) for x in db.scalars(
+        select(SiteVisit).where(SiteVisit.enquiry_id == e.id).order_by(SiteVisit.scheduled_at.desc()))]
     return _enquiry_out(db, e) | {"communications": logs, "site_visits": visits}
 
 
@@ -198,11 +200,17 @@ def transition_enquiry(eid: uuid.UUID, body: TransitionIn, p: Principal = Depend
     e = get_or_404(db, Enquiry, eid)
     if body.to == "converted":
         raise Validation("Use the convert action to create a project")
+    if body.to.startswith("site_visit_") or (e.status.startswith("site_visit_") and body.to == "contacted"):
+        raise Validation("This stage is set by the site visit itself", code="stage_set_by_visit")
     if body.to in ("lost", "cancelled") and not body.reason:
         raise Validation("A reason is required", {"reason": "required"})
     old = advance("enquiry", e, body.to)
     if body.reason:
         e.closed_reason = body.reason
+    if body.to in ("lost", "cancelled"):
+        for v in open_visits(db, e.id):
+            cancel_visit(db, v, p, body.reason)
+    notify_stage(db, e, p, body.reason)
     audit(db, "enquiry.transition", "enquiry", e.id, actor=p, authority=authority, frm=old, to=body.to)
     db.commit()
     return _enquiry_out(db, e)
@@ -222,15 +230,20 @@ def convert_enquiry(eid: uuid.UUID, body: ConvertIn, p: Principal = Depends(prin
     e = get_or_404(db, Enquiry, eid)
     advance("enquiry", e, "converted", "convert")
     prop = db.get(Property, e.property_id) if e.property_id else None
+    visit = db.scalar(select(SiteVisit).where(SiteVisit.enquiry_id == e.id, SiteVisit.status == "completed")
+                      .order_by(SiteVisit.closed_at.desc()).limit(1))
     proj = Project(code=next_number(db, "project"), title=body.title, client_id=e.client_id, property_id=e.property_id,
                    enquiry_id=e.id, manager_user_id=body.manager_user_id or p.id,
-                   site_address=body.site_address or (prop.address if prop else None),
+                   site_address=body.site_address or (prop.address if prop else None) or (visit.address if visit else None),
                    target_handover=body.target_handover)
     db.add(proj)
     db.flush()
     e.converted_project_id = proj.id
     for uid in {p.id, proj.manager_user_id}:
         db.add(ProjectMember(project_id=proj.id, user_id=uid, responsibility="management", added_by=p.id))
+    if visit:
+        carry_into_project(db, visit, proj.id)
+    notify_stage(db, e, p, f"{proj.code} · {proj.title}", project_id=proj.id)
     audit(db, "enquiry.converted", "enquiry", e.id, actor=p, authority=authority, project_id=proj.id)
     db.commit()
     return {"project_id": str(proj.id), "code": proj.code}
@@ -294,59 +307,3 @@ def due_followups(p: Principal = Depends(principal), db: Session = Depends(get_d
                                   Enquiry.status.not_in(["converted", "lost", "cancelled"]))
             .order_by(Enquiry.next_followup_at))
     return [_enquiry_out(db, e) for e in db.scalars(stmt)]
-
-
-class VisitIn(BaseModel):
-    enquiry_id: uuid.UUID | None = None
-    project_id: uuid.UUID | None = None
-    scheduled_at: datetime
-    assigned_user_id: uuid.UUID | None = None
-    notes: str | None = None
-
-
-@router.post("/site-visits", status_code=201)
-def schedule_visit(body: VisitIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    authority = p.require("crm.manage", "projects.manage")
-    if not (body.enquiry_id or body.project_id):
-        raise Validation("Link the visit to an enquiry or project")
-    v = SiteVisit(**body.model_dump())
-    db.add(v)
-    if body.enquiry_id:
-        e = get_or_404(db, Enquiry, body.enquiry_id)
-        if e.status in ("new", "contacted"):
-            advance("enquiry", e, "site_visit_scheduled")
-    db.flush()
-    audit(db, "site_visit.scheduled", "site_visit", v.id, actor=p, authority=authority)
-    db.commit()
-    return dump(v)
-
-
-@router.get("/site-visits")
-def list_visits(start: date | None = None, end: date | None = None, p: Principal = Depends(principal),
-                db: Session = Depends(get_db)):
-    stmt = select(SiteVisit).order_by(SiteVisit.scheduled_at)
-    if not (p.has("crm.manage") or p.has("projects.manage")):
-        stmt = stmt.where(SiteVisit.assigned_user_id == p.id)
-    if start:
-        stmt = stmt.where(SiteVisit.scheduled_at >= datetime.combine(start, datetime.min.time()))
-    if end:
-        stmt = stmt.where(SiteVisit.scheduled_at <= datetime.combine(end, datetime.max.time()))
-    return [dump(v) for v in db.scalars(stmt.limit(500))]
-
-
-class VisitDone(BaseModel):
-    status: str = Field(pattern="^(completed|cancelled)$")
-    outcome: str | None = None
-
-
-@router.post("/site-visits/{vid}/close")
-def close_visit(vid: uuid.UUID, body: VisitDone, p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    v = get_or_404(db, SiteVisit, vid)
-    if v.assigned_user_id != p.id:
-        p.require("crm.manage", "projects.manage")
-    if v.status != "scheduled":
-        raise Validation("Visit already closed")
-    v.status, v.outcome = body.status, body.outcome
-    audit(db, "site_visit.closed", "site_visit", v.id, actor=p, status=body.status)
-    db.commit()
-    return dump(v)

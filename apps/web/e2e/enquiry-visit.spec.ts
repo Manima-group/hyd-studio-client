@@ -1,0 +1,83 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { signIn } from "./helpers";
+
+// 1x1 PNG
+const PHOTO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+const shot = (page: Page, name: string) => (process.env.E2E_SHOTS ? page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png`, fullPage: true }) : undefined);
+
+/** Wall-clock value for a datetime-local input, a few minutes ago so that the visit is on today's list. */
+function justNow(): string {
+  const d = new Date(Date.now() - 2 * 60000);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+test("a lead goes from enquiry, through an assigned site visit, to a project", async ({ page, browser }, info) => {
+  const lead = `Sample Lead ${info.project.name}`;
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  // The owner adds the enquiry and assigns the visit to the site supervisor.
+  await signIn(page);
+  await page.goto("/enquiries");
+  await page.getByRole("button", { name: "New enquiry" }).click();
+  await page.getByLabel("Name *").fill(lead);
+  await page.getByLabel("Phone").fill("+91 00000 33333");
+  await page.getByLabel("Requirements").fill("2BHK full interiors");
+  await page.getByRole("button", { name: "Save" }).click();
+  const dialog = page.getByRole("dialog", { name: lead });
+  await expect(dialog.getByRole("button", { name: "Start the project" })).toHaveCount(0);
+  await dialog.getByLabel("When *").fill(justNow());
+  const assignee = dialog.getByLabel("Assign to *");
+  await assignee.selectOption({ value: await assignee.locator("option", { hasText: "Site Supervisor" }).first().getAttribute("value") ?? "" });
+  await dialog.getByLabel("Address").fill("Plot 7, Sample City");
+  await dialog.getByLabel("Priority").selectOption("urgent");
+  await shot(page, `${info.project.name}-1-schedule`);
+  await dialog.getByRole("button", { name: "Schedule site visit" }).click();
+  await expect(dialog.getByText("Scheduled", { exact: true })).toBeVisible();
+
+  // The supervisor finds it on today's list and carries it out.
+  const site = await (await browser.newContext(info.project.use)).newPage();
+  site.on("pageerror", (e) => errors.push(e.message));
+  await signIn(site, "supervisor");
+  await expect(site.getByRole("link", { name: "Enquiries" })).toHaveCount(0);
+  await shot(site, `${info.project.name}-2-todo`);
+  await site.getByRole("link", { name: `Site visit: ${lead}` }).click();
+  await site.getByRole("button", { name: "Start visit" }).click();
+  await expect(site.getByText("Does the client agree")).toBeVisible();
+  await expect(site.getByRole("button", { name: "Add room" })).toHaveCount(0);
+  await site.getByRole("button", { name: "Client approved" }).click();
+  await expect(site.getByRole("button", { name: "Complete visit" })).toBeDisabled();
+  await site.getByLabel("Room *").fill("Living room");
+  await site.getByLabel("Length (ft) *").fill("12");
+  await site.getByLabel("Length (in)").fill("6");
+  await site.getByLabel("Width (ft) *").fill("10");
+  await site.getByRole("button", { name: "Add room" }).click();
+  await expect(site.getByText("125 sq ft")).toBeVisible();
+  await site.getByLabel("Caption").fill("North wall");
+  await site.locator("input[type=file]").setInputFiles({ name: "wall.png", mimeType: "image/png", buffer: PHOTO });
+  await expect(site.getByText("North wall")).toBeVisible();
+  await site.getByLabel("Visit summary").fill("Ready for design");
+  await shot(site, `${info.project.name}-3-on-site`);
+  await site.getByRole("button", { name: "Complete visit" }).click();
+  await expect(site.getByText("Client approved at")).toBeVisible();
+  await site.context().close();
+
+  // The owner is told, sees the photos and measurements, wins the lead and starts the project.
+  await page.goto("/");
+  await shot(page, `${info.project.name}-4-owner-dashboard`);
+  await page.goto("/notifications");
+  await shot(page, `${info.project.name}-5-notifications`);
+  await expect(page.getByText("1 photo, 1 room measured").first()).toBeVisible();
+  await page.getByRole("link", { name: "Site visit completed" }).first().click();
+  await expect(page.getByRole("img", { name: "North wall" })).toBeVisible();
+  await page.getByRole("link", { name: "Open enquiry" }).click();
+  await dialog.getByRole("button", { name: "Mark lead as won" }).click();
+  await dialog.getByLabel("Project name *").fill(`${lead} interiors`);
+  await shot(page, `${info.project.name}-6-won`);
+  await dialog.getByRole("button", { name: "Start the project" }).click();
+  await expect(page).toHaveURL(/\/projects\//);
+  await page.getByRole("tab", { name: "Planning" }).click();
+  await expect(page.getByText("Living room").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

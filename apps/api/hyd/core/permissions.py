@@ -119,6 +119,7 @@ ROLE_PRESETS: dict[str, dict] = {
 MODULES: dict[str, list[str]] = {
     "dashboard": ["projects.view", "projects.all"],
     "enquiries": ["crm.manage"],
+    "site_visits": ["crm.manage", "survey.edit"],
     "projects": ["projects.view", "projects.all"],
     "surveys": ["survey.edit", "survey.verify", "survey.publish"],
     "design": ["design.manage", "design.publish"],

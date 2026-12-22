@@ -39,6 +39,7 @@ from hyd.models import (
     QuotationResponse,
     QuotationVersion,
     ServiceTicket,
+    SiteVisit,
     Snag,
     StockMovement,
     SurveyRevision,
@@ -49,6 +50,7 @@ from hyd.models import (
     WorkUpdate,
 )
 from hyd.routers.finance import finance_summary
+from hyd.services.enquiry_flow import OPEN_VISIT, PRIORITY_RANK, day_bounds, visit_order, visit_out
 
 router = APIRouter(tags=["reports"])
 
@@ -69,6 +71,46 @@ def _scoped_projects(db: Session, p: Principal, perm: str | None = None) -> list
 
 
 # ---------------------------------------------------------------- dashboard
+def _todo_today(db: Session, p: Principal) -> dict:
+    """One priority list for the day: the person's own site visits and tasks, including anything overdue."""
+    end = day_bounds()[1]
+    today = day_bounds()[0].date()
+    mine = select(SiteVisit).where(SiteVisit.assigned_user_id == p.id, SiteVisit.status.in_(OPEN_VISIT))
+    todo = []
+    for v in db.scalars(mine.where(or_(SiteVisit.scheduled_at < end, SiteVisit.status == "in_progress"))):
+        out = visit_out(db, v)
+        todo.append({"kind": "visit", "id": out["id"], "title": out["client_name"], "detail": out["address"],
+                     "at": v.scheduled_at, "due": None, "priority": v.priority, "status": v.status,
+                     "overdue": out["overdue"], "_rank": (PRIORITY_RANK[v.priority], v.scheduled_at.timestamp())})
+    due = func.coalesce(Task.revised_due, Task.planned_due)
+    tasks = db.execute(select(Task, Project.title, due).join(Project, Project.id == Task.project_id).where(
+        Task.assignee_id == p.id, Task.status.not_in(["verified", "submitted"]), due <= today))
+    for task, project_title, due_on in tasks:
+        late = due_on < today
+        todo.append({"kind": "task", "id": task.id, "title": task.title, "detail": project_title, "at": None, "due": due_on,
+                     "priority": "high" if late else "normal", "status": task.status, "overdue": late,
+                     "_rank": (PRIORITY_RANK["high" if late else "normal"],
+                               datetime.combine(due_on, time.max, tzinfo=end.tzinfo).timestamp())})
+    todo.sort(key=lambda x: x.pop("_rank"))
+    upcoming = db.scalars(mine.where(SiteVisit.status == "scheduled", SiteVisit.scheduled_at >= end,
+                                     SiteVisit.scheduled_at < end + timedelta(days=7)).order_by(SiteVisit.scheduled_at))
+    return {"todo": todo, "upcoming_visits": [visit_out(db, v) for v in upcoming]}
+
+
+def _visits_overview(db: Session) -> dict:
+    """For enquiry managers: today's visits across the team, and visited leads that need a decision."""
+    start, end = day_bounds()
+    today = db.scalars(select(SiteVisit).where(
+        SiteVisit.enquiry_id.is_not(None), SiteVisit.status != "cancelled",
+        or_(and_(SiteVisit.scheduled_at >= start, SiteVisit.scheduled_at < end), SiteVisit.status == "in_progress",
+            and_(SiteVisit.status == "scheduled", SiteVisit.scheduled_at < start))).order_by(*visit_order()).limit(50))
+    latest = (select(SiteVisit.id).where(SiteVisit.enquiry_id == Enquiry.id, SiteVisit.status == "completed")
+              .order_by(SiteVisit.closed_at.desc()).limit(1).correlate(Enquiry).scalar_subquery())
+    visited = db.scalars(select(SiteVisit).join(Enquiry, Enquiry.id == SiteVisit.enquiry_id).where(
+        Enquiry.status == "site_visit_completed", SiteVisit.id == latest).order_by(SiteVisit.closed_at.desc()).limit(20))
+    return {"today": [visit_out(db, v) for v in today], "to_decide": [visit_out(db, v) for v in visited]}
+
+
 @router.get("/dashboard")
 def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
     today = date.today()
@@ -93,6 +135,7 @@ def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
         start, end = _today_bounds()
         out["metrics"]["followups_due"] = db.scalar(select(func.count()).select_from(Enquiry).where(
             Enquiry.status.not_in(["converted", "lost", "cancelled"]), Enquiry.next_followup_at < end))
+        out["visits"] = _visits_overview(db)
     fin_ids = _scoped_projects(db, p, "finance.view")
     if fin_ids:
         recv = db.execute(select(func.coalesce(func.sum(Invoice.total - Invoice.paid), 0),
@@ -128,6 +171,7 @@ def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
             Task.assignee_id == p.id, Task.status != "verified",
             func.coalesce(Task.revised_due, Task.planned_due) < today)),
         "approvals": len(approvals_queue(db, p)),
+        **_todo_today(db, p),
     }
     return jsonable(out)
 

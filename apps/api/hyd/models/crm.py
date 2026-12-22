@@ -79,6 +79,31 @@ class SiteVisit(Entity, Base):
     project_id: Mapped[uuid.UUID | None] = fk("projects.id")
     scheduled_at: Mapped[datetime] = ts(nullable=False)
     assigned_user_id: Mapped[uuid.UUID | None] = user_fk(index=True)
+    priority: Mapped[str] = string(10, nullable=False, default="normal", server_default="normal")  # normal|high|urgent
+    address: Mapped[str | None] = text()
     status: Mapped[str] = status_col("scheduled")
     notes: Mapped[str | None] = text()
-    outcome: Mapped[str | None] = text()
+    started_at: Mapped[datetime | None] = ts()
+    client_decision: Mapped[str | None] = string(10)  # accepted|declined, asked on site before measuring
+    client_decision_at: Mapped[datetime | None] = ts()
+    closed_at: Mapped[datetime | None] = ts()
+    outcome: Mapped[str | None] = text()  # visit summary, or the reason it was declined or cancelled
+    created_by: Mapped[uuid.UUID | None] = user_fk()
+
+
+class SiteVisitMeasurement(Entity, Base):
+    """Quick room sizes taken before there is a project. The detailed, priced survey lives on the project."""
+
+    __tablename__ = "site_visit_measurements"
+    visit_id: Mapped[uuid.UUID] = fk("site_visits.id", nullable=False, ondelete="CASCADE")
+    room_name: Mapped[str] = string(120, nullable=False)
+    room_type: Mapped[str] = string(30, nullable=False, default="other")
+    length_ft: Mapped[Decimal] = mapped_column(QTY, nullable=False)
+    length_in: Mapped[Decimal] = mapped_column(QTY, nullable=False, default=Decimal(0))
+    width_ft: Mapped[Decimal] = mapped_column(QTY, nullable=False)
+    width_in: Mapped[Decimal] = mapped_column(QTY, nullable=False, default=Decimal(0))
+    height_ft: Mapped[Decimal | None] = mapped_column(QTY)
+    height_in: Mapped[Decimal | None] = mapped_column(QTY)
+    area_sqft: Mapped[Decimal] = mapped_column(QTY, nullable=False)
+    notes: Mapped[str | None] = text()
+    created_by: Mapped[uuid.UUID | None] = user_fk()
