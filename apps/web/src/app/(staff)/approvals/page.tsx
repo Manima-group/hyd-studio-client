@@ -11,7 +11,7 @@ import { useI18n } from "@/lib/i18n";
 import { resolveLink } from "@/lib/links";
 
 type Item = { kind: string; id: string; project_id: string | null; project_code: string | null; title: string; link: string; since: string };
-type Step = { path: string; label: string; body?: Record<string, unknown>; reason?: string; reasonKey?: string };
+type Step = { path: string; label: string; body?: Record<string, unknown>; reason?: string; reasonKey?: string; tick?: { key: string; label: string } };
 
 const back = (path: string, reasonKey?: string, body?: Record<string, unknown>): Step => ({ path, label: "common.return", reason: "common.reason", reasonKey, body });
 
@@ -26,6 +26,9 @@ const DECIDE: Record<string, (id: string) => Step[]> = {
   design: (id) => [{ path: `/design-versions/${id}/send-to-client`, label: "design.send_to_client" }, back(`/design-versions/${id}/return-to-draft`)],
   change_order: (id) => [{ path: `/change-orders/${id}/owner-decision`, label: "common.approve", body: { decision: "approve" } },
     back(`/change-orders/${id}/owner-decision`, "note", { decision: "return" })],
+  material_request: (id) => [{ path: `/material-requests/${id}/decision`, label: "common.approve", body: { decision: "approve" },
+    tick: { key: "need_verified", label: "materials.need_verified" } },
+    { path: `/material-requests/${id}/decision`, label: "common.reject", reason: "common.reason", reasonKey: "note", body: { decision: "reject" } }],
   purchase_order: (id) => [{ path: `/purchase-orders/${id}/action`, label: "common.approve", body: { action: "approve" } }],
   payment: (id) => [{ path: `/payments/${id}/verify`, label: "common.verify" },
     { path: `/payments/${id}/reject`, label: "common.reject", reason: "common.reason" }],
@@ -48,7 +51,8 @@ function Items({ items, onDone, decide }: { items: Item[]; onDone: () => void; d
               {(close) => <div className={ACTIONS_ROW}>
                 {decide ? (DECIDE[kind]?.(i.id) ?? []).map((s, n) => (
                   <ActionButton key={s.label} path={s.path} body={s.body} label={t(s.label)} variant={n === 0 ? "primary" : "secondary"}
-                    reason={s.reason ? t(s.reason) : undefined} reasonKey={s.reasonKey} onDone={() => { close(); onDone(); }} />
+                    reason={s.reason ? t(s.reason) : undefined} reasonKey={s.reasonKey}
+                    tick={s.tick ? { ...s.tick, label: t(s.tick.label) } : undefined} onDone={() => { close(); onDone(); }} />
                 )) : null}
                 <Link className={decide && !DECIDE[kind] ? "btn-primary" : "btn-ghost"} href={href}>{decide && !DECIDE[kind] ? t("review.decide_there") : t("review.open_there")}</Link>
               </div>}

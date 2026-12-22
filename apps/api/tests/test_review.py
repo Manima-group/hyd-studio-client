@@ -155,3 +155,46 @@ def test_visit_without_a_project_does_not_break_the_approvals_report(make_user, 
     assert v["id"] in [i["id"] for i in ok(visitor.get("/approvals/sent"))]
     assert ok(visitor.get(f"/review/site_visit/{v['id']}"))["title"] == sheet["title"]
     assert make_user("worker").get(f"/review/site_visit/{v['id']}").status_code == 404
+
+
+def test_site_request_goes_to_the_administrator_who_checks_the_need(make_user, project):
+    supervisor, manager, proc, owner = (make_user(r) for r in ("supervisor", "manager", "procurement", "owner"))
+    pr = project(manager, supervisor, proc)
+    item = {"lines": [{"description": "Fevicol drum", "quantity": 10, "unit": "drum"}]}
+    assert manager.post(f"/projects/{pr.id}/material-requests", json=item).status_code == 422  # must say what it is for
+    first = ok(supervisor.post(f"/projects/{pr.id}/material-requests", json={**item, "reason": "Kitchen shutters"}), 201)
+    mine = ok(manager.post(f"/projects/{pr.id}/material-requests", json={**item, "reason": "Wardrobes"}), 201)
+    path = f"/material-requests/{mine['id']}/decision"
+
+    # Only the administrator is asked: not the manager who raised it, nor procurement, who will buy it.
+    waiting = lambda api: {i["id"] for i in ok(api.get("/approvals")) if i["kind"] == "material_request"}  # noqa: E731
+    assert {first["id"], mine["id"]} <= waiting(owner)
+    assert not {first["id"], mine["id"]} & (waiting(manager) | waiting(proc) | waiting(supervisor))
+    note = next(n for n in ok(owner.get("/notifications"))["items"] if n["kind"] == "material_request.created")
+    assert "Fevicol drum 10 drum" in note["body"]
+    flags = {m["id"]: m["can_approve"] for m in ok(owner.get("/material-requests"))}
+    assert flags[first["id"]] and flags[mine["id"]]
+    assert not any(m["can_approve"] for m in ok(manager.get("/material-requests")))
+
+    sheet = ok(owner.get(f"/review/material_request/{mine['id']}"))
+    assert "requested_before" in sheet["warnings"] and "Wardrobes" in str(sheet["notes"])
+    assert "client" in {f["key"] for f in sheet["facts"]}
+    assert owner.post(path, json={"decision": "approve"}).status_code == 422
+    ok(owner.post(path, json={"decision": "approve", "need_verified": True}))
+    ok(owner.post(f"/material-requests/{first['id']}/decision", json={"decision": "reject", "note": "Already covered"}))
+    assert "material_request.approved" in {n["kind"] for n in ok(manager.get("/notifications"))["items"]}
+    assert "material_request.rejected" in {n["kind"] for n in ok(supervisor.get("/notifications"))["items"]}
+    assert "material_request.to_order" in {n["kind"] for n in ok(proc.get("/notifications"))["items"]}
+
+
+def test_an_administrators_own_request_goes_to_someone_else(monkeypatch):
+    from types import SimpleNamespace
+
+    from hyd.services import material_requests as mr
+
+    me, admin, buyer = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    who = {}
+    monkeypatch.setattr(mr, "users_with_permission", lambda db, perm, pid: who[perm])
+    for buyers, admins, expected in (([me, admin, buyer], [me, admin], {admin}), ([me, buyer], [me], {buyer}), ([me], [me], {me})):
+        who.update({"materials.approve": buyers, "estimate.approve": admins})
+        assert mr.request_approvers(None, SimpleNamespace(project_id=None, requested_by=me)) == expected

@@ -84,7 +84,7 @@ MACHINES: dict[str, dict[str, set[str]]] = {
         "verified": {"rework"},  # reopen (audited)
     },
     "material_request": {
-        "requested": {"validated", "rejected", "cancelled"},
+        "requested": {"approved", "rejected", "cancelled"},
         "validated": {"approved", "rejected", "cancelled"},
         "approved": {"ordered", "cancelled"},
         "ordered": {"partially_received", "received", "cancelled"},

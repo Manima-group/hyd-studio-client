@@ -27,6 +27,7 @@
 Administrators get a short notification at every stage, including for changes they make themselves. The person who owns the enquiry is notified too. A lead cannot be won before a site visit is approved.
 
 ## Oversight
+- **Requests for materials or tools** come straight to you from the site supervisor, project manager or worker, on **Approvals** and **Materials**. Press **Check and approve**: you see the client, what it is needed for, the quantities, and how much of the same item the project already asked for. Confirm that the client's project needs it, then approve, or reject with a reason. The requester is told, and procurement is told when it is ready to order. Nothing can be ordered against a request before that.
 - **Approvals** lists everything waiting for you, grouped by type. Your own submissions are never in that list; they are under **Sent by you**.
 - **View** is on every item, on the Approvals page and on each project screen. It opens everything that was sent: amounts, quantities, dates, notes, who sent it, photos and files, and a warning when something is missing (no bill photo, no proof of payment, a possible duplicate). The approve or verify button is under those details, so nothing is approved unseen. Roles that may not see cost or prices do not see them here either.
 - **Audit trail** shows who did what and when. It cannot be edited.

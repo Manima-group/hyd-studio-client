@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from hyd.core.deps import Principal, ensure_project, get_or_404, principal
@@ -22,6 +23,7 @@ from hyd.models import (
     AttendanceSession,
     BudgetVersion,
     ChangeOrder,
+    Client,
     DailyReport,
     Design,
     DesignVersion,
@@ -29,6 +31,7 @@ from hyd.models import (
     ExpenseBill,
     Invoice,
     MaterialRequest,
+    MaterialRequestLine,
     MediaAsset,
     Payment,
     Project,
@@ -53,6 +56,7 @@ from hyd.routers.quotes import version_out
 from hyd.routers.surveys import survey_out
 from hyd.routers.visits import _load as load_visit
 from hyd.services.enquiry_flow import approvers, visit_out
+from hyd.services.material_requests import WAITING, requested_before
 
 router = APIRouter(tags=["approvals"])
 
@@ -244,7 +248,12 @@ def _change_order(db, p, o: ChangeOrder) -> Sheet:
 
 
 def _material_request(db, p, o: MaterialRequest) -> Sheet:
+    d = mr_out(db, o)
+    lines = db.scalars(select(MaterialRequestLine).where(MaterialRequestLine.request_id == o.id)).all()
+    before = {str(ln.id): requested_before(db, o, ln) for ln in lines}
+    client = db.get(Client, db.get(Project, o.project_id).client_id)
     s = Sheet(db, o.number)
+    s.fact("client", client.name if client else None)
     s.fact("priority", o.urgency, "priority")
     s.fact("need_by", o.need_by, "date")
     s.fact("estimated_value", o.estimated_value or None, "money")
@@ -252,8 +261,11 @@ def _material_request(db, p, o: MaterialRequest) -> Sheet:
     s.fact("task", db.get(Task, o.task_id).title if o.task_id else None)
     s.note("reason", o.reason)
     s.note("decision_note", o.decision_note)
-    s.rows([("item", "text"), ("quantity", "qty"), ("unit", "unit"), ("approved_quantity", "qty")],
-           ((ln["description"], ln["quantity"], ln["unit"], ln["approved_quantity"]) for ln in mr_out(db, o)["lines"]))
+    s.rows([("item", "text"), ("quantity", "qty"), ("unit", "unit"), ("requested_before", "qty"),
+            ("approved_quantity", "qty")],
+           ((ln["description"], ln["quantity"], ln["unit"], before[str(ln["id"])], ln["approved_quantity"]) for ln in d["lines"]))
+    if o.status in WAITING and any(before.values()):
+        s.warnings.append("requested_before")
     s.person("sent_by", o.requested_by, o.created_at)
     s.person("verified_by", o.validated_by)
     s.person("approved_by", o.approved_by)

@@ -19,7 +19,7 @@ Everyone signs in at the same address with their own email and password. What yo
 - **Design**: design versions and drawings; send to the client for a decision.
 - **Quotations**: build lines or a package price, milestones and terms; submit for review; issue (this freezes it and makes it visible to the client); revise when the client asks for a correction.
 - **Change orders**: request, estimate the impact, owner approval, client decision, apply.
-- **Materials**: material requests, purchase orders, deliveries, returns, site stock.
+- **Materials**: requests for materials or tools (say what each is needed for; the request goes straight to the administrator, and you are told the result), purchase orders, deliveries, returns, site stock.
 - **Bills**: upload the bill photo or PDF, check the suggested values, submit. Site verifies, accounts reviews, then approval.
 - **Finance**: invoices from the accepted quotation, record offline payments (cash, UPI, bank transfer, cheque) with proof, verification by a second person, receipts, reversals and refunds.
 - **Photos and reports**: upload photos, daily reports, documents; request publication. Nothing reaches the client until a reviewer publishes it.

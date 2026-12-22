@@ -3,15 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { clean, useForm } from "@/components/project/common";
-import type { Material, Vendor } from "@/components/project/materials";
-import { Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, SelectField, StatusTag, TextField, useAction, useLoad } from "@/components/ui";
+import { ACTIONS_ROW, clean, useForm } from "@/components/project/common";
+import { RequestActions, type Material, type MR, type Vendor } from "@/components/project/materials";
+import { Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, SelectField, TextField, useAction, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
-import { inr, todayISO } from "@/lib/format";
+import { inr, qty, todayISO } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
-type MR = { id: string; number: string; project_id: string; status: string; urgency: string; estimated_value: string; lines: { description: string }[] };
 type VendorFull = Vendor & { gstin: string | null; contact_name: string | null; email: string | null; address: string | null; categories: string[] };
 type Rate = { id: string; material_id: string; rate: string; valid_from: string; valid_to: string | null; approved: boolean };
 
@@ -86,10 +85,11 @@ export default function MaterialsPage() {
       <PageHead title={t("nav.materials")} subtitle={t("materials.subtitle")} />
       {canAny(["materials.request", "materials.validate", "materials.approve", "procurement.manage"]) ? (
         <Panel title={t("materials.requests")} actions={<SelectField className="w-48" label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
-          options={["requested", "validated", "approved", "ordered", "partially_received", "received", "rejected"].map((s) => ({ value: s, label: t(`status.${s}`) }))} />}>
+          options={["requested", "approved", "ordered", "partially_received", "received", "rejected"].map((s) => ({ value: s, label: t(`status.${s}`) }))} />}>
           {mrs.error ? <ErrorNote error={mrs.error} /> : !mrs.data ? <Loading /> : mrs.data.length === 0 ? <Empty>{t("materials.no_requests")}</Empty> : mrs.data.map((r) => (
-            <Line key={r.id} title={<Link className="hover:underline" href={`/projects/${r.project_id}?tab=materials`}>{r.number}</Link>}
-              hint={`${t(`priority.${r.urgency}`)} · ${r.lines.map((l) => l.description).join(", ")}`} right={<StatusTag status={r.status} />} />
+            <Line key={r.id} title={<Link className="hover:underline" href={`/projects/${r.project_id}?tab=materials`}>{r.lines.map((l) => `${l.description} ${qty(l.approved_quantity ?? l.quantity)} ${l.unit}`).join(", ")}</Link>}
+              hint={<>{`${r.number} · ${r.project_code} · ${r.project_title} · ${r.requester_name} · ${t(`priority.${r.urgency}`)}`}{r.reason ? <span className="block">{r.reason}</span> : null}</>}
+              right={<div className={ACTIONS_ROW}><RequestActions m={r} onDone={mrs.reload} /></div>} />
           ))}
         </Panel>
       ) : null}

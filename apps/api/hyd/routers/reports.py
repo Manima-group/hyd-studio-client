@@ -53,6 +53,7 @@ from hyd.models import (
 )
 from hyd.routers.finance import finance_summary
 from hyd.services.enquiry_flow import PRIORITY_RANK, TODO_VISIT, approvers, day_bounds, visit_client, visit_order, visit_out
+from hyd.services.material_requests import WAITING, request_approvers
 from hyd.services.site_location import directions_url
 
 router = APIRouter(tags=["reports"])
@@ -195,6 +196,7 @@ class Queued:
     link: Callable
     actors: tuple = ()  # segregation of duties: these people are never asked to decide on it
     sender: str | None = None  # who sent it, when that is not the first of ``actors``
+    deciders: Callable | None = None  # exactly who may decide, when it depends on the record
 
     def item(self, obj) -> dict:
         return {"kind": self.kind, "id": str(obj.id), "project_id": str(obj.project_id), "title": self.label(obj),
@@ -222,12 +224,9 @@ QUEUES = [
     Queued("changeorder.approve", ChangeOrder, ChangeOrder.status == "impact_estimated", "change_order",
            lambda o: f"{o.number} · {o.title}", lambda o: f"/change-orders/{o.id}",
            ("requested_by", "estimated_by")),
-    Queued("materials.validate", MaterialRequest, MaterialRequest.status == "requested",
+    Queued("materials.approve", MaterialRequest, MaterialRequest.status.in_(WAITING),
            "material_request", lambda o: f"{o.number}", lambda o: f"/materials/requests/{o.id}",
-           ("requested_by",)),
-    Queued("materials.approve", MaterialRequest, MaterialRequest.status == "validated",
-           "material_request", lambda o: f"{o.number}", lambda o: f"/materials/requests/{o.id}",
-           ("requested_by", "validated_by")),
+           ("requested_by",), deciders=request_approvers),
     Queued("materials.approve", PurchaseOrder, PurchaseOrder.status == "draft", "purchase_order",
            lambda o: f"{o.number}", lambda o: f"/purchase-orders/{o.id}", ("created_by",)),
     Queued("bills.verify", ExpenseBill, ExpenseBill.status == "submitted", "bill",
@@ -275,7 +274,8 @@ def approvals_queue(db: Session, p: Principal) -> list[dict]:
         if ids:
             rows = db.scalars(select(q.model).where(q.model.project_id.in_(ids), q.waiting)
                               .order_by(q.model.created_at).limit(200))
-            items += [q.item(o) for o in rows if not any(getattr(o, c, None) == p.id for c in q.actors)]
+            items += [q.item(o) for o in rows if (
+                p.id in q.deciders(db, o) if q.deciders else not any(getattr(o, c, None) == p.id for c in q.actors))]
     if p.has("visits.approve") or p.has("crm.manage") or p.has("projects.manage"):
         items += [_visit_item(db, v) for v in _submitted_visits(db) if p.id in approvers(db, v)]
     items.sort(key=lambda x: x["since"])

@@ -38,8 +38,8 @@ Role presets are a starting point for a small team: one person can hold several 
 | `attendance.adjust` | Approve attendance corrections as independent approver | ✓ |  |  |  |  |  |  |
 | `attendance.configure` | Configure site geofences and attendance policy | ✓ | ✓ |  |  |  |  |  |
 | `materials.request` | Raise material requests | ✓ | ✓ |  | ✓ | ✓ |  |  |
-| `materials.validate` | Validate material requests for a site | ✓ | ✓ |  | ✓ |  |  |  |
-| `materials.approve` | Approve material requests within threshold | ✓ |  |  |  |  |  | ✓ |
+| `materials.validate` | Manage material requests for a site | ✓ | ✓ |  | ✓ |  |  |  |
+| `materials.approve` | Approve purchase orders; with owner approval, material requests | ✓ |  |  |  |  |  | ✓ |
 | `procurement.manage` | Manage vendors, purchase orders, deliveries and returns | ✓ |  |  |  |  |  | ✓ |
 | `stock.adjust` | Record documented stock adjustments | ✓ |  |  |  |  |  | ✓ |
 | `bills.submit` | Submit site bills | ✓ |  |  | ✓ | ✓ |  | ✓ |
@@ -74,7 +74,8 @@ The server refuses these when the approver is the same person who created, estim
 | Owner decision on a change order | The requester and the estimator (`estimates.py`) |
 | Verify or return submitted task work | The submitter, the person it was recorded on behalf of, and the assignee (`projects.py`) |
 | Review a daily site report | Its author (`projects.py`) |
-| Approve or reject a material request / purchase order | The requester / creator (`procurement.py`) |
+| Approve a material request | The requester, and anyone who is not an administrator (`materials.approve` with `estimate.approve`). An administrator's own request goes to another administrator, else another purchase approver (`services/material_requests.py`) |
+| Approve a purchase order | Its creator (`procurement.py`) |
 | Resolve an attendance exception or correction | The person it is about (`attendance.py`) |
 | Verify a snag correction | The person who corrected it (`quality.py`) |
 | Verify a resolved service ticket | Its assignee (`quality.py`) |

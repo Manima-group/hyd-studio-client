@@ -2593,9 +2593,14 @@
             "type": "object"
           },
           "decision": {
-            "pattern": "^(validate|approve|reject|cancel)$",
+            "pattern": "^(approve|reject|cancel)$",
             "title": "Decision",
             "type": "string"
+          },
+          "need_verified": {
+            "default": false,
+            "title": "Need Verified",
+            "type": "boolean"
           },
           "note": {
             "anyOf": [
@@ -2652,16 +2657,10 @@
             "title": "Need By"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
+            "maxLength": 2000,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
           },
           "room_id": {
             "anyOf": [
@@ -2695,6 +2694,7 @@
           }
         },
         "required": [
+          "reason",
           "lines"
         ],
         "title": "MRIn",

@@ -45,8 +45,8 @@ PERMISSIONS: dict[str, str] = {
     "attendance.configure": "Configure site geofences and attendance policy",
     # Materials & procurement
     "materials.request": "Raise material requests",
-    "materials.validate": "Validate material requests for a site",
-    "materials.approve": "Approve material requests within threshold",
+    "materials.validate": "Manage material requests for a site",
+    "materials.approve": "Approve purchase orders; with owner approval, material requests",
     "procurement.manage": "Manage vendors, purchase orders, deliveries and returns",
     "stock.adjust": "Record documented stock adjustments",
     # Expenses & finance
