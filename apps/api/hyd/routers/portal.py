@@ -33,6 +33,7 @@ from hyd.models import (
     AccessGrant,
     ChangeOrder,
     ChangeOrderLine,
+    Client,
     ClientFeedback,
     ClientSession,
     DecisionRequest,
@@ -310,7 +311,8 @@ def _quote_out(db: Session, v: QuotationVersion, pr: Project) -> dict:
             else v.status, "valid_until": v.valid_until, "issued_at": v.issued_at, "row_version": v.row_version,
             "snapshot": client_safe(v.issued_snapshot), "has_pdf": v.document_media_id is not None,
             "allowed_actions": list(QUOTE_ACTIONS) if actionable else [],
-            "response": pick(resp, ["action", "note", "created_at", "staff_reply"]) if resp else None}
+            "response": pick(resp, ["action", "note", "requested_discount_percent", "created_at", "staff_reply"])
+            if resp else None}
 
 
 @router.get("/quotations")
@@ -347,6 +349,8 @@ class QuoteResponseIn(BaseModel):
     note: str | None = Field(default=None, max_length=4000)
     referenced_line_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
     proposed_total: Decimal | None = Field(default=None, ge=0)
+    # Asking for a discount is a correction request that names a percentage; it is not a fourth action.
+    requested_discount_percent: Decimal | None = Field(default=None, gt=0, lt=100, decimal_places=2)
     confirm: bool = False
 
 
@@ -362,6 +366,9 @@ def respond_quotation(vid: uuid.UUID, body: QuoteResponseIn, c: ClientCtx = Depe
     if db.scalar(select(QuotationResponse.id).where(QuotationResponse.version_id == v.id)):
         raise Conflict("already_responded", "A response was already recorded for this revision")
     pr = db.get(Project, v.project_id)
+    asked = body.requested_discount_percent
+    if asked is not None and body.action != "REQUEST_CORRECTION":
+        raise Validation("A discount is asked for as a correction", {"requested_discount_percent": "invalid"})
     if body.action == "APPROVE":
         if not body.confirm:
             raise Validation("Confirm that you approve this exact revision", {"confirm": "required"})
@@ -374,21 +381,26 @@ def respond_quotation(vid: uuid.UUID, body: QuoteResponseIn, c: ClientCtx = Depe
         if v.valid_until and v.valid_until < date.today():
             raise Validation("This quotation has expired; request a new quotation from the team",
                              code="quote_expired")
-        if not (body.note or "").strip():
+        if asked is None and not (body.note or "").strip():
             raise Validation("Describe what should change", {"note": "required"})
         valid_lines = {str(x) for x in (ln.get("id") for ln in v.issued_snapshot.get("lines", [])) if x}
         if any(str(x) not in valid_lines for x in body.referenced_line_ids):
             raise Validation("Referenced items do not belong to this quotation", {"referenced_line_ids": "invalid"})
         target = "correction_requested" if body.action == "REQUEST_CORRECTION" else "new_requested"
         advance("quotation", v, target, body.action.lower())
-        db.add(QuotationResponse(version_id=v.id, project_id=v.project_id, action=body.action, note=body.note,
-                                 proposed_total=body.proposed_total,
+        resp = QuotationResponse(id=uuid.uuid4(), version_id=v.id, project_id=v.project_id, action=body.action,
+                                 note=body.note, proposed_total=body.proposed_total, requested_discount_percent=asked,
                                  referenced_line_ids=[str(x) for x in body.referenced_line_ids],
                                  grant_id=c.grant.id, client_session_id=c.session.id,
-                                 document_sha256=v.document_sha256))
-        notify(db, users_with_permission(db, "quote.manage", pr.id), "quotation.client_request",
-               "Client requested a quotation change", body=body.note[:300], link="/quotations/requests",
-               project_id=pr.id)
+                                 document_sha256=v.document_sha256)
+        db.add(resp)
+        percent = f"{asked.normalize():f}%" if asked is not None else None
+        detail = " · ".join(x for x in (percent, db.get(Client, pr.client_id).name, v.issued_snapshot.get("number"),
+                                        (body.note or "").strip()[:200]) if x)
+        kind, title = (("quotation.discount_request", f"Client asked for a {percent} discount") if percent else
+                       ("quotation.client_request", "Client requested a quotation change"))
+        notify(db, users_with_permission(db, "quote.manage", pr.id) + users_with_permission(db, "quote.issue", pr.id),
+               kind, title, body=detail, link=f"/quotation-requests/{resp.id}", project_id=pr.id)
     try:
         db.flush()
     except IntegrityError as e:
@@ -519,7 +531,8 @@ def respond_decision(did: uuid.UUID, body: DecisionIn, c: ClientCtx = Depends(cl
         d.status = "approved" if body.decision == "approve" else "changes_requested"
         d.response_note, d.responded_at, d.grant_id = body.note, now, c.grant.id
         notify(db, users_with_permission(db, "design.manage", d.project_id), "decision.client_response",
-               f"Client responded: {d.title}", body=body.note, link=f"/projects/{d.project_id}/design",
+               f"Client responded: {d.title}", body=body.note,
+               link=f"/designs/{d.design_version_id}" if d.design_version_id else f"/decisions/{d.id}",
                project_id=d.project_id)
     if body.decision == "approve":
         db.add(AcceptanceRecord(project_id=d.project_id, kind="change_order" if d.kind == "change_order" else "design",
@@ -577,7 +590,7 @@ def send_feedback(body: FeedbackIn, c: ClientCtx = Depends(client), db: Session 
     db.flush()
     pr = db.get(Project, c.project_id)
     notify(db, [pr.manager_user_id] + users_with_permission(db, "projects.manage", pr.id), "client.feedback",
-           "New message from the client", body=body.message[:300], link=f"/projects/{pr.id}/client",
+           "New message from the client", body=body.message[:300], link=f"/client-messages/{f.id}",
            project_id=pr.id)
     audit(db, "client.feedback", "client_feedback", f.id, grant_id=c.grant.id, project_id=pr.id)
     db.commit()
@@ -596,7 +609,7 @@ def upload_reference(file: UploadFile = File(...), caption: str | None = Form(No
                      grant_id=c.grant.id, caption=caption)
     pr = db.get(Project, c.project_id)
     notify(db, [pr.manager_user_id] + users_with_permission(db, "design.manage", pr.id), "client.reference_upload",
-           "Client uploaded a reference photo", link=f"/projects/{pr.id}/photos", project_id=pr.id)
+           "Client uploaded a reference photo", link=f"/client-uploads/{m.id}", project_id=pr.id)
     audit(db, "client.reference_uploaded", "media", m.id, grant_id=c.grant.id, project_id=pr.id)
     db.commit()
     return {"id": str(m.id), "media": _media_ref(m.id), "caption": m.caption}

@@ -70,6 +70,7 @@ html[lang="hi"] body {
   .tag-bad { @apply bg-[#fae8e3] text-[#a24a39]; }
   .tag-info { @apply bg-[#e3edf5] text-[#365d7c]; }
   .muted { @apply text-xs text-muted; }
+  [data-found] { @apply rounded-lg bg-[#fff8e3] px-2.5 outline-2 outline-offset-2 outline-brand-deep; }
   .notice { @apply rounded-lg bg-[#fff2d0] px-3 py-2.5 text-xs text-[#6c531a]; }
   .data-table { @apply w-full border-collapse text-left text-xs; }
   .data-table th { @apply border-b border-line px-1.5 py-2.5 font-medium text-muted; }

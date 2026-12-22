@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { ActionButton, ACTIONS_ROW, DataTable, Grid, clean, useForm, type TabProps } from "@/components/project/common";
@@ -228,7 +229,8 @@ export function MeasurementsTab({ project }: TabProps) {
   const { t } = useI18n();
   const { can } = useSession();
   const list = useLoad((s) => api.get<Survey[]>(`/projects/${project.id}/surveys`, s), [project.id]);
-  const [sel, setSel] = useState<string | null>(null);
+  const linked = useSearchParams();
+  const [sel, setSel] = useState<string | null>(linked.get("kind") === "survey" ? linked.get("item") : null); // from a notification
   const [creating, setCreating] = useState<"blank" | "copy" | null>(null);
   const current = sel ?? list.data?.[list.data.length - 1]?.id ?? null;
   const detail = useLoad((s) => (current ? api.get<Survey>(`/surveys/${current}`, s) : Promise.resolve(null)), [current]);

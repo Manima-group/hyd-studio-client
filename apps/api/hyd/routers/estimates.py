@@ -201,7 +201,7 @@ def submit_estimate(eid: uuid.UUID, p: Principal = Depends(principal), db: Sessi
     advance("estimate", e, "submitted", "submit")
     e.submitted_by = p.id
     notify(db, users_with_permission(db, "estimate.approve", e.project_id), "estimate.submitted",
-           f"Estimate v{e.version} awaiting approval", link=f"/projects/{e.project_id}/estimates",
+           f"Estimate v{e.version} awaiting approval", link=f"/estimates/{e.id}",
            project_id=e.project_id, exclude=p.id)
     audit(db, "estimate.submitted", "estimate", e.id, actor=p, authority=authority, project_id=e.project_id)
     db.commit()
@@ -323,7 +323,7 @@ def propose_budget(pid: uuid.UUID, body: BudgetIn, p: Principal = Depends(princi
     p.require("costing.view", project_id=pid)
     b = _create_budget(db, p, pid, body.total, body.allocations, kind="revised", reason=body.reason)
     notify(db, users_with_permission(db, "estimate.approve", pid), "budget.proposed", "Revised budget proposed",
-           link=f"/projects/{pid}/finance", project_id=pid, exclude=p.id)
+           link=f"/budgets/{b.id}", project_id=pid, exclude=p.id)
     audit(db, "budget.proposed", "budget", b.id, actor=p, authority=authority, project_id=pid, total=body.total)
     db.commit()
     return budget_out(db, b)
@@ -522,7 +522,7 @@ def estimate_co(cid: uuid.UUID, body: ChangeOrderIn, p: Principal = Depends(prin
     advance("change_order", co, "impact_estimated", "estimate")
     co.estimated_by = p.id
     notify(db, users_with_permission(db, "changeorder.approve", co.project_id), "change_order.review",
-           f"{co.number} awaiting owner review", link=f"/projects/{co.project_id}/change-orders",
+           f"{co.number} awaiting owner review", link=f"/change-orders/{co.id}",
            project_id=co.project_id, exclude=p.id)
     audit(db, "change_order.estimated", "change_order", co.id, actor=p, authority=authority, project_id=co.project_id,
           net=co.net_impact, days=co.schedule_impact_days)

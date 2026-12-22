@@ -728,7 +728,7 @@ def submit_daily(pid: uuid.UUID, body: DailyIn, p: Principal = Depends(principal
     db.add(r)
     db.flush()
     notify(db, users_with_permission(db, "updates.publish", pid), "daily_report.submitted",
-           f"Daily report {body.report_date}", link=f"/projects/{pid}/updates", project_id=pid, exclude=p.id)
+           f"Daily report {body.report_date}", link=f"/daily-reports/{r.id}", project_id=pid, exclude=p.id)
     audit(db, "daily_report.submitted", "daily_report", r.id, actor=p, authority=authority, project_id=pid)
     db.commit()
     return dump(r)

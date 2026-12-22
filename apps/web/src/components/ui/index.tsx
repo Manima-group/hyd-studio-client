@@ -46,9 +46,10 @@ export function Metric({ label, value, hint }: { label: string; value: ReactNode
   );
 }
 
-export function Line({ title, hint, right }: { title: ReactNode; hint?: ReactNode; right?: ReactNode }) {
+/** `item` is the id of the record in this row, so that a notification about it can lead here. */
+export function Line({ title, hint, right, item }: { title: ReactNode; hint?: ReactNode; right?: ReactNode; item?: string }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line py-2.5 last:border-b-0">
+    <div data-row data-item={item} className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line py-2.5 last:border-b-0">
       <div className="min-w-0 flex-1 basis-40">
         <strong className="block text-[13px] font-semibold break-words">{title}</strong>
         {hint ? <span className="muted">{hint}</span> : null}

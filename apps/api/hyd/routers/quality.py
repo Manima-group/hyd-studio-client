@@ -189,10 +189,11 @@ def create_snag(pid: uuid.UUID, body: SnagIn, p: Principal = Depends(principal),
     s = Snag(project_id=pid, created_by=p.id, **data)
     if body.assignee_id:
         s.status = "assigned"
-        notify(db, [body.assignee_id], "snag.assigned", f"Snag assigned: {body.defect_type}",
-               link=f"/projects/{pid}/quality", project_id=pid)
     db.add(s)
     db.flush()
+    if s.status == "assigned":
+        notify(db, [s.assignee_id], "snag.assigned", f"Snag assigned: {s.defect_type}", link=f"/snags/{s.id}",
+               project_id=pid)
     audit(db, "snag.created", "snag", s.id, actor=p, authority=authority, project_id=pid, mandatory=s.mandatory)
     db.commit()
     return dump(s)
@@ -211,7 +212,7 @@ def assign_snag(sid: uuid.UUID, body: SnagAssign, p: Principal = Depends(princip
         advance("snag", s, "assigned", "assign")
     s.assignee_id, s.due_date = body.assignee_id, body.due_date or s.due_date
     notify(db, [body.assignee_id], "snag.assigned", f"Snag assigned: {s.defect_type}",
-           link=f"/projects/{s.project_id}/quality", project_id=s.project_id)
+           link=f"/snags/{s.id}", project_id=s.project_id)
     audit(db, "snag.assigned", "snag", s.id, actor=p, authority=authority, project_id=s.project_id)
     db.commit()
     return dump(s)
@@ -231,7 +232,7 @@ def correct_snag(sid: uuid.UUID, body: SnagCorrect, p: Principal = Depends(princ
     s.correction_note, s.corrected_by = body.note, p.id
     s.evidence_media_ids = list(s.evidence_media_ids) + _evidence(db, s.project_id, body.evidence_media_ids)
     notify(db, users_with_permission(db, "quality.verify", s.project_id), "snag.corrected",
-           f"Snag ready for verification: {s.defect_type}", link=f"/projects/{s.project_id}/quality",
+           f"Snag ready for verification: {s.defect_type}", link=f"/snags/{s.id}",
            project_id=s.project_id, exclude=p.id)
     audit(db, "snag.corrected", "snag", s.id, actor=p, authority=authority, project_id=s.project_id)
     db.commit()
@@ -258,7 +259,7 @@ def verify_snag(sid: uuid.UUID, body: SnagVerify, p: Principal = Depends(princip
         s.correction_note = f"{s.correction_note or ''}\nReturned: {body.note}".strip()
         if s.assignee_id:
             notify(db, [s.assignee_id], "snag.returned", f"Snag returned: {s.defect_type}", body=body.note,
-                   link=f"/projects/{s.project_id}/quality", project_id=s.project_id)
+                   link=f"/snags/{s.id}", project_id=s.project_id)
     audit(db, "snag.verified" if body.accepted else "snag.returned", "snag", s.id, actor=p, authority=authority,
           project_id=s.project_id)
     db.commit()

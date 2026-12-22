@@ -394,7 +394,7 @@ def record_payment(pid: uuid.UUID, body: PaymentIn, p: Principal = Depends(princ
             raise Validation("Allocation exceeds the invoice balance", code="allocation_exceeds_balance")
         db.add(PaymentAllocation(payment_id=pay.id, invoice_id=inv.id, amount=a.amount))
     notify(db, users_with_permission(db, "payments.verify", pid), "payment.recorded", "Payment awaiting verification",
-           link=f"/projects/{pid}/payments", project_id=pid, exclude=p.id)
+           link=f"/payments/{pay.id}", project_id=pid, exclude=p.id)
     audit(db, "payment.recorded", "payment", pay.id, actor=p, authority=authority, project_id=pid, amount=body.amount,
           method=body.method, duplicate_warning=dup)
     out = payment_out(db, pay)
@@ -494,7 +494,7 @@ def request_reversal(pay_id: uuid.UUID, body: ReasonIn, p: Principal = Depends(p
     advance("payment", pay, "reversal_pending", "request reversal")
     pay.reversal_reason, pay.reversal_requested_by = body.reason, p.id
     notify(db, users_with_permission(db, "payments.verify", pay.project_id), "payment.reversal_requested",
-           "Payment reversal awaiting approval", link=f"/projects/{pay.project_id}/payments",
+           "Payment reversal awaiting approval", link=f"/payments/{pay.id}",
            project_id=pay.project_id, exclude=p.id)
     audit(db, "payment.reversal_requested", "payment", pay.id, actor=p, authority=authority,
           project_id=pay.project_id, reason=body.reason)
@@ -736,7 +736,7 @@ def submit_bill(bid: uuid.UUID, p: Principal = Depends(principal), db: Session =
     advance("bill", b, "submitted", "submit")
     _flag_duplicates(db, b)
     notify(db, users_with_permission(db, "bills.verify", b.project_id), "bill.submitted", "Bill awaiting verification",
-           link=f"/projects/{b.project_id}/bills", project_id=b.project_id, exclude=p.id)
+           link=f"/bills/{b.id}", project_id=b.project_id, exclude=p.id)
     audit(db, "bill.submitted", "bill", b.id, actor=p, authority=authority, project_id=b.project_id,
           duplicate_flags=b.duplicate_flags)
     db.commit()
@@ -751,7 +751,7 @@ def verify_bill(bid: uuid.UUID, p: Principal = Depends(principal), db: Session =
     advance("bill", b, "project_verified", "verify")
     b.project_verified_by = p.id
     notify(db, users_with_permission(db, "bills.review", b.project_id), "bill.verified", "Bill ready for accounts review",
-           link=f"/projects/{b.project_id}/bills", project_id=b.project_id, exclude=p.id)
+           link=f"/bills/{b.id}", project_id=b.project_id, exclude=p.id)
     audit(db, "bill.project_verified", "bill", b.id, actor=p, authority=authority, project_id=b.project_id)
     db.commit()
     return bill_out(db, b)
@@ -764,7 +764,7 @@ def review_bill(bid: uuid.UUID, p: Principal = Depends(principal), db: Session =
     advance("bill", b, "accounts_reviewed", "review")
     b.accounts_reviewed_by = p.id
     notify(db, users_with_permission(db, "bills.approve", b.project_id), "bill.reviewed", "Bill awaiting approval",
-           link=f"/projects/{b.project_id}/bills", project_id=b.project_id, exclude=p.id)
+           link=f"/bills/{b.id}", project_id=b.project_id, exclude=p.id)
     audit(db, "bill.accounts_reviewed", "bill", b.id, actor=p, authority=authority, project_id=b.project_id)
     db.commit()
     return bill_out(db, b)
@@ -792,7 +792,7 @@ def return_bill(bid: uuid.UUID, body: ReasonIn, p: Principal = Depends(principal
     advance("bill", b, "returned", "return")
     b.return_reason = body.reason
     notify(db, [b.submitted_by], "bill.returned", "Bill returned for correction", body=body.reason,
-           link=f"/projects/{b.project_id}/bills", project_id=b.project_id)
+           link=f"/bills/{b.id}", project_id=b.project_id)
     audit(db, "bill.returned", "bill", b.id, actor=p, authority=authority, project_id=b.project_id, reason=body.reason)
     db.commit()
     return bill_out(db, b)

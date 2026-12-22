@@ -55,7 +55,7 @@ export function TicketLine({ ticket, onChange }: { ticket: Ticket; onChange: () 
   const allowed = (NEXT[ticket.status] ?? []).filter((s) => manager || (["in_progress", "resolved"].includes(s) && ticket.assignee_id === me?.id));
   return (
     <>
-      <Line title={<>{ticket.number} · {ticket.title}{ticket.project_code ? <span className="muted"> · {ticket.project_code}</span> : null}</>}
+      <Line item={ticket.id} title={<>{ticket.number} · {ticket.title}{ticket.project_code ? <span className="muted"> · {ticket.project_code}</span> : null}</>}
         hint={<>{fmtDateTime(ticket.created_at, locale)}{ticket.raised_by_grant ? ` · ${t("service.raised_by_client")}` : ""}
           {ticket.scheduled_for ? ` · ${t("service.visit")}: ${fmtDateTime(ticket.scheduled_for, locale)}` : ""}
           {ticket.description ? <span className="block">{ticket.description}</span> : null}

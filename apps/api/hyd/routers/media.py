@@ -181,7 +181,7 @@ def _request_publication(db: Session, p: Principal, pid: uuid.UUID, media_id, ki
     db.add(pub)
     db.flush()
     notify(db, users_with_permission(db, "updates.publish", pid), "publication.requested",
-           "Client update awaiting approval", link=f"/projects/{pid}/photos", project_id=pid, exclude=p.id)
+           "Client update awaiting approval", link=f"/publications/{pub.id}", project_id=pid, exclude=p.id)
     return pub
 
 
@@ -256,7 +256,7 @@ def return_publication(pub_id: uuid.UUID, body: ReasonIn, p: Principal = Depends
     pub.withdrawn_reason = body.reason
     if pub.requested_by:
         notify(db, [pub.requested_by], "publication.returned", "Client update returned", body=body.reason,
-               link=f"/projects/{pub.project_id}/photos", project_id=pub.project_id)
+               link=f"/publications/{pub.id}", project_id=pub.project_id)
     audit(db, "publication.returned", "publication", pub.id, actor=p, authority=authority,
           project_id=pub.project_id, reason=body.reason)
     db.commit()

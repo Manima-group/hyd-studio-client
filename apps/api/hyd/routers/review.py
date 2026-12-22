@@ -178,22 +178,24 @@ def _quotation(db, p, o: QuotationVersion) -> Sheet:
     s.fact("site", snap["site_label"])
     s.fact("quote_date", snap["quote_date"], "date")
     s.fact("valid_until", snap["valid_until"], "date")
-    s.fact("discount", totals.get("discount") if Decimal(totals.get("discount") or 0) else None, "money")
+    if totals.get("original_total"):
+        s.fact("original_price", totals["original_total"], "money")
+        s.fact("discount_percent", totals["discount_percent"], "percent")
+        s.fact("discount", totals["saved"], "money")
     s.fact("fees", totals.get("fees") if Decimal(totals.get("fees") or 0) else None, "money")
     s.fact("net", totals["net"], "money")
     s.fact("tax", totals["tax"], "money")
     s.fact("total", totals["total"], "money")
-    s.rows([("group", "text"), ("description", "text"), ("quantity", "qty"), ("unit", "unit"), ("rate", "money"),
-            ("total", "money")],
+    s.rows([("group", "text"), ("description", "text"), ("dimensions", "text"), ("quantity", "qty"),
+            ("unit", "unit"), ("rate", "money"), ("total", "money")],
            ((ln["group_name"], " · ".join(x for x in (ln["description"], ln["specification"], ln["brand"]) if x),
-             ln["quantity"], ln["unit"], ln["rate"], ln["computed"]["total"]) for ln in snap["lines"]))
+             ln["dimensions"], ln["quantity"], ln["unit"], ln["rate"], ln["computed"]["total"]) for ln in snap["lines"]))
     for key in ("timeline_text", "terms", "exclusions", "warranty_text", "notes"):
         s.note(key, snap[key])
     if o.status in ("draft", "review") and snap.get("warnings"):
         s.warnings.append("tax_incomplete")
     s.person("sent_by", o.prepared_by)
     s.person("issued_by", o.issued_by, o.issued_at)
-    s.media_ids = [ln["image_media_id"] for ln in snap["lines"] if ln.get("image_media_id")]
     return s
 
 
@@ -205,6 +207,8 @@ def _quotation_request(db, p, o: QuotationResponse) -> Sheet:
     s.person("recorded_by", o.recorded_by, o.created_at)
     s.person("handled_by", o.handled_by, o.handled_at)
     s.facts.insert(0, {"key": "request", "value": o.action, "type": "quote_action"})
+    if o.requested_discount_percent is not None:
+        s.facts.insert(1, {"key": "asked_discount", "value": o.requested_discount_percent, "type": "percent"})
     s.fact("proposed_total", o.proposed_total, "money")
     s.notes = [{"key": k, "value": x} for k, x in (("client_note", o.note), ("reply", o.staff_reply)) if x]
     s.media_ids = [o.evidence_media_id]

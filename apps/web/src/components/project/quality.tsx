@@ -159,7 +159,7 @@ function HandoverPanel({ project, reload }: TabProps) {
   const h = res.data;
   const finalized = h.status === "finalized";
   return (
-    <Panel title={t("quality.handover")} actions={<div className={ACTIONS_ROW}>
+    <Panel title={<span data-item="handover">{t("quality.handover")}</span>} actions={<div className={ACTIONS_ROW}>
       <StatusTag status={h.status} />
       {h.package_media_id ? <a className="btn-secondary min-h-8 px-2.5 text-xs" href={`/api/v1/projects/${project.id}/handover/package`} target="_blank" rel="noreferrer">{t("quality.handover_pdf")}</a> : null}
     </div>}>

@@ -4222,18 +4222,6 @@
             "title": "Group Name",
             "type": "string"
           },
-          "image_media_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Image Media Id"
-          },
           "is_package": {
             "default": false,
             "title": "Is Package",
@@ -4399,6 +4387,22 @@
             "maxItems": 200,
             "title": "Referenced Line Ids",
             "type": "array"
+          },
+          "requested_discount_percent": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Discount Percent"
           },
           "row_version": {
             "title": "Row Version",
@@ -4601,6 +4605,40 @@
           "approve"
         ],
         "title": "ReversalDecision",
+        "type": "object"
+      },
+      "ReviseIn": {
+        "properties": {
+          "discount_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Percent"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply"
+          }
+        },
+        "title": "ReviseIn",
         "type": "object"
       },
       "RevokeIn": {
@@ -17092,7 +17130,7 @@
     },
     "/api/v1/quotation-requests": {
       "get": {
-        "description": "Client correction / new-quotation requests for the issuer to act on.",
+        "description": "Discount, correction and new-quotation requests from clients, for the issuer to act on.",
         "operationId": "inbox_api_v1_quotation_requests_get",
         "parameters": [
           {
@@ -17778,6 +17816,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReviseIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "content": {

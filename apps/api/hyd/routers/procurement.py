@@ -222,7 +222,7 @@ def create_mr(pid: uuid.UUID, body: MRIn, p: Principal = Depends(principal), db:
     db.flush()
     notify(db, request_approvers(db, mr), "material_request.created",
            f"Request to approve: {mr.number}", body=f"{p.user.display_name} · {_mr_summary(db, mr)}",
-           link=f"/projects/{pid}/materials", project_id=pid, exclude=p.id)
+           link=f"/materials/requests/{mr.id}", project_id=pid, exclude=p.id)
     audit(db, "material_request.created", "material_request", mr.id, actor=p, authority=authority, project_id=pid)
     db.commit()
     return mr_out(db, mr, p)
@@ -256,7 +256,7 @@ def decide_mr(mid: uuid.UUID, body: MRDecision, p: Principal = Depends(principal
             ln.approved_quantity = q
         notify(db, users_with_permission(db, "procurement.manage", pid), "material_request.to_order",
                f"Approved, ready to order: {mr.number}", body=f"{mr.number} · {_mr_summary(db, mr)}",
-               link=f"/projects/{pid}/materials", project_id=pid, exclude=p.id)
+               link=f"/materials/requests/{mr.id}", project_id=pid, exclude=p.id)
     elif body.decision == "reject":
         authority = p.require("materials.validate", "materials.approve", project_id=pid)
         if not body.note:
@@ -268,7 +268,7 @@ def decide_mr(mid: uuid.UUID, body: MRDecision, p: Principal = Depends(principal
     mr.decision_note = body.note
     notify(db, [mr.requested_by], f"material_request.{mr.status}", f"Request {mr.status}: {mr.number}",
            body=" · ".join(x for x in (mr.number, _mr_summary(db, mr), body.note) if x),
-           link=f"/projects/{pid}/materials", project_id=pid, exclude=p.id)
+           link=f"/materials/requests/{mr.id}", project_id=pid, exclude=p.id)
     audit(db, f"material_request.{body.decision}", "material_request", mr.id, actor=p, authority=authority,
           project_id=pid, **({"need_verified": True} if body.decision == "approve" else {}))
     db.commit()

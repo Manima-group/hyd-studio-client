@@ -346,6 +346,7 @@ class QuotationResponse(Entity, Base):
     action: Mapped[str] = string(30, nullable=False)
     note: Mapped[str | None] = text()
     proposed_total: Mapped[Decimal | None] = mapped_column(MONEY)
+    requested_discount_percent: Mapped[Decimal | None] = mapped_column(RATE)  # asked for on the whole quotation
     referenced_line_ids: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
     grant_id: Mapped[uuid.UUID | None] = fk("access_grants.id", index=False)
     client_session_id: Mapped[uuid.UUID | None] = fk("client_sessions.id", index=False)
@@ -359,6 +360,9 @@ class QuotationResponse(Entity, Base):
     __table_args__ = (
         CheckConstraint("action in ('APPROVE','REQUEST_CORRECTION','REQUEST_NEW_QUOTATION')", name="action"),
         CheckConstraint("proposed_total IS NULL OR proposed_total >= 0", name="proposed"),
+        CheckConstraint("requested_discount_percent IS NULL OR "
+                        "(requested_discount_percent > 0 AND requested_discount_percent < 100)",
+                        name="requested_discount"),
         Index("uq_one_response_per_version", "version_id", unique=True),
     )
 

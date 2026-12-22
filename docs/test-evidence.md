@@ -27,6 +27,7 @@ Run on 2026-12-17 in the development container (Linux, Python 3.13 venv, Node 22
 - Language switch to Telugu translates navigation.
 - A worker sees no Finance link and Settings answers "no permission".
 - Portal shows no project or client data before the code is verified; wrong code refused; right code opens the project; no reject button.
+- A client asks for a 10% discount; the owner is led to the request from the notification, revises with a percentage, and the client sees the original price crossed out, the discount and the final price.
 - Staff issue a package quotation; the client sees exactly three choices, approval needs the confirmation tick, and the response is recorded.
 
 ## Not yet evidenced

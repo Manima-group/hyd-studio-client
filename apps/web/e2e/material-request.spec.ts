@@ -29,7 +29,9 @@ test("a request from the project manager goes to the administrator, who checks t
 
   await signIn(page);
   await page.goto("/notifications");
-  await expect(page.getByText(`${item} 10 nos`)).toBeVisible();
+  await page.getByText(`${item} 10 nos`).click();
+  await expect(page.locator("[data-found]")).toContainText(item);
+  await expect(page.locator("[data-found]").getByRole("button", { name: "Check and approve" })).toBeInViewport();
   await page.goto("/materials");
   const row = page.locator("div").filter({ hasText: item }).filter({ has: page.getByRole("button", { name: "Check and approve" }) }).last();
   await shot(page, `${info.project.name}-mat-2-admin`);

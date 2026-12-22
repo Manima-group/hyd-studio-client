@@ -52,6 +52,7 @@ from hyd.models import (
     WorkUpdate,
 )
 from hyd.routers.finance import finance_summary
+from hyd.routers.quotes import client_requests
 from hyd.services.enquiry_flow import PRIORITY_RANK, TODO_VISIT, approvers, day_bounds, visit_client, visit_order, visit_out
 from hyd.services.material_requests import WAITING, request_approvers
 from hyd.services.site_location import directions_url
@@ -171,6 +172,8 @@ def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
             "open_exceptions": db.scalar(select(func.count()).select_from(AttendanceException).where(
                 AttendanceException.project_id.in_(att_ids), AttendanceException.status == "open")),
         }
+    if _scoped_projects(db, p, "quote.manage") or _scoped_projects(db, p, "quote.issue"):
+        out["quotation_requests"] = client_requests(db, p)
     out["my"] = {
         "tasks_open": db.scalar(select(func.count()).select_from(Task).where(
             Task.assignee_id == p.id, Task.status.not_in(["verified"]))),
@@ -203,6 +206,11 @@ class Queued:
                 "link": self.link(obj), "since": obj.created_at}
 
 
+def _request_label(o: QuotationResponse) -> str:
+    asked = o.requested_discount_percent
+    return f"{asked.normalize():f}% discount" if asked is not None else o.action.replace("_", " ").title()
+
+
 def _bill_label(o: ExpenseBill) -> str:
     return f"Bill {o.bill_number or ''} {o.vendor_name or ''}".strip()
 
@@ -218,9 +226,9 @@ QUEUES = [
            lambda o: f"Quotation revision {o.revision}", lambda o: f"/quotations/{o.id}", ("prepared_by",)),
     Queued("quote.manage", QuotationResponse, and_(QuotationResponse.action != "APPROVE",
                                                          QuotationResponse.handled_at.is_(None)),
-           "quotation_request", lambda o: o.action.replace("_", " ").title(), lambda o: "/quotations/requests"),
+           "quotation_request", _request_label, lambda o: f"/quotation-requests/{o.id}"),
     Queued("design.publish", DesignVersion, DesignVersion.status == "review", "design",
-           lambda o: f"Design v{o.version}", lambda o: f"/designs/{o.design_id}", ("created_by",)),
+           lambda o: f"Design v{o.version}", lambda o: f"/designs/{o.id}", ("created_by",)),
     Queued("changeorder.approve", ChangeOrder, ChangeOrder.status == "impact_estimated", "change_order",
            lambda o: f"{o.number} · {o.title}", lambda o: f"/change-orders/{o.id}",
            ("requested_by", "estimated_by")),
@@ -247,12 +255,12 @@ QUEUES = [
            "attendance_exception", lambda o: f"Attendance: {o.kind.replace('_', ' ')}",
            lambda o: f"/attendance/exceptions/{o.id}", ("user_id",)),
     Queued("updates.publish", Publication, Publication.status == "pending", "publication",
-           lambda o: o.title or "Client update", lambda o: f"/projects/{o.project_id}/photos", (), "requested_by"),
+           lambda o: o.title or "Client update", lambda o: f"/publications/{o.id}", (), "requested_by"),
     Queued("updates.publish", DailyReport, DailyReport.status == "submitted", "daily_report",
-           lambda o: f"Daily report {o.report_date}", lambda o: f"/projects/{o.project_id}/updates",
+           lambda o: f"Daily report {o.report_date}", lambda o: f"/daily-reports/{o.id}",
            ("author_id",)),
     Queued("quality.verify", Snag, Snag.status == "corrected", "snag",
-           lambda o: f"Snag: {o.defect_type}", lambda o: f"/projects/{o.project_id}/quality", ("corrected_by",)),
+           lambda o: f"Snag: {o.defect_type}", lambda o: f"/snags/{o.id}", ("corrected_by",)),
 ]
 
 

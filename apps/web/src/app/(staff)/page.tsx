@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
+import { QuoteRequests, type QuoteRequest } from "@/components/project/quotations";
 import { VisitLine, type Visit } from "@/components/visits";
 import { Directions } from "@/components/site-location";
 import { ErrorNote, Line, Loading, Metric, PageHead, Panel, Progress, StatusTag, useLoad, Empty } from "@/components/ui";
@@ -19,6 +21,7 @@ type Dash = {
   metrics: { active_projects: number; delayed_projects: number; open_enquiries?: number; followups_due?: number };
   finance?: { outstanding: string; overdue: string; collected_this_month: string; payments_pending_verification: number; contract_value: string };
   attendance?: { checked_in_now: number; sessions_today: number; open_exceptions: number };
+  quotation_requests?: QuoteRequest[];
   visits?: { today: Visit[]; to_decide: Visit[] };
   my: { tasks_open: number; tasks_overdue: number; approvals: number; todo: Todo[]; upcoming_visits: Visit[] };
 };
@@ -26,6 +29,7 @@ type Dash = {
 export default function Dashboard() {
   const { t, locale } = useI18n();
   const { me } = useSession();
+  const router = useRouter();
   const { data, error, loading, reload } = useLoad((s) => api.get<Dash>("/dashboard", s), []);
   if (loading && !data) return <Loading />;
   if (error) return <ErrorNote error={error} onRetry={reload} />;
@@ -47,6 +51,8 @@ export default function Dashboard() {
             hint={t("dashboard.exceptions_n", { n: data.attendance.open_exceptions })} />
         ) : null}
       </div>
+      {data.quotation_requests?.length ? <QuoteRequests items={data.quotation_requests} onChange={reload}
+        onRevised={(r, id) => router.push(`/projects/${r.project_id}?tab=quotations&item=${id}&kind=quotation`)} /> : null}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Panel title={t("dashboard.todo")} className={data.visits ? "" : "lg:col-span-2"}>
           {data.my.todo.length === 0 ? <Empty>{t("dashboard.todo_none")}</Empty> : data.my.todo.map((x) => (

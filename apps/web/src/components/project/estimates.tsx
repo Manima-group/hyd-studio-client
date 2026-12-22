@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, DataTable, Grid, clean, useForm, type TabProps } from "@/components/project/common";
@@ -120,7 +121,8 @@ export function EstimatesTab({ project, reload }: TabProps) {
   const { run, busy } = useAction();
   const list = useLoad((s) => api.get<Estimate[]>(`/projects/${project.id}/estimates`, s), [project.id]);
   const surveys = useLoad((s) => api.get<Survey[]>(`/projects/${project.id}/surveys`, s).catch(() => []), [project.id]);
-  const [sel, setSel] = useState<string | null>(null);
+  const linked = useSearchParams();
+  const [sel, setSel] = useState<string | null>(linked.get("kind") === "estimate" ? linked.get("item") : null); // from a notification
   const [editing, setEditing] = useState<ELine | "new" | "settings" | null>(null);
   const [source, setSource] = useState("");
   if (list.error) return <ErrorNote error={list.error} onRetry={list.reload} />;
