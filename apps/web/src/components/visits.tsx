@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import type { Media } from "@/components/project/common";
+import { Directions } from "@/components/site-location";
 import { Button, Line, SelectField, StatusTag, TextArea, TextField, useAction } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDateTime, qty } from "@/lib/format";
@@ -14,7 +15,7 @@ export type Visit = {
   address: string | null; status: string; notes: string | null; started_at: string | null; client_decision: string | null;
   client_decision_at: string | null; closed_at: string | null; outcome: string | null; client_name: string; client_phone: string | null;
   assignee_name: string | null; requirements: string | null; enquiry_status: string | null; photo_count: number; measurement_count: number;
-  overdue: boolean; start_latitude: number | null; start_longitude: number | null; start_accuracy_m: number | null; submitted_at: string | null;
+  overdue: boolean; directions_url: string | null; start_latitude: number | null; start_longitude: number | null; start_accuracy_m: number | null; submitted_at: string | null;
   reviewer_name: string | null; reviewed_at: string | null; review_note: string | null;
 };
 export type Measurement = {
@@ -58,7 +59,7 @@ export function VisitLine({ visit: v, showAssignee, href }: { visit: Visit; show
   if (v.status === "completed" || v.status === "submitted") facts.push(t("visits.photos_n", { n: v.photo_count }), t("visits.rooms_n", { n: v.measurement_count }));
   else if (v.address) facts.push(v.address);
   return (
-    <Line title={<Link className="hover:underline" href={href ?? `/visits/${v.id}`}>{v.client_name}</Link>} hint={facts.join(" · ")}
+    <Line title={<Link className="hover:underline" href={href ?? `/visits/${v.id}`}>{v.client_name}</Link>} hint={<>{facts.join(" · ")}{["scheduled", "in_progress"].includes(v.status) && v.directions_url ? <span className="mt-1.5 block"><Directions href={v.directions_url} label={v.client_name} small /></span> : null}</>}
       right={<div className="grid justify-items-end gap-1"><StatusTag status={v.status} />
         {v.overdue ? <StatusTag status="overdue" /> : null}
         {v.priority !== "normal" && ["scheduled", "in_progress"].includes(v.status) ? <span className="tag-warn">{t(`priority.${v.priority}`)}</span> : null}</div>} />

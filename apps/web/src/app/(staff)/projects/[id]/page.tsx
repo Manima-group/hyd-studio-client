@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, type ComponentType } from "react";
 
 import { ErrorNote, Loading, PageHead, StatusTag, Tabs, useLoad } from "@/components/ui";
+import { Directions } from "@/components/site-location";
 import type { TabProps } from "@/components/project/common";
 import { AccessTab } from "@/components/project/access";
 import { AttendanceTab } from "@/components/project/attendance";
@@ -63,7 +64,7 @@ export default function ProjectWorkspace() {
     <>
       <PageHead title={`${p.code} · ${p.title}`}
         subtitle={<><Link href="/projects" className="underline">{t("projects.title")}</Link> · {p.client_name}</>}
-        actions={<StatusTag status={p.status} />} />
+        actions={<><Directions href={p.directions_url} /><StatusTag status={p.status} /></>} />
       <Tabs tabs={visible.map((tab) => ({ id: tab.id, label: t(`project_tabs.${tab.id}`) }))} active={active.id}
         onChange={(tab) => router.replace(`/projects/${id}?tab=${tab}`, { scroll: false })} />
       <Active project={p} reload={res.reload} />

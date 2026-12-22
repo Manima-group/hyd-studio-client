@@ -6,6 +6,7 @@ from hyd.models._types import (
     QTY,
     Decimal,
     Mapped,
+    SiteLocated,
     datetime,
     fk,
     mapped_column,
@@ -44,7 +45,7 @@ class Property(Entity, Base):
     notes: Mapped[str | None] = text()
 
 
-class Enquiry(Entity, Base):
+class Enquiry(SiteLocated, Entity, Base):
     __tablename__ = "enquiries"
     client_id: Mapped[uuid.UUID] = fk("clients.id", nullable=False)
     property_id: Mapped[uuid.UUID | None] = fk("properties.id")

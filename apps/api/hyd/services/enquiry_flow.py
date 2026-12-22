@@ -20,6 +20,7 @@ from hyd.core.serialize import dump
 from hyd.core.workflow import advance
 from hyd.db import utcnow
 from hyd.models import Client, Enquiry, MediaAsset, Project, Room, SiteVisit, SiteVisitMeasurement, User
+from hyd.services.site_location import directions_url
 
 OPEN_VISIT = ("scheduled", "in_progress", "submitted")
 TODO_VISIT = ("scheduled", "in_progress")  # still waiting on the visitor
@@ -134,7 +135,9 @@ def visit_out(db: Session, v: SiteVisit, *, detail: bool = False) -> dict:
     client = visit_client(db, v)
     e = db.get(Enquiry, v.enquiry_id) if v.enquiry_id else None
     photos, rooms = visit_counts(db, v)
-    out = dump(v, client_name=client.name, client_phone=client.phone, assignee_name=_name(db, v.assigned_user_id),
+    site = e or db.get(Project, v.project_id)
+    out = dump(v, directions_url=directions_url(site, v.address),
+               client_name=client.name, client_phone=client.phone, assignee_name=_name(db, v.assigned_user_id),
                reviewer_name=_name(db, v.reviewed_by),
                requirements=e.requirements if e else None, enquiry_status=e.status if e else None,
                photo_count=photos, measurement_count=rooms,

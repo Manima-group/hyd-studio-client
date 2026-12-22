@@ -1519,6 +1519,30 @@
             ],
             "title": "Requirements"
           },
+          "site_address": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Address"
+          },
+          "site_location": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Location"
+          },
           "source": {
             "anyOf": [
               {
@@ -4976,6 +5000,36 @@
           "text"
         ],
         "title": "ShareIn",
+        "type": "object"
+      },
+      "SiteLocationIn": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          }
+        },
+        "title": "SiteLocationIn",
         "type": "object"
       },
       "SnagAssign": {
@@ -9615,6 +9669,58 @@
           }
         },
         "summary": "Convert Enquiry",
+        "tags": [
+          "crm"
+        ]
+      }
+    },
+    "/api/v1/enquiries/{eid}/site-location": {
+      "put": {
+        "description": "The exact place of the lead's site. Everyone who carries out its visits gets directions to it.",
+        "operationId": "set_enquiry_location_api_v1_enquiries__eid__site_location_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteLocationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Enquiry Location",
         "tags": [
           "crm"
         ]
@@ -15662,6 +15768,58 @@
         "summary": "Create Ticket",
         "tags": [
           "quality"
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/site-location": {
+      "put": {
+        "description": "The exact place of the site. Everyone on the project gets directions to it.",
+        "operationId": "set_project_location_api_v1_projects__pid__site_location_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteLocationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Project Location",
+        "tags": [
+          "projects"
         ]
       }
     },

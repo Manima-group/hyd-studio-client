@@ -42,6 +42,7 @@ from hyd.models import (
     User,
     WorkUpdate,
 )
+from hyd.services.site_location import SiteLocationIn, directions_url, set_location
 
 router = APIRouter(tags=["projects"])
 
@@ -53,7 +54,7 @@ def project_out(db: Session, pr: Project, p: Principal) -> dict:
     mgr = db.get(User, pr.manager_user_id) if pr.manager_user_id else None
     exclude = set() if p.has("finance.view", pr.id) else {"contract_value", "contract_net", "contract_tax"}
     return dump(pr, exclude=exclude, client_name=c.name if c else None,
-                manager_name=mgr.display_name if mgr else None)
+                manager_name=mgr.display_name if mgr else None, directions_url=directions_url(pr))
 
 
 # ---------------------------------------------------------------- projects
@@ -135,6 +136,19 @@ def update_project(pid: uuid.UUID, body: ProjectPatch, p: Principal = Depends(pr
     for k, v in data.items():
         setattr(pr, k, v)
     audit(db, "project.updated", "project", pr.id, actor=p, authority=authority, project_id=pr.id, changes=data)
+    db.commit()
+    return project_out(db, pr, p)
+
+
+@router.put("/projects/{pid}/site-location")
+def set_project_location(pid: uuid.UUID, body: SiteLocationIn, p: Principal = Depends(principal),
+                         db: Session = Depends(get_db)):
+    """The exact place of the site. Everyone on the project gets directions to it."""
+    authority = ensure_project(db, p, pid, "projects.manage")
+    pr = db.get(Project, pid)
+    set_location(pr, body.location)
+    pr.site_address = body.address
+    audit(db, "project.site_location_set", "project", pr.id, actor=p, authority=authority, project_id=pr.id)
     db.commit()
     return project_out(db, pr, p)
 

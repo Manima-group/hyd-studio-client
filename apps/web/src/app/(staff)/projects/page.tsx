@@ -15,7 +15,8 @@ import { useSession } from "@/lib/session";
 
 export type Project = {
   id: string; code: string; title: string; status: string; client_id: string; client_name: string; property_id: string | null;
-  manager_user_id: string | null; manager_name: string | null; site_address: string | null; start_date: string | null;
+  manager_user_id: string | null; manager_name: string | null; site_address: string | null; site_latitude: number | null; site_longitude: number | null; site_map_url: string | null;
+  directions_url: string | null; start_date: string | null;
   target_handover: string | null; revised_handover: string | null; published_progress: string; published_progress_at: string | null;
   contract_value?: string; contract_net?: string; contract_tax?: string; manager_contact_phone: string | null; notes: string | null;
   accepted_quotation_version_id: string | null; row_version: number;

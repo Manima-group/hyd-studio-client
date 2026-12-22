@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 
+import { LocationField, SiteLocation, type Site } from "@/components/site-location";
 import {
   Button, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -19,7 +20,7 @@ type Enquiry = {
   id: string; client_id: string; client_name: string; client_phone: string | null; status: string; source: string | null;
   requirements: string | null; budget_min: string | null; budget_max: string | null; next_followup_at: string | null;
   converted_project_id: string | null; created_at: string; row_version: number;
-};
+} & Site;
 type EnquiryFull = Enquiry & { site_visits: VisitDetail[] };
 type Client = { id: string; name: string; phone: string | null };
 type Comm = { id: string; channel: string; summary: string; outcome: string | null; created_at: string };
@@ -38,23 +39,26 @@ function NewEnquiry({ onDone }: { onDone: (id: string) => void }) {
   const { run, busy, fieldErrors } = useAction();
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [clientId, setClientId] = useState("");
+  const [added, setAdded] = useState(""); // the client saved by an earlier attempt, so that a retry does not add them twice
   const [q, setQ] = useState("");
   const clients = useLoad((s) => api.get<Page<Client>>(`/clients${qs({ q, limit: 20 })}`, s).then(items), [q]);
   const [f, setF] = useState({ name: "", phone: "", email: "", preferred_language: "en", source: "", requirements: "",
-    budget_min: "", budget_max: "", next_followup_at: "" });
+    budget_min: "", budget_max: "", next_followup_at: "", site_address: "", site_location: "" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     await run(async () => {
-      let cid = clientId;
-      if (mode === "new") {
+      let cid = mode === "new" ? added : clientId;
+      if (!cid) {
         const c = await api.post<Client>("/clients", { name: f.name, phone: f.phone || null, email: f.email || null,
           preferred_language: f.preferred_language });
         cid = c.id;
+        setAdded(cid);
       }
       const created = await api.post<Enquiry>("/enquiries", { client_id: cid, source: f.source || null, requirements: f.requirements || null,
         budget_min: f.budget_min || null, budget_max: f.budget_max || null,
+        site_address: f.site_address.trim() || null, site_location: f.site_location.trim() || null,
         next_followup_at: f.next_followup_at ? new Date(f.next_followup_at).toISOString() : null });
       onDone(created.id);
     }, t("enquiries.created"));
@@ -89,6 +93,10 @@ function NewEnquiry({ onDone }: { onDone: (id: string) => void }) {
         <TextField label={t("enquiries.next_followup")} type="datetime-local" value={f.next_followup_at} onChange={set("next_followup_at")} />
         <TextField label={t("enquiries.budget_min")} type="number" min={0} value={f.budget_min} onChange={set("budget_min")} />
         <TextField label={t("enquiries.budget_max")} type="number" min={0} value={f.budget_max} onChange={set("budget_max")} />
+      </div>
+      <div className="grid items-start gap-3 sm:grid-cols-2">
+        <TextField label={t("projects.site_address")} value={f.site_address} onChange={set("site_address")} />
+        <LocationField value={f.site_location} onChange={(site_location) => setF({ ...f, site_location })} error={fieldErrors.location} />
       </div>
       <TextArea label={t("enquiries.requirements")} value={f.requirements} onChange={set("requirements")} />
       <Button type="submit" busy={busy}>{t("common.save")}</Button>
@@ -139,6 +147,10 @@ function EnquiryDetail({ e, onChanged }: { e: EnquiryFull; onChanged: () => void
           finished={e.status === "converted"} />
       ) : null}
 
+      <Panel title={t("site.title")}>
+        <SiteLocation site={e} path={`/enquiries/${e.id}`} canEdit={!CLOSED.includes(e.status)} onSaved={onChanged} />
+      </Panel>
+
       {e.status === "new" ? (
         <div><Button variant="secondary" busy={busy} onClick={() => move("contacted")}>{t("enquiries.mark_contacted")}</Button></div>
       ) : null}
@@ -178,7 +190,7 @@ function EnquiryDetail({ e, onChanged }: { e: EnquiryFull; onChanged: () => void
 
       {CAN_SCHEDULE.includes(e.status) && (e.status !== "site_visit_completed" || again) ? (
         <Panel title={t("enquiries.schedule_visit")}>
-          <ScheduleVisit enquiryId={e.id} address={e.site_visits.find((v) => v.address)?.address ?? ""} onDone={() => { setAgain(false); onChanged(); }} />
+          <ScheduleVisit enquiryId={e.id} address={e.site_address ?? e.site_visits.find((v) => v.address)?.address ?? ""} onDone={() => { setAgain(false); onChanged(); }} />
         </Panel>
       ) : null}
 

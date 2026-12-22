@@ -51,6 +51,7 @@ from hyd.models import (
 )
 from hyd.routers.finance import finance_summary
 from hyd.services.enquiry_flow import PRIORITY_RANK, TODO_VISIT, approvers, day_bounds, visit_client, visit_order, visit_out
+from hyd.services.site_location import directions_url
 
 router = APIRouter(tags=["reports"])
 
@@ -80,14 +81,16 @@ def _todo_today(db: Session, p: Principal) -> dict:
     for v in db.scalars(mine.where(or_(SiteVisit.scheduled_at < end, SiteVisit.status == "in_progress"))):
         out = visit_out(db, v)
         todo.append({"kind": "visit", "id": out["id"], "title": out["client_name"], "detail": out["address"],
+                     "directions_url": out["directions_url"],
                      "at": v.scheduled_at, "due": None, "priority": v.priority, "status": v.status,
                      "overdue": out["overdue"], "_rank": (PRIORITY_RANK[v.priority], v.scheduled_at.timestamp())})
     due = func.coalesce(Task.revised_due, Task.planned_due)
-    tasks = db.execute(select(Task, Project.title, due).join(Project, Project.id == Task.project_id).where(
+    tasks = db.execute(select(Task, Project, due).join(Project, Project.id == Task.project_id).where(
         Task.assignee_id == p.id, Task.status.not_in(["verified", "submitted"]), due <= today))
-    for task, project_title, due_on in tasks:
+    for task, project, due_on in tasks:
         late = due_on < today
-        todo.append({"kind": "task", "id": task.id, "title": task.title, "detail": project_title, "at": None, "due": due_on,
+        todo.append({"kind": "task", "id": task.id, "title": task.title, "detail": project.title,
+                     "directions_url": directions_url(project), "at": None, "due": due_on,
                      "priority": "high" if late else "normal", "status": task.status, "overdue": late,
                      "_rank": (PRIORITY_RANK["high" if late else "normal"],
                                datetime.combine(due_on, time.max, tzinfo=end.tzinfo).timestamp())})

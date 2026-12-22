@@ -1,12 +1,13 @@
 "use client";
 
-import { MapPin, Phone } from "lucide-react";
+import { Phone } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
 import { ActionButton, ACTIONS_ROW, clean, useForm } from "@/components/project/common";
 import { ROOM_TYPES } from "@/components/project/planning";
+import { Directions } from "@/components/site-location";
 import { Button, Empty, ErrorNote, Loading, Modal, PageHead, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad } from "@/components/ui";
 import { PhotoGrid, RoomList, ScheduleVisit, Steps, VisitReport, type VisitDetail } from "@/components/visits";
 import { api, uploadWithProgress } from "@/lib/api";
@@ -156,8 +157,7 @@ export default function VisitPage() {
         {v.notes ? <p className="notice mt-2 whitespace-pre-wrap">{v.notes}</p> : null}
         <div className={`${ACTIONS_ROW} mt-2`}>
           {v.client_phone ? <a className="btn-secondary" href={`tel:${v.client_phone.replace(/[^+\d]/g, "")}`}><Phone size={14} aria-hidden />{v.client_phone}</a> : null}
-          {v.address ? <a className="btn-secondary" target="_blank" rel="noreferrer"
-            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v.address)}`}><MapPin size={14} aria-hidden />{t("visits.directions")}</a> : null}
+          <Directions href={v.directions_url} />
           {v.enquiry_id && can("crm.manage") ? <Link className="btn-secondary" href={`/enquiries?open=${v.enquiry_id}`}>{t("visits.open_enquiry")}</Link> : null}
           {v.status === "scheduled" && v.can_manage ? <Button variant="secondary" onClick={() => setChanging(true)}>{t("visits.change")}</Button> : null}
           {active ? <ActionButton path={`/site-visits/${v.id}/cancel`} label={t("visits.cancel")} reason={t("common.reason")} variant="ghost" onDone={res.reload} /> : null}

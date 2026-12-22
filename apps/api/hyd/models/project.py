@@ -8,6 +8,7 @@ from hyd.models._types import (
     Decimal,
     JSONType,
     Mapped,
+    SiteLocated,
     datetime,
     fk,
     mapped_column,
@@ -22,7 +23,7 @@ from hyd.models._types import (
 )
 
 
-class Project(Entity, Base):
+class Project(SiteLocated, Entity, Base):
     __tablename__ = "projects"
     code: Mapped[str] = string(30, nullable=False, unique=True)
     title: Mapped[str] = string(200, nullable=False)
@@ -31,7 +32,6 @@ class Project(Entity, Base):
     enquiry_id: Mapped[uuid.UUID | None] = fk("enquiries.id")
     status: Mapped[str] = status_col("planned")
     manager_user_id: Mapped[uuid.UUID | None] = user_fk(index=True)
-    site_address: Mapped[str | None] = text()
     start_date: Mapped[date | None] = mapped_column(Date)
     target_handover: Mapped[date | None] = mapped_column(Date)
     revised_handover: Mapped[date | None] = mapped_column(Date)

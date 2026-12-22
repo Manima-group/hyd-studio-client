@@ -17,7 +17,7 @@
 - **Support access** gives a support engineer time-limited access; every action is audited.
 
 ## From enquiry to project
-1. **Enquiries → New enquiry**: add the client and what they need. The lead starts as *New*.
+1. **Enquiries → New enquiry**: add the client and what they need. The lead starts as *New*. Under **Site location**, save the exact place: paste the link from the maps app (Share, then copy link) or the coordinates, or use your phone's location when you are at the site. The visitor and, later, everyone on the project get a **Directions** button that opens the route in their maps app. Without an exact place, directions use the address. You can change it later on the enquiry or the project overview.
 2. **Schedule site visit**: choose the time, the person who will go (you, a manager, a designer or a site supervisor), the address and the priority. The visit appears on that person's dashboard and they are notified.
 3. The assigned person starts the visit, records whether the client approves measurements and photos, adds them, and submits the visit for approval. Only that person can record it. The stage moves by itself. If the client declines, the reason is recorded and the lead returns to *Contacted*, ready to reschedule or close.
 4. **Approve the visit**: you get a "Site visit to approve" notification, and it is listed under **Approvals**. Check who went, the photos, room sizes, start time and where their phone was when they pressed Start. Approve it, or send it back with what is missing. The visitor is told either way, and the lead cannot move on until you approve. Your own visit is approved by another administrator, or by a project manager if there is none. If nobody else can approve it, you can, and the audit trail records that.

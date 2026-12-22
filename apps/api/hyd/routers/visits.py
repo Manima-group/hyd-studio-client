@@ -128,8 +128,9 @@ def schedule_visit(body: VisitIn, p: Principal = Depends(principal), db: Session
         if open_visits(db, e.id):
             raise Conflict("visit_already_open", "This enquiry already has an open site visit. Reschedule that one instead.")
         advance("enquiry", e, "site_visit_scheduled", "schedule a site visit")
-        if not v.address and e.property_id:
-            v.address = db.get(Property, e.property_id).address
+        if not v.address:
+            v.address = e.site_address or (db.get(Property, e.property_id).address if e.property_id else None)
+        e.site_address = e.site_address or v.address
     db.add(v)
     db.flush()
     notify_assignee(db, v, p, "site_visit.assigned", "Site visit assigned to you")

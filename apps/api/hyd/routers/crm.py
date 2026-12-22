@@ -15,6 +15,7 @@ from hyd.core.workflow import advance
 from hyd.db import get_db
 from hyd.models import Client, CommunicationLog, Enquiry, Project, ProjectMember, Property, SiteVisit
 from hyd.services.enquiry_flow import cancel_visit, carry_into_project, notify_stage, open_visits, visit_out
+from hyd.services.site_location import SiteLocationIn, directions_url, set_location
 
 router = APIRouter(tags=["crm"])
 
@@ -120,11 +121,14 @@ class EnquiryIn(BaseModel):
     requirements: str | None = None
     preferences: str | None = None
     next_followup_at: datetime | None = None
+    site_address: str | None = Field(default=None, max_length=1000)
+    site_location: str | None = Field(default=None, max_length=2000)
 
 
 def _enquiry_out(db: Session, e: Enquiry) -> dict:
     c = db.get(Client, e.client_id)
-    return dump(e, client_name=c.name if c else None, client_phone=c.phone if c else None)
+    return dump(e, client_name=c.name if c else None, client_phone=c.phone if c else None,
+                directions_url=directions_url(e))
 
 
 @router.get("/enquiries")
@@ -145,7 +149,8 @@ def create_enquiry(body: EnquiryIn, p: Principal = Depends(principal), db: Sessi
     get_or_404(db, Client, body.client_id)
     if body.budget_min and body.budget_max and body.budget_min > body.budget_max:
         raise Validation("Minimum budget exceeds maximum", {"budget_min": "invalid"})
-    e = Enquiry(**body.model_dump(exclude={"owner_user_id"}), owner_user_id=body.owner_user_id or p.id)
+    e = Enquiry(**body.model_dump(exclude={"owner_user_id", "site_location"}), owner_user_id=body.owner_user_id or p.id)
+    set_location(e, body.site_location)
     db.add(e)
     db.flush()
     audit(db, "enquiry.created", "enquiry", e.id, actor=p, authority=authority)
@@ -184,6 +189,22 @@ def update_enquiry(eid: uuid.UUID, body: EnquiryPatch, p: Principal = Depends(pr
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(e, k, v)
     audit(db, "enquiry.updated", "enquiry", e.id, actor=p, authority=authority)
+    db.commit()
+    return _enquiry_out(db, e)
+
+
+@router.put("/enquiries/{eid}/site-location")
+def set_enquiry_location(eid: uuid.UUID, body: SiteLocationIn, p: Principal = Depends(principal),
+                         db: Session = Depends(get_db)):
+    """The exact place of the lead's site. Everyone who carries out its visits gets directions to it."""
+    authority = p.require("crm.manage")
+    e = get_or_404(db, Enquiry, eid)
+    set_location(e, body.location)
+    for v in open_visits(db, e.id):
+        if v.address in (None, e.site_address):  # an address typed for one visit is left alone
+            v.address = body.address
+    e.site_address = body.address
+    audit(db, "enquiry.site_location_set", "enquiry", e.id, actor=p, authority=authority)
     db.commit()
     return _enquiry_out(db, e)
 
@@ -234,7 +255,9 @@ def convert_enquiry(eid: uuid.UUID, body: ConvertIn, p: Principal = Depends(prin
                       .order_by(SiteVisit.closed_at.desc()).limit(1))
     proj = Project(code=next_number(db, "project"), title=body.title, client_id=e.client_id, property_id=e.property_id,
                    enquiry_id=e.id, manager_user_id=body.manager_user_id or p.id,
-                   site_address=body.site_address or (prop.address if prop else None) or (visit.address if visit else None),
+                   site_address=(body.site_address or e.site_address or (prop.address if prop else None)
+                                 or (visit.address if visit else None)),
+                   site_latitude=e.site_latitude, site_longitude=e.site_longitude, site_map_url=e.site_map_url,
                    target_handover=body.target_handover)
     db.add(proj)
     db.flush()

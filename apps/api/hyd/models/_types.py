@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, Time
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, Time
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -56,3 +56,12 @@ def req_text():
 
 
 __all__.append("req_text")
+
+
+class SiteLocated:
+    """The address of a site and, when known, its exact place: coordinates, or a map link that does not reveal them."""
+
+    site_address: Mapped[str | None] = mapped_column(Text)
+    site_latitude: Mapped[float | None] = mapped_column(Float)
+    site_longitude: Mapped[float | None] = mapped_column(Float)
+    site_map_url: Mapped[str | None] = mapped_column(Text)

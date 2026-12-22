@@ -1,4 +1,4 @@
-"""enquiry site visits: priority, client decision, approval, on-site measurements and photos
+"""site locations, and enquiry site visits: priority, client decision, approval, on-site measurements and photos
 
 Revision ID: 0002
 Revises: 0001
@@ -14,6 +14,11 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.add_column('enquiries', sa.Column('site_address', sa.Text(), nullable=True))
+    for table in ('enquiries', 'projects'):
+        op.add_column(table, sa.Column('site_latitude', sa.Float(), nullable=True))
+        op.add_column(table, sa.Column('site_longitude', sa.Float(), nullable=True))
+        op.add_column(table, sa.Column('site_map_url', sa.Text(), nullable=True))
     op.add_column('site_visits', sa.Column('priority', sa.String(length=10), server_default='normal', nullable=False))
     op.add_column('site_visits', sa.Column('address', sa.Text(), nullable=True))
     op.add_column('site_visits', sa.Column('started_at', sa.DateTime(timezone=True), nullable=True))
@@ -71,5 +76,10 @@ def downgrade() -> None:
     op.drop_constraint(op.f('fk_site_visits_created_by_users'), 'site_visits', type_='foreignkey')
     op.drop_constraint(op.f('fk_site_visits_reviewed_by_users'), 'site_visits', type_='foreignkey')
     for col in ('created_by', 'review_note', 'reviewed_at', 'reviewed_by', 'submitted_at', 'start_accuracy_m',
-                'start_longitude', 'start_latitude', 'closed_at', 'client_decision_at', 'client_decision', 'started_at', 'address', 'priority'):
+                'start_longitude', 'start_latitude', 'closed_at', 'client_decision_at', 'client_decision', 'started_at',
+                'address', 'priority'):
         op.drop_column('site_visits', col)
+    for table in ('enquiries', 'projects'):
+        for col in ('site_map_url', 'site_longitude', 'site_latitude'):
+            op.drop_column(table, col)
+    op.drop_column('enquiries', 'site_address')

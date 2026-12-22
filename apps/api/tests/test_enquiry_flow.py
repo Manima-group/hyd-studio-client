@@ -258,6 +258,64 @@ def test_who_approves_an_administrators_own_visit(make_user, db):
     ok(owner.post(f"/site-visits/{alone['id']}/approve"))  # nobody else is left to ask
 
 
+@pytest.mark.parametrize("text,expected", [
+    ("17.4401, 78.3489", (17.4401, 78.3489, None)),
+    ("https://maps.google.com/?q=17.4401,78.3489", (17.4401, 78.3489, None)),
+    ("https://www.google.com/maps/search/?api=1&query=17.4401%2C78.3489", (17.4401, 78.3489, None)),
+    ("https://maps.apple.com/?ll=17.4401,78.3489&q=Site", (17.4401, 78.3489, None)),
+    # The marked place wins over the centre of the screen.
+    ("https://www.google.com/maps/place/Site/@17.1,78.1,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d17.4401!4d78.3489",
+     (17.4401, 78.3489, None)),
+    ("http://maps.app.goo.gl/AbC123", (None, None, "https://maps.app.goo.gl/AbC123")),
+    ("  ", (None, None, None)),
+])
+def test_site_location_is_read_from_a_map_link(text, expected):
+    from hyd.services.site_location import parse_location
+
+    assert parse_location(text) == expected
+
+
+@pytest.mark.parametrize("text", [
+    "Madhapur", "95.0, 78.3", "javascript:alert(1)", "https://example.com/maps?q=17.4,78.3", "https://www.google.com/search?q=17.4,78.3",
+    "https://maps.google.com@example.com/?q=17.4,78.3", "https://www.google.com/maps/@17.4,78.3,15z", "https://maps.google.com:bad/?q=1,2",
+])
+def test_other_text_is_not_accepted_as_a_site_location(team, text):
+    e = _enquiry(team[1])
+    r = team[1].put(f"/enquiries/{e['id']}/site-location", json={"location": text})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "site_location_invalid"
+
+
+def test_directions_follow_the_lead_to_the_visitor_and_the_project(team):
+    owner, manager, visitor = team
+    e = _enquiry(manager, site_address="Plot 1, Test City")
+    assert e["directions_url"].endswith("destination=Plot%201%2C%20Test%20City")
+    v = _schedule(manager, e["id"], visitor, address=None)
+    assert v["address"] == "Plot 1, Test City"
+    url = f"/enquiries/{e['id']}/site-location"
+    assert visitor.put(url, json={"location": "17.4, 78.3"}).status_code == 403
+    ok(manager.put(url, json={"address": "Plot 2, Test City", "location": "https://maps.google.com/?q=17.4401,78.3489"}))
+
+    pin = "https://www.google.com/maps/dir/?api=1&destination=17.4401,78.3489"
+    seen = ok(visitor.get(f"/site-visits/{v['id']}"))
+    assert (seen["directions_url"], seen["address"]) == (pin, "Plot 2, Test City")
+    assert next(x for x in ok(visitor.get("/dashboard"))["my"]["todo"] if x["id"] == v["id"])["directions_url"] == pin
+
+    ok(visitor.post(f"/site-visits/{v['id']}/start", json={}))
+    ok(visitor.post(f"/site-visits/{v['id']}/client-decision", json={"decision": "accepted"}))
+    _measure(visitor, v["id"])
+    _photo(visitor, v["id"])
+    ok(visitor.post(f"/site-visits/{v['id']}/submit", json={}))
+    ok(owner.post(f"/site-visits/{v['id']}/approve"))
+    ok(manager.post(f"/enquiries/{e['id']}/transition", json={"to": "won"}))
+    pid = ok(manager.post(f"/enquiries/{e['id']}/convert", json={"title": "Sample home"}), 201)["project_id"]
+    ok(manager.post(f"/projects/{pid}/members", json={"user_id": str(visitor.user.id)}), 201)
+    project = ok(visitor.get(f"/projects/{pid}"))
+    assert (project["directions_url"], project["site_address"]) == (pin, "Plot 2, Test City")
+    assert visitor.put(f"/projects/{pid}/site-location", json={"location": ""}).status_code == 403
+    ok(manager.put(f"/projects/{pid}/site-location", json={"location": "https://maps.app.goo.gl/AbC123"}))
+    assert ok(visitor.get(f"/projects/{pid}"))["directions_url"] == "https://maps.app.goo.gl/AbC123"
+
+
 def test_database_matches_the_models(db):
     from alembic.autogenerate import compare_metadata
     from alembic.migration import MigrationContext

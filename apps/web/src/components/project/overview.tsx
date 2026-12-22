@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 
 import { ActionButton, Grid, clean, useForm, type TabProps } from "@/components/project/common";
+import { SiteLocation } from "@/components/site-location";
 import {
   Button, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, Progress, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -36,7 +37,7 @@ function EditProject({ project, onDone }: TabProps & { onDone: () => void }) {
   const users = useUsers();
   const { run, busy, fieldErrors } = useAction();
   const [f, set] = useForm({
-    title: project.title, manager_user_id: project.manager_user_id ?? "", site_address: project.site_address ?? "",
+    title: project.title, manager_user_id: project.manager_user_id ?? "",
     start_date: project.start_date ?? "", target_handover: project.target_handover ?? "",
     manager_contact_phone: project.manager_contact_phone ?? "", notes: project.notes ?? "",
   });
@@ -53,7 +54,6 @@ function EditProject({ project, onDone }: TabProps & { onDone: () => void }) {
       <TextField label={t("projects.manager_phone")} type="tel" value={f.manager_contact_phone} onChange={set("manager_contact_phone")} />
       <TextField label={t("projects.start_date")} type="date" value={f.start_date} onChange={set("start_date")} />
       <TextField label={t("projects.target_handover")} type="date" value={f.target_handover} onChange={set("target_handover")} />
-      <TextField className="sm:col-span-2" label={t("projects.site_address")} value={f.site_address} onChange={set("site_address")} />
       <TextArea className="sm:col-span-2" label={t("common.notes")} value={f.notes} onChange={set("notes")} />
       <Button type="submit" busy={busy} className="sm:col-span-2">{t("common.save")}</Button>
     </form>
@@ -141,11 +141,14 @@ export function OverviewTab({ project, reload }: TabProps) {
         <Panel title={t("projects.details")} actions={can("projects.manage", project.id) ? (
           <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setEditing(true)}>{t("common.edit")}</Button>) : null}>
           <Line title={t("clients.client")} right={project.client_name} />
-          <Line title={t("projects.site_address")} right={project.site_address ?? "—"} />
           <Line title={t("projects.start_date")} right={fmtDate(project.start_date, locale)} />
           <Line title={t("common.status")} right={<StatusTag status={project.status} />} />
           {project.notes ? <p className="muted mt-2 whitespace-pre-wrap">{project.notes}</p> : null}
           {can("projects.manage", project.id) ? <div className="mt-3"><Transition project={project} reload={reload} /></div> : null}
+        </Panel>
+
+        <Panel title={t("site.title")}>
+          <SiteLocation site={project} path={`/projects/${project.id}`} canEdit={can("projects.manage", project.id)} onSaved={reload} />
         </Panel>
 
         <Panel title={t("projects.progress")} actions={canAny(["updates.publish", "projects.manage"], project.id) && pr &&

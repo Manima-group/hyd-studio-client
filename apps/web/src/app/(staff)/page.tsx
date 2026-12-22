@@ -3,13 +3,15 @@
 import Link from "next/link";
 
 import { VisitLine, type Visit } from "@/components/visits";
+import { Directions } from "@/components/site-location";
 import { ErrorNote, Line, Loading, Metric, PageHead, Panel, Progress, StatusTag, useLoad, Empty } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDate, fmtDateTime, inr } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
-type Todo = { kind: "visit" | "task"; id: string; title: string; detail: string | null; at: string | null; due: string | null;
+type Todo = {
+  directions_url: string | null; kind: "visit" | "task"; id: string; title: string; detail: string | null; at: string | null; due: string | null;
   priority: string; status: string; overdue: boolean };
 type Dash = {
   projects: { id: string; code: string; title: string; status: string; progress: string; handover: string | null;
@@ -51,7 +53,8 @@ export default function Dashboard() {
             <Line key={x.id}
               title={<Link className="hover:underline" href={x.kind === "visit" ? `/visits/${x.id}` : `/tasks/${x.id}`}>
                 {x.kind === "visit" ? `${t("channel.site_visit")}: ` : ""}{x.title}</Link>}
-              hint={<>{x.at ? fmtDateTime(x.at, locale) : `${t("tasks.due")} ${fmtDate(x.due, locale)}`}{x.detail ? ` · ${x.detail}` : ""}</>}
+              hint={<>{x.at ? fmtDateTime(x.at, locale) : `${t("tasks.due")} ${fmtDate(x.due, locale)}`}{x.detail ? ` · ${x.detail}` : ""}
+                {x.directions_url ? <span className="mt-1.5 block"><Directions href={x.directions_url} label={x.title} small /></span> : null}</>}
               right={<div className="grid justify-items-end gap-1"><StatusTag status={x.status} />
                 {x.overdue ? <StatusTag status="overdue" /> : null}
                 {x.kind === "visit" && x.priority !== "normal" ? <span className="tag-warn">{t(`priority.${x.priority}`)}</span> : null}</div>} />
