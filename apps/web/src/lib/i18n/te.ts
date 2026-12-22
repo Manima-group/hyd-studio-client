@@ -784,6 +784,7 @@ export const te: Record<MessageKey, string> = {
   "nav.materials": "సామగ్రి",
   "nav.my_tasks": "నా పనులు",
   "nav.notifications": "నోటిఫికేషన్‌లు",
+  "nav.pending_n": "{n} పెండింగ్",
   "nav.people": "వ్యక్తులు",
   "nav.projects": "ప్రాజెక్ట్‌లు",
   "nav.reports": "నివేదికలు",

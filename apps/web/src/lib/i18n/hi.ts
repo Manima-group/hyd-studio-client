@@ -784,6 +784,7 @@ export const hi: Record<MessageKey, string> = {
   "nav.materials": "सामग्री",
   "nav.my_tasks": "मेरे कार्य",
   "nav.notifications": "सूचनाएँ",
+  "nav.pending_n": "{n} लंबित",
   "nav.people": "लोग",
   "nav.projects": "प्रोजेक्ट",
   "nav.reports": "रिपोर्ट",

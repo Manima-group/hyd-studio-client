@@ -192,13 +192,24 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   );
 }
 
-export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: string }[]; active: string; onChange: (id: string) => void }) {
+/** How many things wait for the person here. Nothing is shown at zero. */
+export function Count({ n, className = "" }: { n?: number; className?: string }) {
+  const { t } = useI18n();
+  if (!n) return null;
+  return (
+    <span data-testid="count" className={`relative inline-grid min-w-5 place-items-center rounded-full bg-bad px-1.5 text-[10px] leading-5 font-bold text-white ${className}`}>
+      <span aria-hidden>{n > 99 ? "99+" : n}</span><span className="sr-only">{t("nav.pending_n", { n })}</span>
+    </span>
+  );
+}
+
+export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: string; count?: number }[]; active: string; onChange: (id: string) => void }) {
   return (
     <div role="tablist" className="no-print flex gap-1 overflow-x-auto rounded-[10px] bg-[#e5e6df] p-1">
       {tabs.map((tab) => (
         <button key={tab.id} role="tab" type="button" aria-selected={active === tab.id} onClick={() => onChange(tab.id)}
           className={`rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap ${active === tab.id ? "bg-sidebar text-white" : "text-[#55584e] hover:bg-white/60"}`}>
-          {tab.label}
+          {tab.label}<Count n={tab.count} className="ml-1.5" />
         </button>
       ))}
     </div>

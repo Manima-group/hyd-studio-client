@@ -9,10 +9,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { useToast } from "@/components/toast";
-import { Loading } from "@/components/ui";
+import { Count, Loading } from "@/components/ui";
 import { api } from "@/lib/api";
 import { LOCALES, useI18n, type Locale } from "@/lib/i18n";
 import { flushDrafts, listDrafts } from "@/lib/offline";
+import { PendingProvider, usePending } from "@/lib/pending";
 import { useSession } from "@/lib/session";
 
 type NavItem = { href: string; key: string; module: string; icon: typeof LayoutDashboard };
@@ -89,6 +90,23 @@ function OfflineBar() {
   );
 }
 
+function Nav({ items, active }: { items: NavItem[]; active: (href: string) => boolean }) {
+  const { t } = useI18n();
+  const { menu } = usePending();
+  return (
+    <nav aria-label={t("nav.main")} className="flex flex-wrap gap-1 md:grid md:overflow-y-auto">
+      {items.map(({ href, key, module, icon: Icon }) => (
+        <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
+          className={`flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs ${active(href) ? "bg-brand font-semibold text-ink" : "text-[#d9dbd3] hover:bg-[#3d4138]"}`}>
+          <Icon size={16} aria-hidden className="shrink-0" />
+          <span>{t(key)}</span>
+          <Count n={menu[module]} className="ml-auto" />
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 export function StaffShell({ children }: { children: ReactNode }) {
   const { me, loading, signOut } = useSession();
   const { t } = useI18n();
@@ -116,19 +134,12 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const initials = me.display_name.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
 
   return (
+    <PendingProvider active={!me.mfa_pending}>
     <div className="grid min-h-dvh grid-cols-1 md:grid-cols-[200px_minmax(0,1fr)]">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-2">{t("common.skip_to_content")}</a>
       <aside className="no-print flex flex-col gap-4 bg-sidebar p-3 text-[#f5f5f1] md:sticky md:top-0 md:h-dvh md:gap-5 md:px-3 md:py-5">
         <Brand />
-        <nav aria-label={t("nav.main")} className="flex flex-wrap gap-1 md:grid md:overflow-y-auto">
-          {nav.map(({ href, key, icon: Icon }) => (
-            <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
-              className={`flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs ${active(href) ? "bg-brand font-semibold text-ink" : "text-[#d9dbd3] hover:bg-[#3d4138]"}`}>
-              <Icon size={16} aria-hidden className="shrink-0" />
-              <span>{t(key)}</span>
-            </Link>
-          ))}
-        </nav>
+        <Nav items={nav} active={active} />
         <p className="mt-auto hidden px-2 text-[10px] leading-relaxed text-[#adb2a5] md:block">
           {t("brand.technology_by")}<br />{CREDIT}
         </p>
@@ -160,5 +171,6 @@ export function StaffShell({ children }: { children: ReactNode }) {
         <main id="main" className="grid gap-4 p-4 md:p-5">{children}</main>
       </div>
     </div>
+    </PendingProvider>
   );
 }

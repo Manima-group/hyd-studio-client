@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import {
-  Button, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, Progress, SelectField, StatusTag, TextField, useAction, useLoad,
+  Button, Count, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, Progress, SelectField, StatusTag, TextField, useAction, useLoad,
 } from "@/components/ui";
 import { api, items, qs, type Page } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { useUsers } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
+import { pendingIn, usePending } from "@/lib/pending";
 import { useSession } from "@/lib/session";
 
 export type Project = {
@@ -55,6 +56,7 @@ function NewProject({ onDone }: { onDone: (id: string) => void }) {
 }
 
 export default function Projects() {
+  const pending = usePending();
   const { t, locale } = useI18n();
   const router = useRouter();
   const { can } = useSession();
@@ -74,7 +76,7 @@ export default function Projects() {
         </div>
         {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Loading /> :
           items(list.data).length === 0 ? <Empty>{t("projects.none")}</Empty> : items(list.data).map((p) => (
-            <Line key={p.id} title={<Link href={`/projects/${p.id}`} className="hover:underline">{p.code} · {p.title}</Link>}
+            <Line key={p.id} title={<Link href={`/projects/${p.id}`} className="hover:underline">{p.code} · {p.title}<Count n={pendingIn(pending, p.id)} className="ml-2" /></Link>}
               hint={<>
                 {p.client_name} · {t("projects.handover")}: {fmtDate(p.revised_handover ?? p.target_handover, locale)}
                 <Progress value={p.published_progress} label={t("projects.progress")} />

@@ -3,6 +3,7 @@
 import csv
 import io
 import uuid
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -320,6 +321,68 @@ def approvals(p: Principal = Depends(principal), db: Session = Depends(get_db)):
 @router.get("/approvals/sent")
 def approvals_sent(p: Principal = Depends(principal), db: Session = Depends(get_db)):
     return _with_codes(db, sent_queue(db, p))
+
+
+# ---------------------------------------------------------------- pending counts on the menu
+# Which tab of a project, and which menu item, a waiting record is found under.
+PENDING_AT: dict[str, tuple[str, str | None]] = {
+    "work_update": ("planning", None), "task": ("planning", "tasks"), "survey": ("measurements", None),
+    "estimate": ("estimates", None), "design": ("design", None), "quotation": ("quotations", None),
+    "quotation_request": ("quotations", None), "change_order": ("change_orders", None),
+    "material_request": ("materials", "materials"), "purchase_order": ("materials", "materials"),
+    "bill": ("bills", "bills"), "payment": ("finance", "payments"), "payment_reversal": ("finance", "payments"),
+    "attendance_exception": ("attendance", "attendance"), "publication": ("media", None),
+    "daily_report": ("media", None), "snag": ("quality", None), "ticket": ("quality", "quality"),
+}
+
+
+def _own_work(db: Session, p: Principal) -> list[tuple[str, uuid.UUID]]:
+    """Next steps that belong to this person but are not decisions, as (kind, project)."""
+    def ids(col, *where):
+        return db.scalars(select(col).where(*where)).all()
+
+    def held(perm: str):
+        return _scoped_projects(db, p, perm)
+
+    own = [("task", i) for i in ids(Task.project_id, Task.assignee_id == p.id,
+                                    Task.status.not_in(["verified", "submitted"]))]
+    own += [("material_request", i) for i in ids(
+        MaterialRequest.project_id, MaterialRequest.status == "approved",
+        MaterialRequest.project_id.in_(held("procurement.manage")))]
+    own += [("bill", i) for i in ids(ExpenseBill.project_id, or_(
+        and_(ExpenseBill.status == "returned", ExpenseBill.submitted_by == p.id),
+        and_(ExpenseBill.status.in_(["approved", "partially_paid"]),
+             ExpenseBill.project_id.in_(held("vendorpayments.manage")))))]
+    own += [("snag", i) for i in ids(Snag.project_id, Snag.assignee_id == p.id,
+                                     Snag.status == "assigned")]
+    own += [("ticket", i) for i in ids(ServiceTicket.project_id, or_(
+        and_(ServiceTicket.assignee_id == p.id, ServiceTicket.status.in_(["assigned", "scheduled", "in_progress"])),
+        and_(ServiceTicket.status.in_(["open", "reopened", "resolved"]),
+             ServiceTicket.project_id.in_(held("warranty.manage")))))]
+    return own
+
+
+@router.get("/pending")
+def pending(p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """How many things wait for this person, per menu item and per tab of each project."""
+    queue = approvals_queue(db, p)
+    waiting = [(i["kind"], uuid.UUID(i["project_id"])) for i in queue if i["kind"] in PENDING_AT] + _own_work(db, p)
+    menu: Counter = Counter(approvals=len(queue), projects=len(waiting))
+    projects: dict[str, Counter] = {}
+    for kind, pid in waiting:
+        tab, item = PENDING_AT[kind]
+        projects.setdefault(str(pid), Counter())[tab] += 1
+        if item:
+            menu[item] += 1
+    menu["site_visits"] = sum(i["kind"] == "site_visit" for i in queue) + db.scalar(
+        select(func.count()).select_from(SiteVisit).where(SiteVisit.assigned_user_id == p.id,
+                                                          SiteVisit.status.in_(TODO_VISIT)))
+    if p.has("crm.manage"):  # new leads, visited leads to decide on, and follow-ups that are due
+        menu["enquiries"] = db.scalar(select(func.count()).select_from(Enquiry).where(or_(
+            Enquiry.status.in_(["new", "site_visit_completed", "won"]),
+            and_(Enquiry.status.not_in(["converted", "lost", "cancelled"]),
+                 Enquiry.next_followup_at < _today_bounds()[1]))))
+    return {"menu": {k: n for k, n in menu.items() if n}, "projects": projects}
 
 
 # ---------------------------------------------------------------- reports

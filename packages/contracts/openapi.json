@@ -11911,6 +11911,26 @@
         ]
       }
     },
+    "/api/v1/pending": {
+      "get": {
+        "description": "How many things wait for this person, per menu item and per tab of each project.",
+        "operationId": "pending_api_v1_pending_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Pending",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/permissions": {
       "get": {
         "operationId": "list_permissions_api_v1_permissions_get",

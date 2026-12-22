@@ -782,6 +782,7 @@ export const en = {
   "nav.materials": "Materials",
   "nav.my_tasks": "My tasks",
   "nav.notifications": "Notifications",
+  "nav.pending_n": "{n} pending",
   "nav.people": "People",
   "nav.projects": "Projects",
   "nav.reports": "Reports",

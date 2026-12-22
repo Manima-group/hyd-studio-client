@@ -38,6 +38,13 @@ export function newIdempotencyKey(): string {
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+const listeners = new Set<() => void>();
+/** Calls back after every change that was saved, so that counts elsewhere on the screen can follow. */
+export function onChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+
 type Options = {
   method?: string;
   body?: unknown;
@@ -75,6 +82,7 @@ export async function request<T = unknown>(path: string, opts: Options = {}): Pr
     }
     throw new ApiError(res.status, parsed, res.statusText);
   }
+  if (method !== "GET" && method !== "HEAD") listeners.forEach((fn) => fn());
   if (opts.raw) return res as unknown as T;
   if (res.status === 204) return undefined as T;
   const type = res.headers.get("content-type") ?? "";
