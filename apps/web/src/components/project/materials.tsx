@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, DataTable, clean, type TabProps } from "@/components/project/common";
 import { PRIORITIES } from "@/components/project/planning";
+import { ViewButton } from "@/components/review-sheet";
 import {
   Button, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -242,8 +243,9 @@ export function MaterialsTab({ project, reload }: TabProps) {
               {m.decision_note ? <span className="block italic">{m.decision_note}</span> : null}</>}
             right={<div className={ACTIONS_ROW}>
               <StatusTag status={m.status} />
-              {m.status === "requested" && can("materials.validate", project.id) ? <ActionButton path={`/material-requests/${m.id}/decision`} body={{ decision: "validate" }} label={t("materials.validate")} onDone={done} /> : null}
-              {m.status === "validated" && can("materials.approve", project.id) ? <ActionButton path={`/material-requests/${m.id}/decision`} body={{ decision: "approve" }} label={t("common.approve")} variant="primary" onDone={done} /> : null}
+              <ViewButton of={{ kind: "material_request", id: m.id }} />
+              {m.status === "requested" && can("materials.validate", project.id) ? <ActionButton path={`/material-requests/${m.id}/decision`} body={{ decision: "validate" }} check={{ kind: "material_request", id: m.id }} label={t("materials.validate")} onDone={done} /> : null}
+              {m.status === "validated" && can("materials.approve", project.id) ? <ActionButton path={`/material-requests/${m.id}/decision`} body={{ decision: "approve" }} check={{ kind: "material_request", id: m.id }} label={t("common.approve")} variant="primary" onDone={done} /> : null}
               {["requested", "validated"].includes(m.status) && (can("materials.validate", project.id) || can("materials.approve", project.id)) ?
                 <ActionButton path={`/material-requests/${m.id}/decision`} body={{ decision: "reject" }} reasonKey="note" reason={t("common.reason")} label={t("common.reject")} variant="ghost" onDone={done} /> : null}
               {m.status === "approved" && proc ? <Button className="min-h-8 px-2.5 text-xs" onClick={() => setDialog({ kind: "po", mr: m })}>{t("materials.create_po")}</Button> : null}
@@ -259,7 +261,8 @@ export function MaterialsTab({ project, reload }: TabProps) {
                 <strong>{po.number} · {po.vendor_name} · {inr(po.total)}</strong>
                 <div className={ACTIONS_ROW}>
                   <StatusTag status={po.status} />
-                  {po.status === "draft" && can("materials.approve", project.id) ? <ActionButton path={`/purchase-orders/${po.id}/action`} body={{ action: "approve" }} label={t("common.approve")} variant="primary" onDone={done} /> : null}
+                  <ViewButton of={{ kind: "purchase_order", id: po.id }} />
+                  {po.status === "draft" && can("materials.approve", project.id) ? <ActionButton path={`/purchase-orders/${po.id}/action`} body={{ action: "approve" }} check={{ kind: "purchase_order", id: po.id }} label={t("common.approve")} variant="primary" onDone={done} /> : null}
                   {po.status === "approved" && proc ? <ActionButton path={`/purchase-orders/${po.id}/action`} body={{ action: "order" }} label={t("materials.mark_ordered")} onDone={done} /> : null}
                   {["ordered", "partially_received"].includes(po.status) && (proc || can("materials.request", project.id)) ?
                     <Button className="min-h-8 px-2.5 text-xs" onClick={() => setDialog({ kind: "receive", po })}>{t("materials.receive")}</Button> : null}

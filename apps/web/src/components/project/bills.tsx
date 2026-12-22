@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ActionButton, ACTIONS_ROW, clean, useForm, type Room, type TabProps } from "@/components/project/common";
 import { METHODS } from "@/components/project/finance";
 import type { Vendor } from "@/components/project/materials";
+import { ViewButton } from "@/components/review-sheet";
 import {
   Button, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -179,13 +180,14 @@ export function BillsTab({ project, reload }: TabProps) {
               </>}
               right={<div className={ACTIONS_ROW}>
                 <StatusTag status={b.status} />
+                <ViewButton of={{ kind: "bill", id: b.id }} />
                 {["draft", "returned"].includes(b.status) && (mine || can("bills.review", project.id)) ?
                   <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setEditing(b)}>{t("common.edit")}</Button> : null}
-                {["draft", "returned"].includes(b.status) && mine ? <ActionButton path={`/bills/${b.id}/submit`} label={t("common.submit")} variant="primary" onDone={done} /> : null}
-                {b.status === "submitted" && can("bills.verify", project.id) && !mine ? <ActionButton path={`/bills/${b.id}/verify`} label={t("bills.verify_site")} variant="primary" onDone={done} /> : null}
-                {b.status === "project_verified" && can("bills.review", project.id) && !mine ? <ActionButton path={`/bills/${b.id}/review`} label={t("bills.review_accounts")} variant="primary" onDone={done} /> : null}
+                {["draft", "returned"].includes(b.status) && mine ? <ActionButton path={`/bills/${b.id}/submit`} check={{ kind: "bill", id: b.id }} label={t("common.submit")} variant="primary" onDone={done} /> : null}
+                {b.status === "submitted" && can("bills.verify", project.id) && !mine ? <ActionButton path={`/bills/${b.id}/verify`} check={{ kind: "bill", id: b.id }} label={t("bills.verify_site")} variant="primary" onDone={done} /> : null}
+                {b.status === "project_verified" && can("bills.review", project.id) && !mine ? <ActionButton path={`/bills/${b.id}/review`} check={{ kind: "bill", id: b.id }} label={t("bills.review_accounts")} variant="primary" onDone={done} /> : null}
                 {b.status === "accounts_reviewed" && can("bills.approve", project.id) && !mine ? <>
-                  <ActionButton path={`/bills/${b.id}/approve`} label={t("common.approve")} variant="primary" onDone={done} />
+                  <ActionButton path={`/bills/${b.id}/approve`} check={{ kind: "bill", id: b.id }} label={t("common.approve")} variant="primary" onDone={done} />
                   <ActionButton path={`/bills/${b.id}/reject`} label={t("common.reject")} reason={t("common.reason")} variant="ghost" onDone={done} />
                 </> : null}
                 {["submitted", "project_verified", "accounts_reviewed"].includes(b.status) && (can("bills.verify", project.id) || can("bills.review", project.id) || can("bills.approve", project.id)) && !mine ?

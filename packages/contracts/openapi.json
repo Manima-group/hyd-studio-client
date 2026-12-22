@@ -7332,6 +7332,25 @@
         ]
       }
     },
+    "/api/v1/approvals/sent": {
+      "get": {
+        "operationId": "approvals_sent_api_v1_approvals_sent_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Approvals Sent",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/attendance-exceptions/{eid}/review": {
       "post": {
         "description": "Supervisor/PM review. Time adjustments require the independent ``attendance.adjust`` authority.",
@@ -18172,6 +18191,57 @@
         "summary": "Run Report",
         "tags": [
           "reports"
+        ]
+      }
+    },
+    "/api/v1/review/{kind}/{oid}": {
+      "get": {
+        "description": "Everything that was sent, for the approver to check and for the sender to double-check.",
+        "operationId": "review_sheet_api_v1_review__kind___oid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "oid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Oid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Sheet",
+        "tags": [
+          "approvals"
         ]
       }
     },

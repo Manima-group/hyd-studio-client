@@ -27,6 +27,7 @@
 Administrators get a short notification at every stage, including for changes they make themselves. The person who owns the enquiry is notified too. A lead cannot be won before a site visit is approved.
 
 ## Oversight
-- **Approvals** lists everything waiting for you, grouped by type. Your own submissions are never shown to you.
+- **Approvals** lists everything waiting for you, grouped by type. Your own submissions are never in that list; they are under **Sent by you**.
+- **View** is on every item, on the Approvals page and on each project screen. It opens everything that was sent: amounts, quantities, dates, notes, who sent it, photos and files, and a warning when something is missing (no bill photo, no proof of payment, a possible duplicate). The approve or verify button is under those details, so nothing is approved unseen. Roles that may not see cost or prices do not see them here either.
 - **Audit trail** shows who did what and when. It cannot be edited.
 - **Reports** run operational and finance reports and export CSV.

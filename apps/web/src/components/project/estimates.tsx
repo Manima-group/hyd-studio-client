@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, DataTable, Grid, clean, useForm, type TabProps } from "@/components/project/common";
 import { BASES, WORK_TYPES } from "@/components/project/measurements";
+import { ViewButton } from "@/components/review-sheet";
 import {
   Button, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -93,7 +94,8 @@ function Budgets({ project }: TabProps) {
             hint={<>{t(`budget_kind.${b.kind}`)}{b.reason ? ` · ${b.reason}` : ""}{b.approved_at ? ` · ${fmtDateTime(b.approved_at, locale)}` : ""}
               {b.allocations.length ? <span className="block">{b.allocations.map((a) => `${t(`work_type.${a.category}`)}: ${inr(a.amount)}`).join(" · ")}</span> : null}</>}
             right={<div className={ACTIONS_ROW}><StatusTag status={b.status} />
-              {b.status === "draft" && can("estimate.approve", project.id) ? <ActionButton path={`/budgets/${b.id}/approve`} label={t("common.approve")} variant="primary" onDone={list.reload} /> : null}
+              <ViewButton of={{ kind: "budget", id: b.id }} />
+              {b.status === "draft" && can("estimate.approve", project.id) ? <ActionButton path={`/budgets/${b.id}/approve`} check={{ kind: "budget", id: b.id }} label={t("common.approve")} variant="primary" onDone={list.reload} /> : null}
             </div>} />
         ))}
       {can("estimate.manage", project.id) ? (
@@ -161,10 +163,11 @@ export function EstimatesTab({ project, reload }: TabProps) {
         </Grid>
         <Panel title={`v${est.version}`} actions={<div className={ACTIONS_ROW}>
           <StatusTag status={est.status} />
+          <ViewButton of={{ kind: "estimate", id: est.id }} />
           {editable ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setEditing("settings")}>{t("estimate.settings")}</Button> : null}
-          {editable && est.lines.length ? <ActionButton path={`/estimates/${est.id}/submit`} label={t("common.submit_for_review")} variant="primary" onDone={list.reload} /> : null}
+          {editable && est.lines.length ? <ActionButton path={`/estimates/${est.id}/submit`} check={{ kind: "estimate", id: est.id }} label={t("common.submit_for_review")} variant="primary" onDone={list.reload} /> : null}
           {est.status === "submitted" && can("estimate.approve", project.id) ? <>
-            <ActionButton path={`/estimates/${est.id}/approve`} label={t("common.approve")} variant="primary" onDone={() => { list.reload(); reload(); }} />
+            <ActionButton path={`/estimates/${est.id}/approve`} check={{ kind: "estimate", id: est.id }} label={t("common.approve")} variant="primary" onDone={() => { list.reload(); reload(); }} />
             <ActionButton path={`/estimates/${est.id}/return`} label={t("common.return")} reason={t("common.reason")} onDone={list.reload} />
           </> : null}
           {["approved", "returned"].includes(est.status) && manage ? <ActionButton path={`/estimates/${est.id}/revise`} label={t("estimate.revise")} onDone={list.reload} /> : null}

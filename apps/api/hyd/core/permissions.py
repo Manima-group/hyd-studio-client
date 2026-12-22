@@ -135,8 +135,7 @@ MODULES: dict[str, list[str]] = {
     "photos": ["media.upload", "updates.publish"],
     "quality": ["quality.manage", "quality.verify", "handover.finalize", "warranty.manage"],
     "client_access": ["client_access.manage"],
-    "approvals": ["estimate.approve", "changeorder.approve", "bills.approve", "payments.verify",
-                  "attendance.adjust", "tasks.verify", "materials.approve", "visits.approve", "crm.manage"],
+    "approvals": ["projects.view", "projects.all"],  # everyone: what waits for them, and what they sent
     "reports": ["reports.view"],
     "people": ["admin.users"],
     "settings": ["admin.settings", "tax.configure"],

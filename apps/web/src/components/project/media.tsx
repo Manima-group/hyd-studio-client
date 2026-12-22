@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, clean, useForm, type Media, type Room, type Stage, type TabProps } from "@/components/project/common";
 import { useToast } from "@/components/toast";
+import { ReviewSheet, ViewButton } from "@/components/review-sheet";
 import {
   Button, Check, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -107,6 +108,7 @@ function Publications({ project }: TabProps) {
               <span className="block">{fmtDateTime(p.published_at ?? p.created_at, locale)}</span>{p.withdrawn_reason ? <span className="block">{p.withdrawn_reason}</span> : null}</>}
             right={<div className={ACTIONS_ROW}>
               <StatusTag status={p.status} />
+              <ViewButton of={{ kind: "publication", id: p.id }} />
               {p.status === "pending" && approve ? <>
                 <Button className="min-h-8 px-2.5 text-xs" onClick={() => { setPublishing(p); setF({ title: p.title ?? "", body: p.body ?? "" }); }}>{t("media.publish")}</Button>
                 <ActionButton path={`/publications/${p.id}/return`} label={t("common.return")} reason={t("common.reason")} variant="ghost" onDone={list.reload} />
@@ -126,7 +128,8 @@ function Publications({ project }: TabProps) {
           <Button type="submit" busy={busy}>{t("media.propose_update")}</Button>
         </form>
       ) : null}
-      <Modal open={publishing !== null} onClose={() => setPublishing(null)} title={t("media.publish")}>
+      <Modal open={publishing !== null} onClose={() => setPublishing(null)} title={t("media.publish")} wide>
+        {publishing ? <div className="mb-4 border-b border-line pb-4"><ReviewSheet of={{ kind: "publication", id: publishing.id }} /></div> : null}
         {publishing ? <form className="grid gap-3" onSubmit={async (e) => {
           e.preventDefault();
           if (await run(() => api.post(`/publications/${publishing.id}/publish`, clean(f)), t("media.published"))) { setPublishing(null); list.reload(); }
@@ -177,11 +180,13 @@ function DailyReports({ project }: TabProps) {
               {d.client_summary ? <span className="block italic">{t("media.client_summary")}: {d.client_summary}</span> : null}
               {d.review_note ? <span className="block">{d.review_note}</span> : null}</>}
             right={<div className={ACTIONS_ROW}><StatusTag status={d.status} />
+              <ViewButton of={{ kind: "daily_report", id: d.id }} />
               {d.status === "submitted" && can("updates.publish", project.id) ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs"
                 onClick={() => { setReview(d); setRvF({ decision: "approved", note: "", client_summary: "", publish: false }); }}>{t("common.review")}</Button> : null}
             </div>} />
         ))}
-      <Modal open={review !== null} onClose={() => setReview(null)} title={t("media.review_report")}>
+      <Modal open={review !== null} onClose={() => setReview(null)} title={t("media.review_report")} wide>
+        {review ? <div className="mb-4 border-b border-line pb-4"><ReviewSheet of={{ kind: "daily_report", id: review.id }} /></div> : null}
         {review ? <form className="grid gap-3" onSubmit={async (e) => {
           e.preventDefault();
           if (await run(() => api.post(`/daily-reports/${review.id}/review`, { ...clean(rv), publish: Boolean(rv.publish) }), t("common.saved"))) { setReview(null); list.reload(); }

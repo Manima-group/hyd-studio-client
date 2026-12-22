@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, MediaUploader, clean, useForm, type Media, type Room, type TabProps } from "@/components/project/common";
+import { ViewButton } from "@/components/review-sheet";
 import { Button, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -77,9 +78,10 @@ export function DesignTab({ project }: TabProps) {
               </>}
               right={<div className={ACTIONS_ROW}>
                 <StatusTag status={v.status} />
-                {v.status === "draft" && manage ? <ActionButton path={`/design-versions/${v.id}/submit-review`} label={t("common.submit_for_review")} onDone={list.reload} /> : null}
+                <ViewButton of={{ kind: "design", id: v.id }} />
+                {v.status === "draft" && manage ? <ActionButton path={`/design-versions/${v.id}/submit-review`} check={{ kind: "design", id: v.id }} label={t("common.submit_for_review")} onDone={list.reload} /> : null}
                 {v.status === "review" && can("design.publish", project.id) ? <>
-                  <ActionButton path={`/design-versions/${v.id}/send-to-client`} label={t("design.send_to_client")} variant="primary" onDone={list.reload} />
+                  <ActionButton path={`/design-versions/${v.id}/send-to-client`} check={{ kind: "design", id: v.id }} label={t("design.send_to_client")} variant="primary" onDone={list.reload} />
                   <ActionButton path={`/design-versions/${v.id}/return-to-draft`} label={t("common.return")} reason={t("common.reason")} onDone={list.reload} />
                 </> : null}
               </div>} />

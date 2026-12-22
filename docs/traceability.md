@@ -29,6 +29,7 @@ Screens are under `apps/web/src/app` (staff routes in `(staff)/`, project worksp
 | Client portal (10) | `/p/[token]`, `/p` | `portal.py` · `/portal/verify`, `/portal/project`, `/portal/quotations`, `/portal/invoices`, `/portal/updates`, `/portal/decisions`, `/portal/feedback`, `/portal/handover`, `/portal/tickets` | client_feedback (+ above) | e2e `portal.spec.ts`, `quote-approval.spec.ts` |
 | Inspections, snags, handover, warranty, service (11, 17-19/20) | Quality and handover tab, `/service` | `quality.py` · `/inspections`, `/snags`, `/handover`, `/handover/finalize`, `/warranty`, `/service-tickets` | inspections, inspection_items, snags, handover_checklists, handover_items, acceptance_records, warranty_items, service_tickets | `test_handover_blocked_by_snags_then_finalized_with_client_acceptance` |
 | Approvals queue (20.1) | `/approvals` | `reports.py` · `/approvals` | (aggregates) | own-items exclusion in `reports.py` |
+| View before approving or sending | `/approvals`, View on every row | `review.py` · `/review/{kind}/{id}`, `reports.py` · `/approvals/sent` | (read only) | `test_review.py`, `view-before-approve.spec.ts` |
 | Notifications | `/notifications` | `reports.py` · `/notifications` | notifications | — |
 | Reports and CSV export (16) | `/reports` | `reports.py` · `/reports/{key}` | (aggregates) | `test_reports_respect_permissions_and_csv_is_safe` |
 | Audit trail (16) | `/audit` | `admin.py` · `/audit` | audit_events | append-only trigger |

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, DataTable, Grid, MediaUploader, clean, useForm, type Media, type TabProps } from "@/components/project/common";
+import { ViewButton } from "@/components/review-sheet";
 import {
   Button, Check, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -263,11 +264,11 @@ function VersionView({ vid, project, onChange }: { vid: string; project: TabProp
           <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setDialog("import")}>{t("quote.import_boq")}</Button>
           <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setDialog("milestones")}>{t("quote.milestones")}</Button>
           <a className="btn-ghost min-h-8 px-2.5 text-xs" href={`/api/v1/quotation-versions/${v.id}/pdf?inline=true`} target="_blank" rel="noreferrer">{t("quote.draft_pdf")}</a>
-          {v.snapshot.lines.length ? <ActionButton path={`/quotation-versions/${v.id}/submit-review`} label={t("common.submit_for_review")} variant="primary" onDone={done} /> : null}
+          {v.snapshot.lines.length ? <ActionButton path={`/quotation-versions/${v.id}/submit-review`} check={{ kind: "quotation", id: v.id }} label={t("common.submit_for_review")} variant="primary" onDone={done} /> : null}
         </> : null}
         {v.status === "review" ? <>
           {manage ? <ActionButton path={`/quotation-versions/${v.id}/return-to-draft`} label={t("quote.back_to_draft")} onDone={done} /> : null}
-          {can("quote.issue", project.id) ? <ActionButton path={`/quotation-versions/${v.id}/issue`} label={t("quote.issue")} variant="primary"
+          {can("quote.issue", project.id) ? <ActionButton path={`/quotation-versions/${v.id}/issue`} check={{ kind: "quotation", id: v.id }} label={t("quote.issue")} variant="primary"
             confirm={t("quote.issue_confirm")} onDone={done} /> : null}
         </> : null}
         {v.has_pdf ? <a className="btn-secondary min-h-8 px-2.5 text-xs" href={`/api/v1/quotation-versions/${v.id}/pdf`} target="_blank" rel="noreferrer">{t("common.pdf")}</a> : null}
@@ -341,7 +342,8 @@ function Requests({ projectId }: { projectId: string }) {
       {list.data.map((r) => (
         <Line key={r.id} title={<>{r.number} R{r.revision} · {t(`quote_action.${r.action}`)}</>}
           hint={<>{fmtDateTime(r.created_at, locale)} · {r.note}{r.proposed_total ? ` · ${t("quote.proposed_total")}: ${inr(r.proposed_total)}` : ""}</>}
-          right={<ActionButton path={`/quotation-responses/${r.id}/acknowledge`} label={t("quote.acknowledge")} reason={t("quote.reply")} reasonKey="reply" onDone={list.reload} />} />
+          right={<div className={ACTIONS_ROW}><ViewButton of={{ kind: "quotation_request", id: r.id }} />
+            <ActionButton path={`/quotation-responses/${r.id}/acknowledge`} label={t("quote.acknowledge")} reason={t("quote.reply")} reasonKey="reply" onDone={list.reload} /></div>} />
       ))}
     </Panel>
   );

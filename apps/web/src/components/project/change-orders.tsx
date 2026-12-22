@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, DataTable, MediaUploader, type Media, type TabProps } from "@/components/project/common";
+import { ViewButton } from "@/components/review-sheet";
 import {
   Button, Empty, ErrorNote, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -111,9 +112,10 @@ export function ChangeOrdersTab({ project, reload }: TabProps) {
               <strong>{co.number} · {co.title} <span className="muted">({t(`co.${co.kind}`)})</span></strong>
               <div className={ACTIONS_ROW}>
                 <StatusTag status={co.status} />
+                <ViewButton of={{ kind: "change_order", id: co.id }} />
                 {["requested", "owner_returned"].includes(co.status) && request ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setForm(co)}>{t("co.estimate_impact")}</Button> : null}
                 {co.status === "impact_estimated" && approve ? <>
-                  <ActionButton path={`/change-orders/${co.id}/owner-decision`} body={{ decision: "approve" }} label={t("common.approve")} variant="primary" onDone={done} />
+                  <ActionButton path={`/change-orders/${co.id}/owner-decision`} body={{ decision: "approve" }} check={{ kind: "change_order", id: co.id }} label={t("common.approve")} variant="primary" onDone={done} />
                   <ActionButton path={`/change-orders/${co.id}/owner-decision`} body={{ decision: "return" }} reasonKey="note" reason={t("common.note")} label={t("common.return")} onDone={done} />
                 </> : null}
                 {co.status === "owner_approved" && approve ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setOffline(co)}>{t("co.record_offline")}</Button> : null}

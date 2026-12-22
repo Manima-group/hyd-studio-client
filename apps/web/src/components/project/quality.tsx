@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, MediaThumbs, MediaUploader, clean, useForm, type Media, type Room, type TabProps } from "@/components/project/common";
 import { TicketLine, type Ticket } from "@/components/tickets";
+import { ReviewSheet, ViewButton } from "@/components/review-sheet";
 import {
   Button, Check, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -109,12 +110,14 @@ function Snags({ project }: TabProps) {
               {s.overdue ? <span className="tag-bad ml-1">{t("tasks.overdue")}</span> : null}</span>
               {s.correction_note ? <span className="block italic">{s.correction_note}</span> : null}<MediaThumbs ids={s.evidence_media_ids} /></>}
             right={<div className={ACTIONS_ROW}><StatusTag status={s.status} />
+              <ViewButton of={{ kind: "snag", id: s.id }} />
               {["open", "assigned"].includes(s.status) && can("quality.manage", project.id) ? <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => open("assign", s)}>{t("quality.assign")}</Button> : null}
               {s.status === "assigned" && (s.assignee_id === me?.id || can("quality.manage", project.id)) ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => open("correct", s)}>{t("quality.mark_corrected")}</Button> : null}
               {s.status === "corrected" && can("quality.verify", project.id) ? <Button className="min-h-8 px-2.5 text-xs" onClick={() => open("verify", s)}>{t("common.verify")}</Button> : null}
             </div>} />
         ))}
-      <Modal open={dialog !== null} onClose={() => setDialog(null)} title={dialog ? t(`quality.snag_${dialog.kind}`) : ""}>
+      <Modal open={dialog !== null} onClose={() => setDialog(null)} title={dialog ? t(`quality.snag_${dialog.kind}`) : ""} wide={dialog?.kind === "verify"}>
+        {dialog?.kind === "verify" && dialog.snag ? <div className="mb-4 border-b border-line pb-4"><ReviewSheet of={{ kind: "snag", id: dialog.snag.id }} /></div> : null}
         {dialog ? <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           {dialog.kind === "new" ? <>
             <TextField label={t("quality.defect_type")} required value={f.defect_type as string} onChange={set("defect_type")} />

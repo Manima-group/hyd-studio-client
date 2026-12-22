@@ -48,12 +48,12 @@ export function Metric({ label, value, hint }: { label: string; value: ReactNode
 
 export function Line({ title, hint, right }: { title: ReactNode; hint?: ReactNode; right?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-2.5 border-b border-line py-2.5 last:border-b-0">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line py-2.5 last:border-b-0">
+      <div className="min-w-0 flex-1 basis-40">
         <strong className="block text-[13px] font-semibold break-words">{title}</strong>
         {hint ? <span className="muted">{hint}</span> : null}
       </div>
-      {right ? <div className="shrink-0 text-right">{right}</div> : null}
+      {right ? <div className="max-w-full shrink-0 text-right">{right}</div> : null}
     </div>
   );
 }
@@ -177,7 +177,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   }, [open]);
   return (
     <dialog ref={ref} onClose={onClose} aria-label={title}
-      className={`m-auto w-[calc(100vw-24px)] ${wide ? "max-w-3xl" : "max-w-lg"} rounded-xl border border-line bg-white p-0 text-ink shadow-2xl backdrop:bg-black/40`}>
+      className={`m-auto w-[calc(100vw-24px)] ${wide ? "max-w-3xl" : "max-w-lg"} rounded-xl border border-line bg-white p-0 text-left text-ink shadow-2xl backdrop:bg-black/40`}>
       {open ? (
         <div className="max-h-[85vh] overflow-auto p-5">
           <div className="mb-4 flex items-start justify-between gap-3">

@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { ReviewSheet, type ReviewRef } from "@/components/review-sheet";
 import { Button, Modal, SelectField, TextArea, useAction } from "@/components/ui";
 import type { Project } from "@/app/(staff)/projects/page";
 import { api, uploadWithProgress } from "@/lib/api";
@@ -35,11 +36,13 @@ export function useForm<T extends Record<string, string | boolean>>(initial: T) 
 
 /**
  * A button that posts to an endpoint and then refreshes. When `reason` is set, a dialog asks for the reason first
- * (the API requires a written reason for returns, rejections, withdrawals and reversals).
+ * (the API requires a written reason for returns, rejections, withdrawals and reversals). When `check` is set, the full
+ * record is shown first, so that nobody sends or approves something they have not seen.
  */
-export function ActionButton({ path, body, label, success, onDone, reason, reasonKey = "reason", variant = "secondary", confirm, minReason = 3 }: {
+export function ActionButton({ path, body, label, success, onDone, reason, reasonKey = "reason", variant = "secondary", confirm, minReason = 3, check }: {
   path: string; body?: Record<string, unknown>; label: string; success?: string; onDone?: (r: unknown) => void;
   reason?: string; reasonKey?: string; variant?: "primary" | "secondary" | "danger" | "ghost"; confirm?: string; minReason?: number;
+  check?: ReviewRef;
 }) {
   const { t } = useI18n();
   const { run, busy } = useAction();
@@ -53,6 +56,22 @@ export function ActionButton({ path, body, label, success, onDone, reason, reaso
       onDone?.(r);
     }
   };
+  if (check) {
+    return (
+      <>
+        <Button variant={variant} className="min-h-8 px-2.5 text-xs" onClick={() => setOpen(true)}>{label}</Button>
+        <Modal open={open} onClose={() => setOpen(false)} title={label} wide>
+          <p className="muted mb-3">{t("review.check_first")}</p>
+          <ReviewSheet of={check} />
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+            <Button variant={variant} busy={busy} onClick={() => void send()}>{label}</Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>{t("common.cancel")}</Button>
+            {confirm ? <span className="muted">{confirm}</span> : null}
+          </div>
+        </Modal>
+      </>
+    );
+  }
   if (!reason) {
     return (
       <Button variant={variant} busy={busy} className="min-h-8 px-2.5 text-xs"

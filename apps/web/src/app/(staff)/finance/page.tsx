@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW } from "@/components/project/common";
+import { ViewButton } from "@/components/review-sheet";
 import { Check, Empty, ErrorNote, Line, Loading, Metric, PageHead, Panel, StatusTag, useLoad } from "@/components/ui";
 import { api, qs, type Page } from "@/lib/api";
 import { fmtDate, inr } from "@/lib/format";
@@ -37,7 +38,8 @@ export default function FinancePage() {
             <Line key={p.id} title={<Link className="hover:underline" href={`/projects/${p.project_id}?tab=finance`}>{inr(p.amount)} · {t(`method.${p.method}`)}</Link>}
               hint={<>{p.reference ?? t("finance.no_reference")} · {fmtDate(p.paid_on, locale)}{p.duplicate_warning ? <span className="tag-warn ml-1">{t("finance.possible_duplicate")}</span> : null}</>}
               right={can("payments.verify", p.project_id) ? <div className={ACTIONS_ROW}>
-                <ActionButton path={`/payments/${p.id}/verify`} label={t("common.verify")} variant="primary" onDone={pending.reload} />
+                <ViewButton of={{ kind: "payment", id: p.id }} />
+                <ActionButton path={`/payments/${p.id}/verify`} check={{ kind: "payment", id: p.id }} label={t("common.verify")} variant="primary" onDone={pending.reload} />
                 <ActionButton path={`/payments/${p.id}/reject`} label={t("common.reject")} reason={t("common.reason")} variant="ghost" onDone={pending.reload} />
               </div> : <StatusTag status={p.status} />} />
           ))}

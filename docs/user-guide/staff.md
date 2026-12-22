@@ -3,6 +3,7 @@
 Everyone signs in at the same address with their own email and password. What you see depends on your roles and the projects you are assigned to.
 
 ## Daily work
+- **View** shows everything in a record before you send it, and again after. When you press Submit, check the details and photos, then confirm underneath. **Approvals** lists what you sent that is still waiting, and what waits for you.
 - **Dashboard** shows tasks, approvals, follow-ups and site status for you.
 - **My to-do list today** (on the dashboard) puts your site visits and tasks in one list, most urgent first. Visits in the next 7 days are below it.
 - **Site visits**: open the visit, tap *Directions* on the to-do list to open the route in your maps app, press *Start visit* on arrival (your location is read once, so allow it when the phone asks), and record whether the client approves measurements and photos. If they approve, add each room and your photos, then press *Submit for approval*. It needs at least one room and one photo. You are told when it is approved or sent back; if sent back, fix what is missing and submit again. If they decline, write the reason and the visit ends there.
