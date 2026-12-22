@@ -19,7 +19,7 @@ export default function MyTasks() {
       <Panel>
         {res.error ? <ErrorNote error={res.error} onRetry={res.reload} /> : !res.data ? <Loading /> : res.data.length === 0 ? <Empty>{t("tasks.none_mine")}</Empty> :
           res.data.map((x) => (
-            <Line key={x.id} title={<Link className="hover:underline" href={`/tasks/${x.id}`}>{x.title}</Link>}
+            <Line key={x.id} item={x.id} title={<Link className="hover:underline" href={`/tasks/${x.id}`}>{x.title}</Link>}
               hint={<>{x.project_code ? `${x.project_code} · ` : ""}{x.effective_due ? `${t("tasks.due")} ${fmtDate(x.effective_due, locale)}` : t("tasks.no_due")}
                 {x.overdue ? <span className="tag-bad ml-1">{t("tasks.overdue")}</span> : null}</>}
               right={<StatusTag status={x.status} />} />

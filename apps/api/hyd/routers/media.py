@@ -16,7 +16,7 @@ from hyd.core.errors import Forbidden, NotFound, Validation
 from hyd.core.serialize import dump
 from hyd.core.workflow import advance
 from hyd.db import get_db, utcnow
-from hyd.models import DocumentRecord, MediaAsset, MediaDerivative, Publication, Room, Stage, Task
+from hyd.models import DocumentRecord, MediaAsset, MediaDerivative, Publication, Room, SiteVisit, Stage, Task
 from hyd.services.media import ALLOWED, store_upload
 from hyd.services.storage import get_storage
 
@@ -38,6 +38,10 @@ def read_upload(file: UploadFile) -> bytes:
 
 
 def can_view_media(db: Session, p: Principal, m: MediaAsset) -> bool:
+    if m.site_visit_id is not None:
+        visit = db.get(SiteVisit, m.site_visit_id)
+        if visit.enquiry_id and (p.has("crm.manage") or visit.assigned_user_id == p.id):
+            return True
     if m.project_id is None:
         return m.kind == "logo" or p.has("admin.settings")
     try:
@@ -177,7 +181,7 @@ def _request_publication(db: Session, p: Principal, pid: uuid.UUID, media_id, ki
     db.add(pub)
     db.flush()
     notify(db, users_with_permission(db, "updates.publish", pid), "publication.requested",
-           "Client update awaiting approval", link=f"/projects/{pid}/photos", project_id=pid, exclude=p.id)
+           "Client update awaiting approval", link=f"/publications/{pub.id}", project_id=pid, exclude=p.id)
     return pub
 
 
@@ -252,7 +256,7 @@ def return_publication(pub_id: uuid.UUID, body: ReasonIn, p: Principal = Depends
     pub.withdrawn_reason = body.reason
     if pub.requested_by:
         notify(db, [pub.requested_by], "publication.returned", "Client update returned", body=body.reason,
-               link=f"/projects/{pub.project_id}/photos", project_id=pub.project_id)
+               link=f"/publications/{pub.id}", project_id=pub.project_id)
     audit(db, "publication.returned", "publication", pub.id, actor=p, authority=authority,
           project_id=pub.project_id, reason=body.reason)
     db.commit()

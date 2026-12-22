@@ -16,6 +16,7 @@ PERMISSIONS: dict[str, str] = {
     "projects.view": "View assigned projects",
     "projects.manage": "Create projects, edit details and change project status",
     "crm.manage": "Manage clients, properties, enquiries, follow-ups and site visits",
+    "visits.approve": "Approve completed site visits, or send them back to the visitor",
     # Survey & design
     "survey.edit": "Record site surveys and room measurements",
     "survey.verify": "Verify submitted measurement revisions",
@@ -44,8 +45,8 @@ PERMISSIONS: dict[str, str] = {
     "attendance.configure": "Configure site geofences and attendance policy",
     # Materials & procurement
     "materials.request": "Raise material requests",
-    "materials.validate": "Validate material requests for a site",
-    "materials.approve": "Approve material requests within threshold",
+    "materials.validate": "Manage material requests for a site",
+    "materials.approve": "Approve purchase orders; with owner approval, material requests",
     "procurement.manage": "Manage vendors, purchase orders, deliveries and returns",
     "stock.adjust": "Record documented stock adjustments",
     # Expenses & finance
@@ -119,6 +120,7 @@ ROLE_PRESETS: dict[str, dict] = {
 MODULES: dict[str, list[str]] = {
     "dashboard": ["projects.view", "projects.all"],
     "enquiries": ["crm.manage"],
+    "site_visits": ["crm.manage", "survey.edit"],
     "projects": ["projects.view", "projects.all"],
     "surveys": ["survey.edit", "survey.verify", "survey.publish"],
     "design": ["design.manage", "design.publish"],
@@ -133,8 +135,7 @@ MODULES: dict[str, list[str]] = {
     "photos": ["media.upload", "updates.publish"],
     "quality": ["quality.manage", "quality.verify", "handover.finalize", "warranty.manage"],
     "client_access": ["client_access.manage"],
-    "approvals": ["estimate.approve", "changeorder.approve", "bills.approve", "payments.verify",
-                  "attendance.adjust", "tasks.verify", "materials.approve"],
+    "approvals": ["projects.view", "projects.all"],  # everyone: what waits for them, and what they sent
     "reports": ["reports.view"],
     "people": ["admin.users"],
     "settings": ["admin.settings", "tax.configure"],

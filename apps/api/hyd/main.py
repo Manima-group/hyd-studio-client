@@ -28,7 +28,9 @@ from hyd.routers import (
     quality,
     quotes,
     reports,
+    review,
     surveys,
+    visits,
 )
 from hyd.services.storage import get_storage
 
@@ -84,9 +86,9 @@ def create_app() -> FastAPI:
             h["Cache-Control"] = "no-store"
         return response
 
-    for r in (auth.router, auth.me_router, admin.router, crm.router, projects.router, surveys.router,
+    for r in (auth.router, auth.me_router, admin.router, crm.router, visits.router, projects.router, surveys.router,
               estimates.router, quotes.router, finance.router, procurement.router, attendance.router, media.router,
-              client_access.router, portal.router, quality.router, reports.router, public):
+              client_access.router, portal.router, quality.router, reports.router, review.router, public):
         app.include_router(r, prefix=API_PREFIX)
 
     @app.get("/health", include_in_schema=False)

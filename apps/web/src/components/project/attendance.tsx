@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ACTIONS_ROW, DataTable, clean, useForm, type TabProps } from "@/components/project/common";
+import { ReviewSheet, ViewButton } from "@/components/review-sheet";
 import {
   Button, Check, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -71,7 +72,9 @@ export function ExceptionReview({ ex, onDone }: { ex: AttException; onDone: () =
   const { run, busy } = useAction();
   const [f, set] = useForm({ decision: "approved", note: "", adjusted_start: ex.requested_start?.slice(0, 16) ?? "", adjusted_end: ex.requested_end?.slice(0, 16) ?? "" });
   return (
-    <form className="grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
+    <div className="grid gap-4">
+    <ReviewSheet of={{ kind: "attendance_exception", id: ex.id }} />
+    <form className="grid gap-3 border-t border-line pt-4 sm:grid-cols-2" onSubmit={async (e) => {
       e.preventDefault();
       const body = { decision: f.decision, note: f.note, adjusted_start: f.adjusted_start ? new Date(f.adjusted_start as string).toISOString() : null,
         adjusted_end: f.adjusted_end ? new Date(f.adjusted_end as string).toISOString() : null };
@@ -85,13 +88,14 @@ export function ExceptionReview({ ex, onDone }: { ex: AttException; onDone: () =
       <TextArea className="sm:col-span-2" label={t("common.note")} required value={f.note as string} onChange={set("note")} />
       <Button type="submit" busy={busy} className="sm:col-span-2">{t("common.save")}</Button>
     </form>
+    </div>
   );
 }
 
 export function ExceptionLine({ ex, onReview }: { ex: AttException; onReview?: () => void }) {
   const { t, locale } = useI18n();
   return (
-    <Line title={<>{ex.user_name} · {fmtDateTime(ex.created_at, locale)}</>}
+    <Line item={ex.id} title={<>{ex.user_name} · {fmtDateTime(ex.created_at, locale)}</>}
       hint={<>
         {ex.reasons?.map((r) => t(`geo_reason.${r}`)).join(", ")}
         {ex.event?.distance_m != null ? ` · ${t("attendance.distance", { m: Math.round(ex.event.distance_m) })}` : ""}
@@ -102,6 +106,7 @@ export function ExceptionLine({ ex, onReview }: { ex: AttException; onReview?: (
         {ex.evidence_media_id ? <a className="underline" href={`/api/v1/media/${ex.evidence_media_id}/file`} target="_blank" rel="noreferrer">{t("media.attachment")}</a> : null}
       </>}
       right={<div className={ACTIONS_ROW}><StatusTag status={ex.status} />
+        <ViewButton of={{ kind: "attendance_exception", id: ex.id }} />
         {ex.status === "open" && onReview ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={onReview}>{t("common.review")}</Button> : null}</div>} />
   );
 }

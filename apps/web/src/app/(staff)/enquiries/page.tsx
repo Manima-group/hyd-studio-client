@@ -2,56 +2,65 @@
 
 import { Phone } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
 
+import { LocationField, SiteLocation, type Site } from "@/components/site-location";
 import {
   Button, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
+import { ScheduleVisit, Steps, VisitLine, VisitReport, type Visit, type VisitDetail } from "@/components/visits";
 import { api, items, qs, type Page } from "@/lib/api";
 import { fmtDateTime, inr } from "@/lib/format";
 import { useUsers } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 
 type Enquiry = {
   id: string; client_id: string; client_name: string; client_phone: string | null; status: string; source: string | null;
   requirements: string | null; budget_min: string | null; budget_max: string | null; next_followup_at: string | null;
   converted_project_id: string | null; created_at: string; row_version: number;
-};
+} & Site;
+type EnquiryFull = Enquiry & { site_visits: VisitDetail[] };
 type Client = { id: string; name: string; phone: string | null };
 type Comm = { id: string; channel: string; summary: string; outcome: string | null; created_at: string };
 
-const STATUSES = ["new", "contacted", "site_visit_scheduled", "requirements_captured", "estimate_requested", "converted", "lost", "cancelled"];
-const NEXT: Record<string, string[]> = {
-  new: ["contacted", "lost", "cancelled"], contacted: ["requirements_captured", "lost", "cancelled"],
-  site_visit_scheduled: ["requirements_captured", "contacted", "lost", "cancelled"],
-  requirements_captured: ["estimate_requested", "lost", "cancelled"], estimate_requested: ["lost", "cancelled"], lost: ["contacted"],
-};
+const STATUSES = ["new", "contacted", "site_visit_scheduled", "site_visit_in_progress", "site_visit_review", "site_visit_completed", "requirements_captured",
+  "estimate_requested", "won", "converted", "lost", "cancelled"];
+/** The main path shown to the team. Capturing requirements and requesting an estimate are optional, so they sit under "visited". */
+const PATH = ["new", "contacted", "site_visit_scheduled", "site_visit_in_progress", "site_visit_review", "site_visit_completed", "won", "converted"];
+const OPTIONAL: Record<string, string> = { site_visit_completed: "requirements_captured", requirements_captured: "estimate_requested" };
+const CAN_WIN = ["site_visit_completed", "requirements_captured", "estimate_requested"];
+const CAN_SCHEDULE = ["new", "contacted", "site_visit_completed"];
+const CLOSED = ["converted", "lost", "cancelled"];
 
-function NewEnquiry({ onDone }: { onDone: () => void }) {
+function NewEnquiry({ onDone }: { onDone: (id: string) => void }) {
   const { t } = useI18n();
   const { run, busy, fieldErrors } = useAction();
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [clientId, setClientId] = useState("");
+  const [added, setAdded] = useState(""); // the client saved by an earlier attempt, so that a retry does not add them twice
   const [q, setQ] = useState("");
   const clients = useLoad((s) => api.get<Page<Client>>(`/clients${qs({ q, limit: 20 })}`, s).then(items), [q]);
   const [f, setF] = useState({ name: "", phone: "", email: "", preferred_language: "en", source: "", requirements: "",
-    budget_min: "", budget_max: "", next_followup_at: "" });
+    budget_min: "", budget_max: "", next_followup_at: "", site_address: "", site_location: "" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     await run(async () => {
-      let cid = clientId;
-      if (mode === "new") {
+      let cid = mode === "new" ? added : clientId;
+      if (!cid) {
         const c = await api.post<Client>("/clients", { name: f.name, phone: f.phone || null, email: f.email || null,
           preferred_language: f.preferred_language });
         cid = c.id;
+        setAdded(cid);
       }
-      await api.post("/enquiries", { client_id: cid, source: f.source || null, requirements: f.requirements || null,
+      const created = await api.post<Enquiry>("/enquiries", { client_id: cid, source: f.source || null, requirements: f.requirements || null,
         budget_min: f.budget_min || null, budget_max: f.budget_max || null,
+        site_address: f.site_address.trim() || null, site_location: f.site_location.trim() || null,
         next_followup_at: f.next_followup_at ? new Date(f.next_followup_at).toISOString() : null });
-      onDone();
+      onDone(created.id);
     }, t("enquiries.created"));
   };
 
@@ -85,23 +94,31 @@ function NewEnquiry({ onDone }: { onDone: () => void }) {
         <TextField label={t("enquiries.budget_min")} type="number" min={0} value={f.budget_min} onChange={set("budget_min")} />
         <TextField label={t("enquiries.budget_max")} type="number" min={0} value={f.budget_max} onChange={set("budget_max")} />
       </div>
+      <div className="grid items-start gap-3 sm:grid-cols-2">
+        <TextField label={t("projects.site_address")} value={f.site_address} onChange={set("site_address")} />
+        <LocationField value={f.site_location} onChange={(site_location) => setF({ ...f, site_location })} error={fieldErrors.location} />
+      </div>
       <TextArea label={t("enquiries.requirements")} value={f.requirements} onChange={set("requirements")} />
       <Button type="submit" busy={busy}>{t("common.save")}</Button>
     </form>
   );
 }
 
-function EnquiryDetail({ e, onChanged }: { e: Enquiry; onChanged: () => void }) {
+function EnquiryDetail({ e, onChanged }: { e: EnquiryFull; onChanged: () => void }) {
   const { t, locale } = useI18n();
   const router = useRouter();
   const { run, busy } = useAction();
+  const { can } = useSession();
   const users = useUsers();
   const comms = useLoad((s) => api.get<Comm[]>(`/communications?enquiry_id=${e.id}`, s), [e.id]);
   const [note, setNote] = useState({ channel: "call", summary: "", outcome: "", next: "" });
   const [reason, setReason] = useState("");
-  const [visit, setVisit] = useState({ at: "", user: "" });
+  const [again, setAgain] = useState(false);
   const [conv, setConv] = useState({ title: "", manager: "", handover: "" });
 
+  const move = async (to: string, message = t("common.saved")) => {
+    if (await run(() => api.post(`/enquiries/${e.id}/transition`, { to, reason: reason.trim() || null }), message)) { setReason(""); onChanged(); }
+  };
   const log = async (ev: FormEvent) => {
     ev.preventDefault();
     const ok = await run(() => api.post("/communications", { enquiry_id: e.id, channel: note.channel, summary: note.summary,
@@ -124,50 +141,81 @@ function EnquiryDetail({ e, onChanged }: { e: Enquiry; onChanged: () => void }) 
       {e.requirements ? <p className="text-sm whitespace-pre-wrap">{e.requirements}</p> : null}
       {e.budget_min || e.budget_max ? <p className="muted">{t("enquiries.budget")}: {inr(e.budget_min)} – {inr(e.budget_max)}</p> : null}
 
-      {NEXT[e.status]?.length ? (
-        <Panel title={t("enquiries.update_status")}>
+      {!["lost", "cancelled"].includes(e.status) ? (
+        <Steps label={t("enquiries.stages")} steps={PATH.map((x) => t(`status.${x}`))}
+          current={PATH.indexOf(e.status in OPTIONAL || e.status === "estimate_requested" ? "site_visit_completed" : e.status)}
+          finished={e.status === "converted"} />
+      ) : null}
+
+      <Panel title={t("site.title")}>
+        <SiteLocation site={e} path={`/enquiries/${e.id}`} canEdit={!CLOSED.includes(e.status)} onSaved={onChanged} />
+      </Panel>
+
+      {e.status === "new" ? (
+        <div><Button variant="secondary" busy={busy} onClick={() => move("contacted")}>{t("enquiries.mark_contacted")}</Button></div>
+      ) : null}
+
+      {CAN_WIN.includes(e.status) ? (
+        <Panel title={t("enquiries.next_step")}>
+          <div className="flex flex-wrap gap-2">
+            <Button busy={busy} onClick={() => move("won", t("enquiries.won"))}>{t("enquiries.mark_won")}</Button>
+            {CAN_SCHEDULE.includes(e.status) ? <Button variant="secondary" onClick={() => setAgain(!again)}>{t("enquiries.visit_again")}</Button> : null}
+          </div>
+          {OPTIONAL[e.status] ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="muted">{t("enquiries.optional_steps")}:</span>
+              <Button variant="ghost" busy={busy} onClick={() => move(OPTIONAL[e.status])}>{t(`status.${OPTIONAL[e.status]}`)}</Button>
+            </div>
+          ) : null}
+        </Panel>
+      ) : null}
+
+      {e.status === "won" && can("projects.manage") ? (
+        <Panel title={t("enquiries.start_project")}>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <TextField label={t("projects.title_field")} required value={conv.title} onChange={(ev) => setConv({ ...conv, title: ev.target.value })} />
+            <SelectField label={t("projects.manager")} value={conv.manager} onChange={(ev) => setConv({ ...conv, manager: ev.target.value })}
+              placeholder={t("common.choose")} options={users.map((u) => ({ value: u.id, label: u.display_name }))} />
+            <TextField label={t("projects.target_handover")} type="date" value={conv.handover} onChange={(ev) => setConv({ ...conv, handover: ev.target.value })} />
+          </div>
+          <p className="muted mt-2">{t("enquiries.start_project_hint")}</p>
+          <Button className="mt-2" busy={busy} disabled={!conv.title}
+            onClick={async () => {
+              const r = await run(() => api.post<{ project_id: string }>(`/enquiries/${e.id}/convert`, { title: conv.title,
+                manager_user_id: conv.manager || null, target_handover: conv.handover || null }), t("enquiries.converted"));
+              if (r) router.push(`/projects/${r.project_id}`);
+            }}>{t("enquiries.start_project")}</Button>
+        </Panel>
+      ) : null}
+
+      {CAN_SCHEDULE.includes(e.status) && (e.status !== "site_visit_completed" || again) ? (
+        <Panel title={t("enquiries.schedule_visit")}>
+          <ScheduleVisit enquiryId={e.id} address={e.site_address ?? e.site_visits.find((v) => v.address)?.address ?? ""} onDone={() => { setAgain(false); onChanged(); }} />
+        </Panel>
+      ) : null}
+
+      {e.site_visits.length ? (
+        <Panel title={t("enquiries.visits")}>
+          {e.site_visits.map((v: VisitDetail) => (
+            <div key={v.id} className="border-b border-line pb-3 last:border-b-0 last:pb-0">
+              <VisitLine visit={v as Visit} showAssignee />
+              {v.status === "scheduled" || v.status === "in_progress" ? <p className="muted">{t("enquiries.visit_open_hint")}</p> : <VisitReport visit={v} />}
+            </div>
+          ))}
+        </Panel>
+      ) : null}
+
+      {!CLOSED.includes(e.status) ? (
+        <Panel title={t("enquiries.close_lead")}>
           <TextField label={t("common.reason")} value={reason} onChange={(ev) => setReason(ev.target.value)} hint={t("enquiries.reason_hint")} />
           <div className="mt-2 flex flex-wrap gap-2">
-            {NEXT[e.status].map((to) => (
-              <Button key={to} variant={to === "lost" || to === "cancelled" ? "danger" : "secondary"} busy={busy}
-                onClick={async () => { if (await run(() => api.post(`/enquiries/${e.id}/transition`, { to, reason: reason || null }), t("common.saved"))) onChanged(); }}>
-                {t(`status.${to}`)}
-              </Button>
+            {["lost", "cancelled"].map((to) => (
+              <Button key={to} variant="danger" busy={busy} disabled={!reason.trim()} onClick={() => move(to)}>{t(`status.${to}`)}</Button>
             ))}
           </div>
         </Panel>
       ) : null}
-
-      {!["converted", "lost", "cancelled"].includes(e.status) ? (
-        <>
-          <Panel title={t("enquiries.schedule_visit")}>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <TextField label={t("common.when")} type="datetime-local" value={visit.at} onChange={(ev) => setVisit({ ...visit, at: ev.target.value })} />
-              <SelectField label={t("common.assignee")} value={visit.user} onChange={(ev) => setVisit({ ...visit, user: ev.target.value })}
-                placeholder={t("common.choose")} options={users.map((u) => ({ value: u.id, label: u.display_name }))} />
-            </div>
-            <Button className="mt-2" variant="secondary" busy={busy} disabled={!visit.at}
-              onClick={async () => { if (await run(() => api.post("/site-visits", { enquiry_id: e.id, scheduled_at: new Date(visit.at).toISOString(),
-                assigned_user_id: visit.user || null }), t("enquiries.visit_scheduled"))) onChanged(); }}>
-              {t("enquiries.schedule_visit")}
-            </Button>
-          </Panel>
-          <Panel title={t("enquiries.convert")}>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <TextField label={t("projects.title_field")} required value={conv.title} onChange={(ev) => setConv({ ...conv, title: ev.target.value })} />
-              <SelectField label={t("projects.manager")} value={conv.manager} onChange={(ev) => setConv({ ...conv, manager: ev.target.value })}
-                placeholder={t("common.choose")} options={users.map((u) => ({ value: u.id, label: u.display_name }))} />
-              <TextField label={t("projects.target_handover")} type="date" value={conv.handover} onChange={(ev) => setConv({ ...conv, handover: ev.target.value })} />
-            </div>
-            <Button className="mt-2" busy={busy} disabled={!conv.title}
-              onClick={async () => {
-                const r = await run(() => api.post<{ project_id: string }>(`/enquiries/${e.id}/convert`, { title: conv.title,
-                  manager_user_id: conv.manager || null, target_handover: conv.handover || null }), t("enquiries.converted"));
-                if (r) router.push(`/projects/${r.project_id}`);
-              }}>{t("enquiries.convert")}</Button>
-          </Panel>
-        </>
-      ) : null}
+      {e.status === "lost" ? <div><Button variant="secondary" busy={busy} onClick={() => move("contacted")}>{t("enquiries.reopen")}</Button></div> : null}
 
       <Panel title={t("enquiries.communication")}>
         <form onSubmit={log} className="grid gap-2">
@@ -190,12 +238,16 @@ function EnquiryDetail({ e, onChanged }: { e: Enquiry; onChanged: () => void }) 
   );
 }
 
-export default function Enquiries() {
+function EnquiriesPage() {
   const { t, locale } = useI18n();
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
-  const [open, setOpen] = useState<Enquiry | null>(null);
+  const router = useRouter();
+  const openId = useSearchParams().get("open"); // in the address, so a notification can lead straight to one enquiry
+  const setOpen = (id: string | null) => router.replace(id ? `/enquiries?open=${id}` : "/enquiries", { scroll: false });
+  const open = useLoad((s) => (openId ? api.get<EnquiryFull>(`/enquiries/${openId}`, s) : Promise.resolve(null)), [openId]);
+  const current = open.data?.id === openId ? open.data : null;
   const list = useLoad((s) => api.get<Page<Enquiry>>(`/enquiries${qs({ status, q, limit: 100 })}`, s), [status, q]);
   const due = useLoad((s) => api.get<Enquiry[]>("/followups/due", s).catch(() => []), []);
 
@@ -207,7 +259,7 @@ export default function Enquiries() {
       {(due.data ?? []).length ? (
         <Panel title={t("enquiries.due_followups")}>
           {(due.data ?? []).map((e) => (
-            <Line key={e.id} title={<button type="button" className="hover:underline" onClick={() => setOpen(e)}>{e.client_name}</button>}
+            <Line key={e.id} item={e.id} title={<button type="button" className="hover:underline" onClick={() => setOpen(e.id)}>{e.client_name}</button>}
               hint={fmtDateTime(e.next_followup_at, locale)} right={<StatusTag status={e.status} />} />
           ))}
         </Panel>
@@ -220,17 +272,22 @@ export default function Enquiries() {
         </div>
         {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Loading /> :
           items(list.data).length === 0 ? <Empty>{t("enquiries.none")}</Empty> : items(list.data).map((e) => (
-            <Line key={e.id}
-              title={<button type="button" className="text-left hover:underline" onClick={() => setOpen(e)}>{e.client_name}</button>}
+            <Line key={e.id} item={e.id}
+              title={<button type="button" className="text-left hover:underline" onClick={() => setOpen(e.id)}>{e.client_name}</button>}
               hint={`${e.source ?? "—"} · ${fmtDateTime(e.created_at, locale)}`} right={<StatusTag status={e.status} />} />
           ))}
       </Panel>
       <Modal open={creating} onClose={() => setCreating(false)} title={t("enquiries.new")} wide>
-        <NewEnquiry onDone={() => { setCreating(false); refresh(); }} />
+        <NewEnquiry onDone={(id) => { setCreating(false); refresh(); setOpen(id); }} />
       </Modal>
-      <Modal open={!!open} onClose={() => setOpen(null)} title={open?.client_name ?? ""} wide>
-        {open ? <EnquiryDetail e={open} onChanged={() => { refresh(); api.get<Enquiry>(`/enquiries/${open.id}`).then(setOpen).catch(() => undefined); }} /> : null}
+      <Modal open={!!openId} onClose={() => setOpen(null)} title={current?.client_name ?? t("enquiries.title")} wide>
+        {open.error ? <ErrorNote error={open.error} onRetry={open.reload} /> : current
+          ? <EnquiryDetail key={current.id} e={current} onChanged={() => { refresh(); open.reload(); }} /> : <Loading />}
       </Modal>
     </>
   );
+}
+
+export default function Enquiries() {
+  return <Suspense><EnquiriesPage /></Suspense>;
 }

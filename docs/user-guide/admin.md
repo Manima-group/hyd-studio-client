@@ -16,7 +16,19 @@
 - **Sign out all devices** ends a person's sessions immediately. **Password reset link** creates a one-time link.
 - **Support access** gives a support engineer time-limited access; every action is audited.
 
+## From enquiry to project
+1. **Enquiries → New enquiry**: add the client and what they need. The lead starts as *New*. Under **Site location**, save the exact place: paste the link from the maps app (Share, then copy link) or the coordinates, or use your phone's location when you are at the site. The visitor and, later, everyone on the project get a **Directions** button that opens the route in their maps app. Without an exact place, directions use the address. You can change it later on the enquiry or the project overview.
+2. **Schedule site visit**: choose the time, the person who will go (you, a manager, a designer or a site supervisor), the address and the priority. The visit appears on that person's dashboard and they are notified.
+3. The assigned person starts the visit, records whether the client approves measurements and photos, adds them, and submits the visit for approval. Only that person can record it. The stage moves by itself. If the client declines, the reason is recorded and the lead returns to *Contacted*, ready to reschedule or close.
+4. **Approve the visit**: you get a "Site visit to approve" notification, and it is listed under **Approvals**. Check who went, the photos, room sizes, start time and where their phone was when they pressed Start. Approve it, or send it back with what is missing. The visitor is told either way, and the lead cannot move on until you approve. Your own visit is approved by another administrator, or by a project manager if there is none. If nobody else can approve it, you can, and the audit trail records that.
+5. Choose **Mark lead as won**, or close the lead with a reason.
+6. **Start the project**: the rooms and photos from the visit are copied into it.
+
+Administrators get a short notification at every stage, including for changes they make themselves. The person who owns the enquiry is notified too. A lead cannot be won before a site visit is approved.
+
 ## Oversight
-- **Approvals** lists everything waiting for you, grouped by type. Your own submissions are never shown to you.
+- **Requests for materials or tools** come straight to you from the site supervisor, project manager or worker, on **Approvals** and **Materials**. Press **Check and approve**: you see the client, what it is needed for, the quantities, and how much of the same item the project already asked for. Confirm that the client's project needs it, then approve, or reject with a reason. The requester is told, and procurement is told when it is ready to order. Nothing can be ordered against a request before that.
+- **Approvals** lists everything waiting for you, grouped by type. Your own submissions are never in that list; they are under **Sent by you**.
+- **View** is on every item, on the Approvals page and on each project screen. It opens everything that was sent: amounts, quantities, dates, notes, who sent it, photos and files, and a warning when something is missing (no bill photo, no proof of payment, a possible duplicate). The approve or verify button is under those details, so nothing is approved unseen. Roles that may not see cost or prices do not see them here either.
 - **Audit trail** shows who did what and when. It cannot be edited.
 - **Reports** run operational and finance reports and export CSV.

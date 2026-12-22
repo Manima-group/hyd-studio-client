@@ -66,7 +66,7 @@ function ClientInbox({ project }: TabProps) {
       <Panel title={t("access.feedback")}>
         {feedback.error ? <ErrorNote error={feedback.error} /> : !feedback.data ? <Loading /> : feedback.data.length === 0 ? <Empty>{t("access.no_feedback")}</Empty> :
           feedback.data.map((f) => (
-            <Line key={f.id} title={fmtDateTime(f.created_at, locale)}
+            <Line key={f.id} item={f.id} title={fmtDateTime(f.created_at, locale)}
               hint={<>{f.message}<MediaThumbs ids={f.media_ids} />{f.response ? <span className="block italic">{t("access.our_reply")}: {f.response}</span> : null}</>}
               right={<div className={ACTIONS_ROW}><StatusTag status={f.status} />
                 {f.status !== "closed" ? <>
@@ -78,11 +78,11 @@ function ClientInbox({ project }: TabProps) {
       <div className="grid content-start gap-4">
         <Panel title={t("access.decisions")}>
           {decisions.error ? <ErrorNote error={decisions.error} /> : !decisions.data ? <Loading /> : decisions.data.length === 0 ? <Empty>{t("access.no_decisions")}</Empty> :
-            decisions.data.map((d) => <Line key={d.id} title={d.title} hint={[t(`decision_kind.${d.kind}`), d.response_note].filter(Boolean).join(" · ")} right={<StatusTag status={d.status} />} />)}
+            decisions.data.map((d) => <Line key={d.id} item={d.id} title={d.title} hint={[t(`decision_kind.${d.kind}`), d.response_note].filter(Boolean).join(" · ")} right={<StatusTag status={d.status} />} />)}
         </Panel>
         <Panel title={t("access.client_uploads")}>
           {uploads.error ? <ErrorNote error={uploads.error} /> : !uploads.data ? <Loading /> : uploads.data.length === 0 ? <Empty>{t("access.no_uploads")}</Empty> :
-            uploads.data.map((m) => <Line key={m.id} title={<a className="underline" href={m.url} target="_blank" rel="noreferrer">{m.original_name ?? m.id}</a>}
+            uploads.data.map((m) => <Line key={m.id} item={m.id} title={<a className="underline" href={m.url} target="_blank" rel="noreferrer">{m.original_name ?? m.id}</a>}
               hint={[m.caption, fmtDateTime(m.created_at, locale)].filter(Boolean).join(" · ")} />)}
         </Panel>
       </div>

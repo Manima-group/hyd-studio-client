@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from hyd.core.common import idem_lookup, idem_store, next_number, notify, setting, users_with_permission
 from hyd.core.deps import Principal, audit, ensure_project, get_or_404, load_scoped, principal
 from hyd.core.errors import Conflict, Validation
-from hyd.core.money import ZERO, LineInput, compute_document
+from hyd.core.money import ZERO, LineInput, compute_document, r2
 from hyd.core.security import sha256_bytes
 from hyd.core.serialize import dump, jsonable
 from hyd.core.workflow import advance
@@ -83,15 +83,24 @@ def compute_version(db: Session, v: QuotationVersion, lines: list[QuotationLine]
                                discount_amount=v.discount_amount, fees=v.fees, fee_tax_rate=fee_rate)
     except ValueError as e:
         raise Validation(str(e), code="invalid_amounts") from e
+    totals = res.as_dict()
+    if res.discount > 0:
+        plain = compute_document([LineInput(i.quantity, i.rate, ZERO, i.tax_rate, i.taxable) for i in inputs],
+                                 tax_mode=v.tax_mode, fees=v.fees, fee_tax_rate=fee_rate)
+        only_percent = v.discount_amount == 0 and not any(i.discount_percent for i in inputs)
+        percent = v.discount_percent if only_percent else r2(res.discount * 100 / res.gross)
+        # What the client compares: the price before the discount, the discount, and the price to pay.
+        totals |= {"original_total": str(plain.total), "discount_percent": f"{percent.normalize():f}",
+                   "saved": str(plain.total - res.total)}
     snap = []
     for ln, lr in zip(lines, res.lines, strict=True):
         tr = rates.get(ln.tax_rate_id)
-        snap.append({**dump(ln, exclude={"created_at", "updated_at", "row_version", "version_id"}),
+        snap.append({**dump(ln, exclude={"created_at", "updated_at", "row_version", "version_id", "image_media_id"}),
                      "tax_rate": str(tr.rate) if tr else "0", "tax_name": tr.name if tr else None,
                      "unit_label": UNIT_LABELS.get(ln.unit, ln.unit),
                      "computed": {k: str(getattr(lr, k)) for k in ("gross", "line_discount", "doc_discount", "net",
                                                                    "tax", "total")}})
-    return res.as_dict(), snap, warnings
+    return totals, snap, warnings
 
 
 def load_lines(db: Session, vid: uuid.UUID) -> list[QuotationLine]:
@@ -123,7 +132,7 @@ def build_snapshot(db: Session, v: QuotationVersion, strict: bool = False) -> di
 def client_safe(snapshot: dict) -> dict:
     """Strip anything internal (none is stored in quotation lines, but keep the guard explicit)."""
     s = {k: v for k, v in snapshot.items() if k not in ("warnings",)}
-    s["lines"] = [{k: v for k, v in ln.items() if k not in ("source_measurement_line_id",)} for ln in s["lines"]]
+    s["lines"] = [{k: v for k, v in ln.items() if k not in ("source_measurement_line_id", "image_media_id")} for ln in s["lines"]]
     return s
 
 
@@ -279,7 +288,6 @@ class QLineIn(BaseModel):
     rate: Decimal = Field(ge=0)
     discount_percent: Decimal = Field(default=Decimal("0"), ge=0, le=100)
     tax_rate_id: uuid.UUID | None = None
-    image_media_id: uuid.UUID | None = None
     source_measurement_line_id: uuid.UUID | None = None
     is_package: bool = False
 
@@ -300,11 +308,6 @@ def _write_lines(db: Session, v: QuotationVersion, lines: list[QLineIn]) -> None
         if ln.source_measurement_line_id in seen:
             raise Validation("The same measurement line is imported twice", code="duplicate_boq_line")
         seen.add(ln.source_measurement_line_id)
-    for ln in lines:
-        if ln.image_media_id:
-            m = get_or_404(db, MediaAsset, ln.image_media_id)
-            if m.project_id != v.project_id:
-                raise Validation("Image belongs to another project")
     for old in load_lines(db, v.id):
         db.delete(old)
     db.flush()
@@ -509,9 +512,16 @@ def issue(vid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depen
     return version_out(db, v)
 
 
+class ReviseIn(BaseModel):
+    discount_percent: Decimal | None = Field(default=None, ge=0, le=100)  # replaces the percentage on the source
+    reply: str | None = Field(default=None, max_length=2000)  # shown to the client next to their request
+
+
 @router.post("/quotation-versions/{vid}/revise", status_code=201)
-def revise(vid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+def revise(vid: uuid.UUID, body: ReviseIn | None = None, p: Principal = Depends(principal),
+           db: Session = Depends(get_db)):
     """New editable draft revision. The prior issued snapshot and any client response stay intact."""
+    body = body or ReviseIn()
     src, authority = load_scoped(db, p, QuotationVersion, vid, "quote.manage")
     if src.status not in ("issued", "correction_requested", "new_requested", "expired", "withdrawn"):
         raise Validation("Only issued or responded revisions can be revised", code="invalid_state")
@@ -528,6 +538,8 @@ def revise(vid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depe
                          previous_version_id=src.id, prepared_by=p.id, quote_date=date.today(),
                          valid_until=date.today() + timedelta(days=days),
                          **{f: getattr(src, f) for f in fields})
+    if body.discount_percent is not None:
+        v.discount_percent = body.discount_percent
     db.add(v)
     db.flush()
     for ln in load_lines(db, src.id):
@@ -542,10 +554,11 @@ def revise(vid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depe
     for r in db.scalars(select(QuotationResponse).where(QuotationResponse.version_id == src.id,
                                                         QuotationResponse.handled_at.is_(None))):
         r.handled_by, r.handled_at = p.id, utcnow()
+        r.staff_reply = body.reply or r.staff_reply
     db.flush()
     v.totals = compute_version(db, v)[0]
     audit(db, "quotation.revised", "quotation_version", v.id, actor=p, authority=authority, project_id=v.project_id,
-          source_revision=src.revision)
+          source_revision=src.revision, discount_percent=str(v.discount_percent))
     db.commit()
     return version_out(db, v)
 
@@ -667,19 +680,28 @@ def quotation_pdf(vid: uuid.UUID, inline: bool = False, p: Principal = Depends(p
 # ---------------------------------------------------------------- client response inbox
 @router.get("/quotation-requests")
 def inbox(open_only: bool = True, p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    """Client correction / new-quotation requests for the issuer to act on."""
+    """Discount, correction and new-quotation requests from clients, for the issuer to act on."""
+    p.require("quote.manage", "quote.issue")
+    return client_requests(db, p, open_only)
+
+
+def client_requests(db: Session, p: Principal, open_only: bool = True) -> list[dict]:
     from hyd.core.deps import visible_project_filter
 
-    p.require("quote.manage", "quote.issue")
-    stmt = (select(QuotationResponse, QuotationVersion, Quotation)
+    stmt = (select(QuotationResponse, QuotationVersion, Quotation, Project, Client)
             .join(QuotationVersion, QuotationVersion.id == QuotationResponse.version_id)
             .join(Quotation, Quotation.id == QuotationVersion.quotation_id)
+            .join(Project, Project.id == QuotationResponse.project_id)
+            .join(Client, Client.id == Project.client_id)
             .where(QuotationResponse.action != "APPROVE",
                    visible_project_filter(db, p, QuotationResponse.project_id))
             .order_by(QuotationResponse.created_at.desc()))
     if open_only:
         stmt = stmt.where(QuotationResponse.handled_at.is_(None))
-    return [dump(r, number=q.number, revision=v.revision, version_status=v.status) for r, v, q in db.execute(stmt)]
+    return [dump(r, number=q.number, revision=v.revision, version_status=v.status, project_code=pr.code,
+                 project_title=pr.title, client_name=c.name, total=v.totals.get("total"),
+                 current_discount_percent=v.totals.get("discount_percent"),
+                 can_revise=p.has("quote.manage", r.project_id)) for r, v, q, pr, c in db.execute(stmt)]
 
 
 class HandleIn(BaseModel):

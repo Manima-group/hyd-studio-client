@@ -14,11 +14,24 @@ from hyd.core.errors import InvalidState
 MACHINES: dict[str, dict[str, set[str]]] = {
     "enquiry": {
         "new": {"contacted", "site_visit_scheduled", "lost", "cancelled"},
-        "contacted": {"site_visit_scheduled", "requirements_captured", "lost", "cancelled"},
-        "site_visit_scheduled": {"requirements_captured", "contacted", "lost", "cancelled"},
-        "requirements_captured": {"estimate_requested", "lost", "cancelled"},
-        "estimate_requested": {"converted", "lost", "cancelled"},
+        "contacted": {"site_visit_scheduled", "lost", "cancelled"},
+        # A declined or cancelled visit sends the lead back, so it can be rescheduled or closed.
+        "site_visit_scheduled": {"site_visit_in_progress", "contacted", "site_visit_completed", "lost", "cancelled"},
+        "site_visit_in_progress": {"site_visit_review", "contacted", "site_visit_completed", "lost", "cancelled"},
+        # The lead waits here until someone other than the visitor approves the visit or sends it back.
+        "site_visit_review": {"site_visit_completed", "site_visit_in_progress", "contacted", "lost", "cancelled"},
+        # Capturing requirements and asking for an estimate are optional steps before the lead is won.
+        "site_visit_completed": {"site_visit_scheduled", "requirements_captured", "won", "lost", "cancelled"},
+        "requirements_captured": {"estimate_requested", "won", "lost", "cancelled"},
+        "estimate_requested": {"won", "lost", "cancelled"},
+        "won": {"converted", "lost", "cancelled"},
         "converted": set(), "lost": {"contacted"}, "cancelled": set(),
+    },
+    "site_visit": {
+        "scheduled": {"in_progress", "cancelled"},
+        "in_progress": {"submitted", "declined", "cancelled"},
+        "submitted": {"completed", "in_progress", "cancelled"},
+        "completed": set(), "declined": set(), "cancelled": set(),
     },
     "survey": {
         "draft": {"submitted"},
@@ -71,7 +84,7 @@ MACHINES: dict[str, dict[str, set[str]]] = {
         "verified": {"rework"},  # reopen (audited)
     },
     "material_request": {
-        "requested": {"validated", "rejected", "cancelled"},
+        "requested": {"approved", "rejected", "cancelled"},
         "validated": {"approved", "rejected", "cancelled"},
         "approved": {"ordered", "cancelled"},
         "ordered": {"partially_received", "received", "cancelled"},

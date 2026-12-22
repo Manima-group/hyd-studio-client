@@ -4,18 +4,21 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { TodoPanel } from "@/components/todo-panel";
 import {
-  Button, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, Progress, SelectField, StatusTag, TextField, useAction, useLoad,
+  Button, Count, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, Progress, SelectField, StatusTag, TextField, useAction, useLoad,
 } from "@/components/ui";
 import { api, items, qs, type Page } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { useUsers } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
+import { pendingIn, usePending } from "@/lib/pending";
 import { useSession } from "@/lib/session";
 
 export type Project = {
   id: string; code: string; title: string; status: string; client_id: string; client_name: string; property_id: string | null;
-  manager_user_id: string | null; manager_name: string | null; site_address: string | null; start_date: string | null;
+  manager_user_id: string | null; manager_name: string | null; site_address: string | null; site_latitude: number | null; site_longitude: number | null; site_map_url: string | null;
+  directions_url: string | null; start_date: string | null;
   target_handover: string | null; revised_handover: string | null; published_progress: string; published_progress_at: string | null;
   contract_value?: string; contract_net?: string; contract_tax?: string; manager_contact_phone: string | null; notes: string | null;
   accepted_quotation_version_id: string | null; row_version: number;
@@ -54,6 +57,7 @@ function NewProject({ onDone }: { onDone: (id: string) => void }) {
 }
 
 export default function Projects() {
+  const pending = usePending();
   const { t, locale } = useI18n();
   const router = useRouter();
   const { can } = useSession();
@@ -65,6 +69,7 @@ export default function Projects() {
     <>
       <PageHead title={t("projects.title")} subtitle={t("projects.subtitle")}
         actions={can("projects.manage") ? <Button onClick={() => setCreating(true)}>{t("projects.new")}</Button> : null} />
+      <TodoPanel />
       <Panel>
         <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_220px]">
           <TextField label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
@@ -73,7 +78,7 @@ export default function Projects() {
         </div>
         {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Loading /> :
           items(list.data).length === 0 ? <Empty>{t("projects.none")}</Empty> : items(list.data).map((p) => (
-            <Line key={p.id} title={<Link href={`/projects/${p.id}`} className="hover:underline">{p.code} · {p.title}</Link>}
+            <Line key={p.id} title={<Link href={`/projects/${p.id}`} className="hover:underline">{p.code} · {p.title}<Count n={pendingIn(pending, p.id)} className="ml-2" /></Link>}
               hint={<>
                 {p.client_name} · {t("projects.handover")}: {fmtDate(p.revised_handover ?? p.target_handover, locale)}
                 <Progress value={p.published_progress} label={t("projects.progress")} />

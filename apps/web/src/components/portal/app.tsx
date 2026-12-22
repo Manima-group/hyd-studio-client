@@ -3,6 +3,7 @@
 import { Phone } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
+import { PriceSummary, type Totals } from "@/components/price-summary";
 import { Brand, LanguageSelect } from "@/components/shell";
 import { useToast } from "@/components/toast";
 import {
@@ -25,12 +26,12 @@ type Dashboard = {
   access: { label: string; session_expires_at: string };
 };
 type QLine = { id: string; group_name: string; description: string; specification: string | null; brand: string | null; dimensions: string | null;
-  unit_label?: string; unit: string; quantity: string; rate: string; computed: Record<string, string>; image_media_id: string | null };
+  unit_label?: string; unit: string; quantity: string; rate: string; computed: Record<string, string> };
 type Quote = {
   id: string; revision: number; status: string; valid_until: string | null; issued_at: string | null; row_version: number; has_pdf: boolean;
   allowed_actions: ("APPROVE" | "REQUEST_CORRECTION" | "REQUEST_NEW_QUOTATION")[];
-  response: { action: string; note: string | null; created_at: string; staff_reply: string | null } | null;
-  snapshot: { number: string; title: string; lines: QLine[]; totals: { net: string; tax: string; total: string; discount: string; fees: string };
+  response: { action: string; note: string | null; requested_discount_percent: string | null; created_at: string; staff_reply: string | null } | null;
+  snapshot: { number: string; title: string; lines: QLine[]; totals: Totals;
     milestones: { label: string; percent: string | null; amount: string | null; due_note: string | null }[]; terms: string | null;
     exclusions: string | null; warranty_text: string | null; timeline_text: string | null; notes: string | null; site_label: string | null };
 };
@@ -40,6 +41,8 @@ async function portalGet<T>(path: string, signal?: AbortSignal) {
 }
 
 // ---------------------------------------------------------------- overview
+const DEADLINE_TAB: Record<string, string> = { decision: "decisions", quotation: "quotes", invoice: "payments" };
+
 function Overview({ d, go }: { d: Dashboard; go: (tab: string) => void }) {
   const { t, locale } = useI18n();
   const due = d.project.revised_handover ?? d.project.target_handover;
@@ -78,7 +81,7 @@ function Overview({ d, go }: { d: Dashboard; go: (tab: string) => void }) {
         <div className="grid content-start gap-4">
           <Panel title={t("portal.upcoming")}>
             {d.deadlines.length === 0 ? <Empty>{t("portal.nothing_due")}</Empty> : d.deadlines.map((x) => (
-              <Line key={x.kind + x.ref} title={`${t(`portal.kind_${x.kind}`)} · ${x.title}`} hint={x.due ? fmtDate(x.due, locale) : undefined}
+              <Line key={x.kind + x.ref} title={<button type="button" className="text-left hover:underline" onClick={() => go(DEADLINE_TAB[x.kind] ?? "overview")}>{`${t(`portal.kind_${x.kind}`)} · ${x.title}`}</button>} hint={x.due ? fmtDate(x.due, locale) : undefined}
                 right={x.amount ? inr(x.amount) : null} />
             ))}
           </Panel>
@@ -112,19 +115,14 @@ function QuoteDocument({ q }: { q: Quote }) {
           <h3 className="mb-1 text-xs font-bold tracking-wide text-muted uppercase">{g}</h3>
           {s.lines.filter((l) => l.group_name === g).map((l) => (
             <Line key={l.id} title={l.description}
-              hint={<>{[l.specification, l.brand, l.dimensions].filter(Boolean).join(" · ")}<span className="block">{qty(l.quantity)} {l.unit_label ?? l.unit} × {inr(l.rate)}</span>
-                {l.image_media_id ? <img src={`/api/v1/portal/media/${l.image_media_id}?variant=thumb`} alt="" className="mt-1 h-16 rounded" /> : null}</>}
-              right={<b>{inr(l.computed?.total)}</b>} />
+              hint={<>{[l.specification, l.brand].filter(Boolean).join(" · ")}
+                {l.dimensions ? <span className="block">{t("quote.dimensions")}: {l.dimensions}</span> : null}
+                <span className="block">{t("common.quantity")}: {qty(l.quantity)} {l.unit_label ?? l.unit} × {inr(l.rate)}</span></>}
+              right={<b>{inr(l.computed?.gross)}</b>} />
           ))}
         </div>
       ))}
-      <div className="rounded-lg bg-[#f6f6f1] p-3 text-[13px]">
-        {Number(s.totals.discount) ? <div className="flex justify-between"><span>{t("quote.discount")}</span><span>−{inr(s.totals.discount)}</span></div> : null}
-        <div className="flex justify-between"><span>{t("common.net")}</span><span>{inr(s.totals.net)}</span></div>
-        <div className="flex justify-between"><span>{t("common.tax")}</span><span>{inr(s.totals.tax)}</span></div>
-        {Number(s.totals.fees) ? <div className="flex justify-between"><span>{t("quote.fees")}</span><span>{inr(s.totals.fees)}</span></div> : null}
-        <div className="mt-1 flex justify-between text-base font-bold"><span>{t("common.total")}</span><span>{inr(s.totals.total)}</span></div>
-      </div>
+      <PriceSummary totals={s.totals} />
       {s.milestones.length ? <div><h3 className="field-label">{t("quote.milestones")}</h3>
         {s.milestones.map((m, i) => <Line key={i} title={m.label} hint={m.due_note ?? undefined} right={m.percent ? `${Number(m.percent)}%` : inr(m.amount)} />)}</div> : null}
       {s.timeline_text ? <p className="text-[13px]"><b>{t("quote.timeline")}:</b> {s.timeline_text}</p> : null}
@@ -172,11 +170,40 @@ function RespondDialog({ q, action, onDone }: { q: Quote; action: Quote["allowed
   );
 }
 
+const DISCOUNTS = ["5", "10", "15"];
+
+/** Asking for a discount is a correction request that names a percentage. */
+function DiscountDialog({ q, onDone }: { q: Quote; onDone: () => void }) {
+  const { t } = useI18n();
+  const { run, busy, fieldErrors } = useAction();
+  const [key] = useState(newIdempotencyKey);
+  const [percent, setPercent] = useState("");
+  const [note, setNote] = useState("");
+  return (
+    <form className="grid gap-3" onSubmit={async (e) => {
+      e.preventDefault();
+      const body = { action: "REQUEST_CORRECTION", row_version: q.row_version, note: note.trim() || null, requested_discount_percent: percent };
+      if (await run(() => api.post(`/portal/quotations/${q.id}/respond`, body, key), t("portal.discount_sent"))) onDone();
+    }}>
+      <p className="text-[13px]">{t("portal.discount_explain", { total: inr(q.snapshot.totals.total) })}</p>
+      <div className="flex gap-2">
+        {DISCOUNTS.map((n) => <button key={n} type="button" aria-pressed={percent === n} onClick={() => setPercent(n)}
+          className={`min-h-10 flex-1 rounded-lg border text-sm ${percent === n ? "border-ink bg-ink text-white" : "border-line"}`}>{n}%</button>)}
+      </div>
+      <TextField label={t("portal.discount_percent")} type="number" inputMode="decimal" min="0.5" max="99" step="0.5" required value={percent}
+        onChange={(e) => setPercent(e.target.value)} error={fieldErrors.requested_discount_percent} />
+      <TextArea label={t("portal.discount_note")} value={note} onChange={(e) => setNote(e.target.value)} />
+      <Button type="submit" busy={busy}>{t("portal.discount_send")}</Button>
+    </form>
+  );
+}
+
 function Quotations() {
   const { t, locale } = useI18n();
   const res = useLoad((s) => portalGet<Quote[]>("/quotations", s), []);
   const [sel, setSel] = useState<string | null>(null);
   const [action, setAction] = useState<Quote["allowed_actions"][number] | null>(null);
+  const [discount, setDiscount] = useState(false);
   if (res.error) return <ErrorNote error={res.error} onRetry={res.reload} />;
   if (!res.data) return <Loading />;
   if (res.data.length === 0) return <Panel><Empty>{t("portal.no_quotes")}</Empty></Panel>;
@@ -189,6 +216,8 @@ function Quotations() {
       </>}>
         <p className="muted mb-3">{q.snapshot.title}{q.valid_until ? ` · ${t("quote.valid_until")}: ${fmtDate(q.valid_until, locale)}` : ""}</p>
         <QuoteDocument q={q} />
+        {q.allowed_actions.includes("REQUEST_CORRECTION") ?
+          <Button variant="secondary" className="mt-3 w-full sm:w-auto" onClick={() => setDiscount(true)}>{t("portal.ask_discount")}</Button> : null}
         {q.allowed_actions.length ? (
           <div className="sticky bottom-0 mt-4 grid gap-2 border-t border-line bg-white pt-3 sm:grid-cols-3">
             {q.allowed_actions.map((a) => (
@@ -197,7 +226,7 @@ function Quotations() {
           </div>
         ) : q.response ? (
           <p className="notice mt-4">{t("portal.you_responded", { action: t(`quote_action.${q.response.action}`), time: fmtDateTime(q.response.created_at, locale) })}
-            {q.response.note ? ` · ${q.response.note}` : ""}{q.response.staff_reply ? <span className="block">{t("portal.team_reply")}: {q.response.staff_reply}</span> : null}</p>
+            {q.response.requested_discount_percent ? ` · ${t("portal.asked_discount", { n: qty(q.response.requested_discount_percent) })}` : ""}{q.response.note ? ` · ${q.response.note}` : ""}{q.response.staff_reply ? <span className="block">{t("portal.team_reply")}: {q.response.staff_reply}</span> : null}</p>
         ) : null}
       </Panel>
       <Panel title={t("portal.revision_history")}>
@@ -210,6 +239,9 @@ function Quotations() {
       </Panel>
       <Modal open={action !== null} onClose={() => setAction(null)} title={action ? t(`portal.action_${action}`) : ""}>
         {action ? <RespondDialog q={q} action={action} onDone={() => { setAction(null); res.reload(); }} /> : null}
+      </Modal>
+      <Modal open={discount} onClose={() => setDiscount(false)} title={t("portal.ask_discount")}>
+        {discount ? <DiscountDialog q={q} onDone={() => { setDiscount(false); res.reload(); }} /> : null}
       </Modal>
     </div>
   );

@@ -213,6 +213,45 @@
         "title": "BillIn",
         "type": "object"
       },
+      "Body_add_photo_api_v1_site_visits__vid__photos_post": {
+        "properties": {
+          "caption": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "taken_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken At"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_add_photo_api_v1_site_visits__vid__photos_post",
+        "type": "object"
+      },
       "Body_upload_document_api_v1_projects__pid__documents_post": {
         "properties": {
           "category": {
@@ -526,6 +565,21 @@
         "title": "COLineIn",
         "type": "object"
       },
+      "CancelIn": {
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "CancelIn",
+        "type": "object"
+      },
       "ChangeOrderIn": {
         "properties": {
           "description": {
@@ -650,6 +704,32 @@
           "permission"
         ],
         "title": "CheckIn",
+        "type": "object"
+      },
+      "ClientDecisionIn": {
+        "properties": {
+          "decision": {
+            "pattern": "^(accepted|declined)$",
+            "title": "Decision",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "ClientDecisionIn",
         "type": "object"
       },
       "ClientIn": {
@@ -1438,6 +1518,30 @@
               }
             ],
             "title": "Requirements"
+          },
+          "site_address": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Address"
+          },
+          "site_location": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Location"
           },
           "source": {
             "anyOf": [
@@ -2489,9 +2593,14 @@
             "type": "object"
           },
           "decision": {
-            "pattern": "^(validate|approve|reject|cancel)$",
+            "pattern": "^(approve|reject|cancel)$",
             "title": "Decision",
             "type": "string"
+          },
+          "need_verified": {
+            "default": false,
+            "title": "Need Verified",
+            "type": "boolean"
           },
           "note": {
             "anyOf": [
@@ -2548,16 +2657,10 @@
             "title": "Need By"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
+            "maxLength": 2000,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
           },
           "room_id": {
             "anyOf": [
@@ -2591,6 +2694,7 @@
           }
         },
         "required": [
+          "reason",
           "lines"
         ],
         "title": "MRIn",
@@ -2691,6 +2795,126 @@
           "unit"
         ],
         "title": "MaterialIn",
+        "type": "object"
+      },
+      "MeasurementIn": {
+        "properties": {
+          "height_ft": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Ft"
+          },
+          "height_in": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 12.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height In"
+          },
+          "length_ft": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Length Ft"
+          },
+          "length_in": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 12.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Length In"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "room_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Room Name",
+            "type": "string"
+          },
+          "room_type": {
+            "default": "other",
+            "title": "Room Type",
+            "type": "string"
+          },
+          "width_ft": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Width Ft"
+          },
+          "width_in": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 12.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Width In"
+          }
+        },
+        "required": [
+          "room_name",
+          "length_ft",
+          "width_ft"
+        ],
+        "title": "MeasurementIn",
         "type": "object"
       },
       "MediaPatch": {
@@ -3998,18 +4222,6 @@
             "title": "Group Name",
             "type": "string"
           },
-          "image_media_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Image Media Id"
-          },
           "is_package": {
             "default": false,
             "title": "Is Package",
@@ -4175,6 +4387,22 @@
             "maxItems": 200,
             "title": "Referenced Line Ids",
             "type": "array"
+          },
+          "requested_discount_percent": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Discount Percent"
           },
           "row_version": {
             "title": "Row Version",
@@ -4377,6 +4605,40 @@
           "approve"
         ],
         "title": "ReversalDecision",
+        "type": "object"
+      },
+      "ReviseIn": {
+        "properties": {
+          "discount_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Percent"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply"
+          }
+        },
+        "title": "ReviseIn",
         "type": "object"
       },
       "RevokeIn": {
@@ -4778,6 +5040,36 @@
         "title": "ShareIn",
         "type": "object"
       },
+      "SiteLocationIn": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          }
+        },
+        "title": "SiteLocationIn",
+        "type": "object"
+      },
       "SnagAssign": {
         "properties": {
           "assignee_id": {
@@ -4993,6 +5285,69 @@
           "weight"
         ],
         "title": "StageIn",
+        "type": "object"
+      },
+      "StartIn": {
+        "description": "Where the visitor's phone was, if it shared that. The approver sees when it did not.",
+        "properties": {
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          }
+        },
+        "title": "StartIn",
+        "type": "object"
+      },
+      "SubmitIn": {
+        "properties": {
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "title": "SubmitIn",
         "type": "object"
       },
       "SupportIn": {
@@ -6414,44 +6769,24 @@
         "title": "VersionPatch",
         "type": "object"
       },
-      "VisitDone": {
-        "properties": {
-          "outcome": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outcome"
-          },
-          "status": {
-            "pattern": "^(completed|cancelled)$",
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ],
-        "title": "VisitDone",
-        "type": "object"
-      },
       "VisitIn": {
         "properties": {
-          "assigned_user_id": {
+          "address": {
             "anyOf": [
               {
-                "format": "uuid",
+                "maxLength": 1000,
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Assigned User Id"
+            "title": "Address"
+          },
+          "assigned_user_id": {
+            "format": "uuid",
+            "title": "Assigned User Id",
+            "type": "string"
           },
           "enquiry_id": {
             "anyOf": [
@@ -6468,6 +6803,7 @@
           "notes": {
             "anyOf": [
               {
+                "maxLength": 4000,
                 "type": "string"
               },
               {
@@ -6475,6 +6811,12 @@
               }
             ],
             "title": "Notes"
+          },
+          "priority": {
+            "default": "normal",
+            "pattern": "^(normal|high|urgent)$",
+            "title": "Priority",
+            "type": "string"
           },
           "project_id": {
             "anyOf": [
@@ -6495,9 +6837,76 @@
           }
         },
         "required": [
-          "scheduled_at"
+          "scheduled_at",
+          "assigned_user_id"
         ],
         "title": "VisitIn",
+        "type": "object"
+      },
+      "VisitPatch": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "assigned_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned User Id"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "pattern": "^(normal|high|urgent)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          }
+        },
+        "title": "VisitPatch",
         "type": "object"
       },
       "WaiveIn": {
@@ -6711,6 +7120,21 @@
         "type": "object"
       },
       "hyd__routers__surveys__ReturnIn": {
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ReturnIn",
+        "type": "object"
+      },
+      "hyd__routers__visits__ReturnIn": {
         "properties": {
           "reason": {
             "maxLength": 2000,
@@ -6941,6 +7365,25 @@
           }
         },
         "summary": "Approvals",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/approvals/sent": {
+      "get": {
+        "operationId": "approvals_sent_api_v1_approvals_sent_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Approvals Sent",
         "tags": [
           "reports"
         ]
@@ -9288,6 +9731,58 @@
         ]
       }
     },
+    "/api/v1/enquiries/{eid}/site-location": {
+      "put": {
+        "description": "The exact place of the lead's site. Everyone who carries out its visits gets directions to it.",
+        "operationId": "set_enquiry_location_api_v1_enquiries__eid__site_location_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteLocationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Enquiry Location",
+        "tags": [
+          "crm"
+        ]
+      }
+    },
     "/api/v1/enquiries/{eid}/transition": {
       "post": {
         "operationId": "transition_enquiry_api_v1_enquiries__eid__transition_post",
@@ -11413,6 +11908,26 @@
         "summary": "Verify Payment",
         "tags": [
           "finance"
+        ]
+      }
+    },
+    "/api/v1/pending": {
+      "get": {
+        "description": "What waits for this person, and how much of it is found under each menu item and each tab of a project.\n\n``act`` is \"check\" for a decision on somebody else's work and \"do\" for the person's own next step. ``id`` is the\nrecord that carries the mark on the screens, which for a task update is its task.",
+        "operationId": "pending_api_v1_pending_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Pending",
+        "tags": [
+          "reports"
         ]
       }
     },
@@ -15333,6 +15848,58 @@
         ]
       }
     },
+    "/api/v1/projects/{pid}/site-location": {
+      "put": {
+        "description": "The exact place of the site. Everyone on the project gets directions to it.",
+        "operationId": "set_project_location_api_v1_projects__pid__site_location_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteLocationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Project Location",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/projects/{pid}/snags": {
       "get": {
         "operationId": "list_snags_api_v1_projects__pid__snags_get",
@@ -16583,7 +17150,7 @@
     },
     "/api/v1/quotation-requests": {
       "get": {
-        "description": "Client correction / new-quotation requests for the issuer to act on.",
+        "description": "Discount, correction and new-quotation requests from clients, for the issuer to act on.",
         "operationId": "inbox_api_v1_quotation_requests_get",
         "parameters": [
           {
@@ -17269,6 +17836,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReviseIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "content": {
@@ -17682,6 +18266,57 @@
         "summary": "Run Report",
         "tags": [
           "reports"
+        ]
+      }
+    },
+    "/api/v1/review/{kind}/{oid}": {
+      "get": {
+        "description": "Everything that was sent, for the approver to check and for the sender to double-check.",
+        "operationId": "review_sheet_api_v1_review__kind___oid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "oid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Oid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Sheet",
+        "tags": [
+          "approvals"
         ]
       }
     },
@@ -18169,6 +18804,7 @@
     },
     "/api/v1/site-visits": {
       "get": {
+        "description": "``status`` is one status, or ``open`` for everything still to do. Dates are days in the office time zone.",
         "operationId": "list_visits_api_v1_site_visits_get",
         "parameters": [
           {
@@ -18204,6 +18840,32 @@
               ],
               "title": "End"
             }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -18228,7 +18890,7 @@
         },
         "summary": "List Visits",
         "tags": [
-          "crm"
+          "site visits"
         ]
       },
       "post": {
@@ -18265,13 +18927,101 @@
         },
         "summary": "Schedule Visit",
         "tags": [
-          "crm"
+          "site visits"
         ]
       }
     },
-    "/api/v1/site-visits/{vid}/close": {
-      "post": {
-        "operationId": "close_visit_api_v1_site_visits__vid__close_post",
+    "/api/v1/site-visits/assignees": {
+      "get": {
+        "description": "People who may carry out a visit, with their roles and how many visits they already have that day.",
+        "operationId": "list_assignees_api_v1_site_visits_assignees_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Assignees",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}": {
+      "get": {
+        "operationId": "get_visit_api_v1_site_visits__vid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Visit",
+        "tags": [
+          "site visits"
+        ]
+      },
+      "patch": {
+        "operationId": "reschedule_visit_api_v1_site_visits__vid__patch",
         "parameters": [
           {
             "in": "path",
@@ -18288,7 +19038,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VisitDone"
+                "$ref": "#/components/schemas/VisitPatch"
               }
             }
           },
@@ -18314,9 +19064,512 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Close Visit",
+        "summary": "Reschedule Visit",
         "tags": [
-          "crm"
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/approve": {
+      "post": {
+        "operationId": "approve_visit_api_v1_site_visits__vid__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Visit",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/cancel": {
+      "post": {
+        "operationId": "cancel_api_v1_site_visits__vid__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/client-decision": {
+      "post": {
+        "description": "Whether the client agreed, on site, to have measurements and photos taken. Declining ends the visit.",
+        "operationId": "client_decision_api_v1_site_visits__vid__client_decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Client Decision",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/measurements": {
+      "post": {
+        "operationId": "add_measurement_api_v1_site_visits__vid__measurements_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeasurementIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Measurement",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/measurements/{mid}/delete": {
+      "post": {
+        "operationId": "delete_measurement_api_v1_site_visits__vid__measurements__mid__delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Measurement",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/photos": {
+      "post": {
+        "operationId": "add_photo_api_v1_site_visits__vid__photos_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_photo_api_v1_site_visits__vid__photos_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Photo",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/photos/{mid}/delete": {
+      "post": {
+        "operationId": "remove_photo_api_v1_site_visits__vid__photos__mid__delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Photo",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/return": {
+      "post": {
+        "description": "Sends the visit back to the visitor, who can add what is missing and submit again.",
+        "operationId": "return_visit_api_v1_site_visits__vid__return_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/hyd__routers__visits__ReturnIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Return Visit",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/start": {
+      "post": {
+        "operationId": "start_visit_api_v1_site_visits__vid__start_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Visit",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/submit": {
+      "post": {
+        "description": "The visitor reports the visit as done. It counts, and the lead moves on, only once it is approved.",
+        "operationId": "submit_visit_api_v1_site_visits__vid__submit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Visit",
+        "tags": [
+          "site visits"
         ]
       }
     },

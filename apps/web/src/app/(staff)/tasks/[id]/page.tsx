@@ -7,6 +7,7 @@ import { useState, type FormEvent } from "react";
 import { ActionButton, ACTIONS_ROW, MediaThumbs, MediaUploader, type Media } from "@/components/project/common";
 import type { Task } from "@/components/project/planning";
 import { useToast } from "@/components/toast";
+import { ViewButton } from "@/components/review-sheet";
 import { Button, Empty, ErrorNote, Line, Loading, PageHead, Panel, SelectField, StatusTag, TextArea, useLoad } from "@/components/ui";
 import { api, newIdempotencyKey } from "@/lib/api";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -106,8 +107,9 @@ export default function TaskDetail() {
             hint={<>{u.note}{u.review_reason ? <span className="block text-bad">{u.review_reason}</span> : null}<MediaThumbs ids={u.media_ids} /></>}
             right={<div className={ACTIONS_ROW}>
               <StatusTag status={u.decision} />
+              <ViewButton of={{ kind: "work_update", id: u.id }} />
               {u.decision === "pending" && task.status === "submitted" && verify ? <>
-                <ActionButton path={`/work-updates/${u.id}/verify`} label={t("common.verify")} variant="primary" onDone={res.reload} />
+                <ActionButton path={`/work-updates/${u.id}/verify`} check={{ kind: "work_update", id: u.id }} label={t("common.verify")} variant="primary" onDone={res.reload} />
                 <ActionButton path={`/work-updates/${u.id}/return`} label={t("common.return")} reason={t("tasks.return_reason")} onDone={res.reload} />
               </> : null}
             </div>} />

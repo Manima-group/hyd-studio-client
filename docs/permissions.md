@@ -14,6 +14,7 @@ Role presets are a starting point for a small team: one person can hold several 
 | `projects.view` | View assigned projects | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `projects.manage` | Create projects, edit details and change project status | ✓ | ✓ |  |  |  |  |  |
 | `crm.manage` | Manage clients, properties, enquiries, follow-ups and site visits | ✓ | ✓ |  |  |  |  |  |
+| `visits.approve` | Approve completed site visits, or send them back to the visitor | ✓ |  |  |  |  |  |  |
 | `survey.edit` | Record site surveys and room measurements | ✓ | ✓ | ✓ | ✓ |  |  |  |
 | `survey.verify` | Verify submitted measurement revisions | ✓ | ✓ |  |  |  |  |  |
 | `survey.publish` | Publish verified measurements to the client | ✓ | ✓ |  |  |  |  |  |
@@ -37,8 +38,8 @@ Role presets are a starting point for a small team: one person can hold several 
 | `attendance.adjust` | Approve attendance corrections as independent approver | ✓ |  |  |  |  |  |  |
 | `attendance.configure` | Configure site geofences and attendance policy | ✓ | ✓ |  |  |  |  |  |
 | `materials.request` | Raise material requests | ✓ | ✓ |  | ✓ | ✓ |  |  |
-| `materials.validate` | Validate material requests for a site | ✓ | ✓ |  | ✓ |  |  |  |
-| `materials.approve` | Approve material requests within threshold | ✓ |  |  |  |  |  | ✓ |
+| `materials.validate` | Manage material requests for a site | ✓ | ✓ |  | ✓ |  |  |  |
+| `materials.approve` | Approve purchase orders; with owner approval, material requests | ✓ |  |  |  |  |  | ✓ |
 | `procurement.manage` | Manage vendors, purchase orders, deliveries and returns | ✓ |  |  |  |  |  | ✓ |
 | `stock.adjust` | Record documented stock adjustments | ✓ |  |  |  |  |  | ✓ |
 | `bills.submit` | Submit site bills | ✓ |  |  | ✓ | ✓ |  | ✓ |
@@ -73,7 +74,8 @@ The server refuses these when the approver is the same person who created, estim
 | Owner decision on a change order | The requester and the estimator (`estimates.py`) |
 | Verify or return submitted task work | The submitter, the person it was recorded on behalf of, and the assignee (`projects.py`) |
 | Review a daily site report | Its author (`projects.py`) |
-| Approve or reject a material request / purchase order | The requester / creator (`procurement.py`) |
+| Approve a material request | The requester, and anyone who is not an administrator (`materials.approve` with `estimate.approve`). An administrator's own request goes to another administrator, else another purchase approver (`services/material_requests.py`) |
+| Approve a purchase order | Its creator (`procurement.py`) |
 | Resolve an attendance exception or correction | The person it is about (`attendance.py`) |
 | Verify a snag correction | The person who corrected it (`quality.py`) |
 | Verify a resolved service ticket | Its assignee (`quality.py`) |
@@ -82,4 +84,4 @@ Measurement verification, quotation issue, tax-rate and terms approval are permi
 
 ## Client (portal) actions
 
-Clients never sign in as staff. With a valid private link and access code they can: view published progress, photos, measurements and documents; respond to a quotation with **Approve**, **Request correction** or **Request new quotation** (there is no reject action anywhere); approve or ask for changes on design decisions; approve or decline change orders; send messages and reference photos; view verified payments and receipts; accept handover; raise warranty service requests after handover.
+Clients never sign in as staff. With a valid private link and access code they can: view published progress, photos, measurements and documents; respond to a quotation with **Approve**, **Request correction** or **Request new quotation** (there is no reject action anywhere), where **Ask for a discount** is a correction request that names a percentage; approve or ask for changes on design decisions; approve or decline change orders; send messages and reference photos; view verified payments and receipts; accept handover; raise warranty service requests after handover.

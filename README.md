@@ -1,6 +1,6 @@
 # HYD Studio
 
-Interior project operations platform: enquiries, site measurement, estimates, quotations with client acceptance, change orders, planning and verified progress, GPS-assisted attendance, procurement, bills, invoices and offline payments, a private client portal, quality, handover and warranty. Responsive PWA in English, Telugu and Hindi.
+Interior project operations platform: enquiries, assigned site visits, site measurement, estimates, quotations with client acceptance, change orders, planning and verified progress, GPS-assisted attendance, procurement, bills, invoices and offline payments, a private client portal, quality, handover and warranty. Responsive PWA in English, Telugu and Hindi.
 
 - **Web**: Next.js 16 (App Router, TypeScript, Tailwind CSS 4) in `apps/web`
 - **API**: Python 3.12+, FastAPI, SQLAlchemy 2, Alembic in `apps/api`

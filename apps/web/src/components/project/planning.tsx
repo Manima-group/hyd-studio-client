@@ -184,7 +184,7 @@ export function PlanningTab({ project }: TabProps) {
           <div key={g.stage.id} className="mb-3">
             <h3 className="mb-1 text-xs font-bold tracking-wide text-muted uppercase">{g.stage.name}</h3>
             {g.tasks.map((x) => (
-              <Line key={x.id} title={<Link className="hover:underline" href={`/tasks/${x.id}`}>{x.title}</Link>}
+              <Line key={x.id} item={x.id} title={<Link className="hover:underline" href={`/tasks/${x.id}`}>{x.title}</Link>}
                 hint={<>
                   {x.assignee_name ?? t("common.unassigned")} · {t(`priority.${x.priority}`)}
                   {x.effective_due ? ` · ${t("tasks.due")} ${fmtDate(x.effective_due, locale)}` : ""}

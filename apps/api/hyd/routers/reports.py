@@ -3,9 +3,12 @@
 import csv
 import io
 import uuid
+from collections import Counter
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
@@ -39,6 +42,7 @@ from hyd.models import (
     QuotationResponse,
     QuotationVersion,
     ServiceTicket,
+    SiteVisit,
     Snag,
     StockMovement,
     SurveyRevision,
@@ -49,6 +53,10 @@ from hyd.models import (
     WorkUpdate,
 )
 from hyd.routers.finance import finance_summary
+from hyd.routers.quotes import client_requests
+from hyd.services.enquiry_flow import PRIORITY_RANK, TODO_VISIT, approvers, day_bounds, visit_client, visit_order, visit_out
+from hyd.services.material_requests import WAITING, request_approvers
+from hyd.services.site_location import directions_url
 
 router = APIRouter(tags=["reports"])
 
@@ -69,6 +77,49 @@ def _scoped_projects(db: Session, p: Principal, perm: str | None = None) -> list
 
 
 # ---------------------------------------------------------------- dashboard
+def _todo_today(db: Session, p: Principal) -> dict:
+    """One priority list for the day: the person's own site visits and tasks, including anything overdue."""
+    end = day_bounds()[1]
+    today = day_bounds()[0].date()
+    mine = select(SiteVisit).where(SiteVisit.assigned_user_id == p.id, SiteVisit.status.in_(TODO_VISIT))
+    todo = []
+    for v in db.scalars(mine.where(or_(SiteVisit.scheduled_at < end, SiteVisit.status == "in_progress"))):
+        out = visit_out(db, v)
+        todo.append({"kind": "visit", "id": out["id"], "title": out["client_name"], "detail": out["address"],
+                     "directions_url": out["directions_url"],
+                     "at": v.scheduled_at, "due": None, "priority": v.priority, "status": v.status,
+                     "overdue": out["overdue"], "_rank": (PRIORITY_RANK[v.priority], v.scheduled_at.timestamp())})
+    due = func.coalesce(Task.revised_due, Task.planned_due)
+    tasks = db.execute(select(Task, Project, due).join(Project, Project.id == Task.project_id).where(
+        Task.assignee_id == p.id, Task.status.not_in(["verified", "submitted"]), due <= today))
+    for task, project, due_on in tasks:
+        late = due_on < today
+        todo.append({"kind": "task", "id": task.id, "title": task.title, "detail": project.title,
+                     "directions_url": directions_url(project), "at": None, "due": due_on,
+                     "priority": "high" if late else "normal", "status": task.status, "overdue": late,
+                     "_rank": (PRIORITY_RANK["high" if late else "normal"],
+                               datetime.combine(due_on, time.max, tzinfo=end.tzinfo).timestamp())})
+    todo.sort(key=lambda x: x.pop("_rank"))
+    upcoming = db.scalars(mine.where(SiteVisit.status == "scheduled", SiteVisit.scheduled_at >= end,
+                                     SiteVisit.scheduled_at < end + timedelta(days=7)).order_by(SiteVisit.scheduled_at))
+    return {"todo": todo, "upcoming_visits": [visit_out(db, v) for v in upcoming]}
+
+
+def _visits_overview(db: Session) -> dict:
+    """For enquiry managers: today's visits across the team, and visited leads that need a decision."""
+    start, end = day_bounds()
+    today = db.scalars(select(SiteVisit).where(
+        SiteVisit.enquiry_id.is_not(None), SiteVisit.status != "cancelled",
+        or_(and_(SiteVisit.scheduled_at >= start, SiteVisit.scheduled_at < end),
+            SiteVisit.status.in_(["in_progress", "submitted"]),
+            and_(SiteVisit.status == "scheduled", SiteVisit.scheduled_at < start))).order_by(*visit_order()).limit(50))
+    latest = (select(SiteVisit.id).where(SiteVisit.enquiry_id == Enquiry.id, SiteVisit.status == "completed")
+              .order_by(SiteVisit.closed_at.desc()).limit(1).correlate(Enquiry).scalar_subquery())
+    visited = db.scalars(select(SiteVisit).join(Enquiry, Enquiry.id == SiteVisit.enquiry_id).where(
+        Enquiry.status == "site_visit_completed", SiteVisit.id == latest).order_by(SiteVisit.closed_at.desc()).limit(20))
+    return {"today": [visit_out(db, v) for v in today], "to_decide": [visit_out(db, v) for v in visited]}
+
+
 @router.get("/dashboard")
 def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
     today = date.today()
@@ -93,6 +144,7 @@ def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
         start, end = _today_bounds()
         out["metrics"]["followups_due"] = db.scalar(select(func.count()).select_from(Enquiry).where(
             Enquiry.status.not_in(["converted", "lost", "cancelled"]), Enquiry.next_followup_at < end))
+        out["visits"] = _visits_overview(db)
     fin_ids = _scoped_projects(db, p, "finance.view")
     if fin_ids:
         recv = db.execute(select(func.coalesce(func.sum(Invoice.total - Invoice.paid), 0),
@@ -121,6 +173,8 @@ def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
             "open_exceptions": db.scalar(select(func.count()).select_from(AttendanceException).where(
                 AttendanceException.project_id.in_(att_ids), AttendanceException.status == "open")),
         }
+    if _scoped_projects(db, p, "quote.manage") or _scoped_projects(db, p, "quote.issue"):
+        out["quotation_requests"] = client_requests(db, p)
     out["my"] = {
         "tasks_open": db.scalar(select(func.count()).select_from(Task).where(
             Task.assignee_id == p.id, Task.status.not_in(["verified"]))),
@@ -128,87 +182,226 @@ def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
             Task.assignee_id == p.id, Task.status != "verified",
             func.coalesce(Task.revised_due, Task.planned_due) < today)),
         "approvals": len(approvals_queue(db, p)),
+        **_todo_today(db, p),
     }
     return jsonable(out)
 
 
 # ---------------------------------------------------------------- approvals queue
-def _queue_items(db: Session, p: Principal, perm: str, model, cond, kind: str, label: Callable, link: Callable,
-                 actor_cols: tuple = ()) -> list[dict]:
-    ids = _scoped_projects(db, p, perm)
-    if not ids:
-        return []
-    out = []
-    for obj in db.scalars(select(model).where(model.project_id.in_(ids), cond).order_by(model.created_at).limit(200)):
-        if any(getattr(obj, c, None) == p.id for c in actor_cols):
-            continue  # segregation of duties: never queue your own submission
-        out.append({"kind": kind, "id": str(obj.id), "project_id": str(obj.project_id), "title": label(obj),
-                    "link": link(obj), "since": obj.created_at})
-    return out
+@dataclass(frozen=True)
+class Queued:
+    """One kind of record waiting for a decision, and who may take it."""
+
+    perm: str
+    model: type
+    waiting: Any
+    kind: str
+    label: Callable
+    link: Callable
+    actors: tuple = ()  # segregation of duties: these people are never asked to decide on it
+    sender: str | None = None  # who sent it, when that is not the first of ``actors``
+    deciders: Callable | None = None  # exactly who may decide, when it depends on the record
+
+    def item(self, obj) -> dict:
+        return {"kind": self.kind, "id": str(obj.id), "project_id": str(obj.project_id), "title": self.label(obj),
+                "link": self.link(obj), "since": obj.created_at}
+
+
+def _request_label(o: QuotationResponse) -> str:
+    asked = o.requested_discount_percent
+    return f"{asked.normalize():f}% discount" if asked is not None else o.action.replace("_", " ").title()
+
+
+def _bill_label(o: ExpenseBill) -> str:
+    return f"Bill {o.bill_number or ''} {o.vendor_name or ''}".strip()
+
+
+QUEUES = [
+    Queued("tasks.verify", WorkUpdate, WorkUpdate.decision == "pending", "work_update",
+           lambda o: "Work update to verify", lambda o: f"/tasks/{o.task_id}", ("submitted_by", "on_behalf_of")),
+    Queued("survey.verify", SurveyRevision, SurveyRevision.status == "submitted", "survey",
+           lambda o: f"Measurements revision {o.revision}", lambda o: f"/surveys/{o.id}", ("submitted_by",)),
+    Queued("estimate.approve", EstimateVersion, EstimateVersion.status == "submitted", "estimate",
+           lambda o: f"Estimate v{o.version}", lambda o: f"/estimates/{o.id}", ("submitted_by",)),
+    Queued("quote.issue", QuotationVersion, QuotationVersion.status == "review", "quotation",
+           lambda o: f"Quotation revision {o.revision}", lambda o: f"/quotations/{o.id}", ("prepared_by",)),
+    Queued("quote.manage", QuotationResponse, and_(QuotationResponse.action != "APPROVE",
+                                                         QuotationResponse.handled_at.is_(None)),
+           "quotation_request", _request_label, lambda o: f"/quotation-requests/{o.id}"),
+    Queued("design.publish", DesignVersion, DesignVersion.status == "review", "design",
+           lambda o: f"Design v{o.version}", lambda o: f"/designs/{o.id}", ("created_by",)),
+    Queued("changeorder.approve", ChangeOrder, ChangeOrder.status == "impact_estimated", "change_order",
+           lambda o: f"{o.number} · {o.title}", lambda o: f"/change-orders/{o.id}",
+           ("requested_by", "estimated_by")),
+    Queued("materials.approve", MaterialRequest, MaterialRequest.status.in_(WAITING),
+           "material_request", lambda o: f"{o.number}", lambda o: f"/materials/requests/{o.id}",
+           ("requested_by",), deciders=request_approvers),
+    Queued("materials.approve", PurchaseOrder, PurchaseOrder.status == "draft", "purchase_order",
+           lambda o: f"{o.number}", lambda o: f"/purchase-orders/{o.id}", ("created_by",)),
+    Queued("bills.verify", ExpenseBill, ExpenseBill.status == "submitted", "bill",
+           _bill_label, lambda o: f"/bills/{o.id}",
+           ("submitted_by",)),
+    Queued("bills.review", ExpenseBill, ExpenseBill.status == "project_verified", "bill",
+           _bill_label, lambda o: f"/bills/{o.id}",
+           ("submitted_by", "project_verified_by")),
+    Queued("bills.approve", ExpenseBill, ExpenseBill.status == "accounts_reviewed", "bill",
+           _bill_label, lambda o: f"/bills/{o.id}",
+           ("submitted_by", "accounts_reviewed_by")),
+    Queued("payments.verify", Payment, Payment.status == "pending", "payment",
+           lambda o: f"Payment {o.amount} ({o.method})", lambda o: f"/payments/{o.id}", ("recorded_by",)),
+    Queued("payments.verify", Payment, Payment.status == "reversal_pending", "payment_reversal",
+           lambda o: f"Reversal of payment {o.amount}", lambda o: f"/payments/{o.id}",
+           ("recorded_by", "reversal_requested_by"), "reversal_requested_by"),
+    Queued("attendance.review", AttendanceException, AttendanceException.status == "open",
+           "attendance_exception", lambda o: f"Attendance: {o.kind.replace('_', ' ')}",
+           lambda o: f"/attendance/exceptions/{o.id}", ("user_id",)),
+    Queued("updates.publish", Publication, Publication.status == "pending", "publication",
+           lambda o: o.title or "Client update", lambda o: f"/publications/{o.id}", (), "requested_by"),
+    Queued("updates.publish", DailyReport, DailyReport.status == "submitted", "daily_report",
+           lambda o: f"Daily report {o.report_date}", lambda o: f"/daily-reports/{o.id}",
+           ("author_id",)),
+    Queued("quality.verify", Snag, Snag.status == "corrected", "snag",
+           lambda o: f"Snag: {o.defect_type}", lambda o: f"/snags/{o.id}", ("corrected_by",)),
+]
+
+
+def _visit_item(db: Session, v: SiteVisit) -> dict:
+    return {"kind": "site_visit", "id": str(v.id), "project_id": str(v.project_id) if v.project_id else None,
+            "title": f"{visit_client(db, v).name} · {db.get(User, v.assigned_user_id).display_name}",
+            "link": f"/visits/{v.id}", "since": v.submitted_at}
+
+
+def _submitted_visits(db: Session) -> list[SiteVisit]:
+    return list(db.scalars(select(SiteVisit).where(SiteVisit.status == "submitted").order_by(SiteVisit.submitted_at)))
 
 
 def approvals_queue(db: Session, p: Principal) -> list[dict]:
+    """What waits for this person's decision."""
     items: list[dict] = []
-    q = _queue_items
-    items += q(db, p, "tasks.verify", WorkUpdate, WorkUpdate.decision == "pending", "work_update",
-               lambda o: "Work update to verify", lambda o: f"/tasks/{o.task_id}", ("submitted_by", "on_behalf_of"))
-    items += q(db, p, "survey.verify", SurveyRevision, SurveyRevision.status == "submitted", "survey",
-               lambda o: f"Measurements revision {o.revision}", lambda o: f"/surveys/{o.id}", ("submitted_by",))
-    items += q(db, p, "estimate.approve", EstimateVersion, EstimateVersion.status == "submitted", "estimate",
-               lambda o: f"Estimate v{o.version}", lambda o: f"/estimates/{o.id}", ("submitted_by",))
-    items += q(db, p, "quote.issue", QuotationVersion, QuotationVersion.status == "review", "quotation",
-               lambda o: f"Quotation revision {o.revision}", lambda o: f"/quotations/{o.id}", ("prepared_by",))
-    items += q(db, p, "quote.manage", QuotationResponse, and_(QuotationResponse.action != "APPROVE",
-                                                              QuotationResponse.handled_at.is_(None)),
-               "quotation_request", lambda o: o.action.replace("_", " ").title(), lambda o: "/quotations/requests")
-    items += q(db, p, "design.publish", DesignVersion, DesignVersion.status == "review", "design",
-               lambda o: f"Design v{o.version}", lambda o: f"/designs/{o.design_id}", ("created_by",))
-    items += q(db, p, "changeorder.approve", ChangeOrder, ChangeOrder.status == "impact_estimated", "change_order",
-               lambda o: f"{o.number} · {o.title}", lambda o: f"/change-orders/{o.id}",
-               ("requested_by", "estimated_by"))
-    items += q(db, p, "materials.validate", MaterialRequest, MaterialRequest.status == "requested",
-               "material_request", lambda o: f"{o.number}", lambda o: f"/materials/requests/{o.id}",
-               ("requested_by",))
-    items += q(db, p, "materials.approve", MaterialRequest, MaterialRequest.status == "validated",
-               "material_request", lambda o: f"{o.number}", lambda o: f"/materials/requests/{o.id}",
-               ("requested_by", "validated_by"))
-    items += q(db, p, "procurement.manage", PurchaseOrder, PurchaseOrder.status == "draft", "purchase_order",
-               lambda o: f"{o.number}", lambda o: f"/purchase-orders/{o.id}", ("created_by",))
-    items += q(db, p, "bills.verify", ExpenseBill, ExpenseBill.status == "submitted", "bill",
-               lambda o: f"Bill {o.bill_number or ''} {o.vendor_name or ''}".strip(), lambda o: f"/bills/{o.id}",
-               ("submitted_by",))
-    items += q(db, p, "bills.review", ExpenseBill, ExpenseBill.status == "project_verified", "bill",
-               lambda o: f"Bill {o.bill_number or ''} {o.vendor_name or ''}".strip(), lambda o: f"/bills/{o.id}",
-               ("submitted_by", "project_verified_by"))
-    items += q(db, p, "bills.approve", ExpenseBill, ExpenseBill.status == "accounts_reviewed", "bill",
-               lambda o: f"Bill {o.bill_number or ''} {o.vendor_name or ''}".strip(), lambda o: f"/bills/{o.id}",
-               ("submitted_by", "accounts_reviewed_by"))
-    items += q(db, p, "payments.verify", Payment, Payment.status == "pending", "payment",
-               lambda o: f"Payment {o.amount} ({o.method})", lambda o: f"/payments/{o.id}", ("recorded_by",))
-    items += q(db, p, "payments.verify", Payment, Payment.status == "reversal_pending", "payment_reversal",
-               lambda o: f"Reversal of payment {o.amount}", lambda o: f"/payments/{o.id}",
-               ("recorded_by", "reversal_requested_by"))
-    items += q(db, p, "attendance.review", AttendanceException, AttendanceException.status == "open",
-               "attendance_exception", lambda o: f"Attendance: {o.kind.replace('_', ' ')}",
-               lambda o: f"/attendance/exceptions/{o.id}", ("user_id",))
-    items += q(db, p, "updates.publish", Publication, Publication.status == "pending", "publication",
-               lambda o: o.title or "Client update", lambda o: f"/projects/{o.project_id}/photos", ())
-    items += q(db, p, "updates.publish", DailyReport, DailyReport.status == "submitted", "daily_report",
-               lambda o: f"Daily report {o.report_date}", lambda o: f"/projects/{o.project_id}/updates",
-               ("author_id",))
-    items += q(db, p, "quality.verify", Snag, Snag.status == "corrected", "snag",
-               lambda o: f"Snag: {o.defect_type}", lambda o: f"/projects/{o.project_id}/quality", ("corrected_by",))
+    for q in QUEUES:
+        ids = _scoped_projects(db, p, q.perm)
+        if ids:
+            rows = db.scalars(select(q.model).where(q.model.project_id.in_(ids), q.waiting)
+                              .order_by(q.model.created_at).limit(200))
+            items += [q.item(o) for o in rows if (
+                p.id in q.deciders(db, o) if q.deciders else not any(getattr(o, c, None) == p.id for c in q.actors))]
+    if p.has("visits.approve") or p.has("crm.manage") or p.has("projects.manage"):
+        items += [_visit_item(db, v) for v in _submitted_visits(db) if p.id in approvers(db, v)]
     items.sort(key=lambda x: x["since"])
     return items
 
 
+def sent_queue(db: Session, p: Principal) -> list[dict]:
+    """What this person sent and is still waiting on."""
+    items: list[dict] = []
+    ids = _scoped_projects(db, p)
+    for q in QUEUES:
+        sender = q.sender or (q.actors[0] if q.actors else None)
+        if ids and sender:
+            items += [q.item(o) for o in db.scalars(select(q.model).where(
+                q.model.project_id.in_(ids), q.waiting, getattr(q.model, sender) == p.id)
+                .order_by(q.model.created_at).limit(200))]
+    items += [_visit_item(db, v) for v in _submitted_visits(db) if v.assigned_user_id == p.id]
+    items.sort(key=lambda x: x["since"], reverse=True)
+    return items
+
+
+def _with_codes(db: Session, items: list[dict]) -> list[dict]:
+    codes = dict(db.execute(select(Project.id, Project.code)).all())
+    for i in items:
+        i["project_code"] = codes.get(uuid.UUID(i["project_id"])) if i["project_id"] else None
+    return jsonable(items)
+
+
 @router.get("/approvals")
 def approvals(p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    items = approvals_queue(db, p)
-    names = dict(db.execute(select(Project.id, Project.code)).all())
+    return _with_codes(db, approvals_queue(db, p))
+
+
+@router.get("/approvals/sent")
+def approvals_sent(p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    return _with_codes(db, sent_queue(db, p))
+
+
+# ---------------------------------------------------------------- pending counts on the menu
+# Which tab of a project, and which menu item, a waiting record is found under.
+PENDING_AT: dict[str, tuple[str, str | None]] = {
+    "work_update": ("planning", None), "task": ("planning", "tasks"), "survey": ("measurements", None),
+    "estimate": ("estimates", None), "design": ("design", None), "quotation": ("quotations", None),
+    "quotation_request": ("quotations", None), "change_order": ("change_orders", None),
+    "material_request": ("materials", "materials"), "purchase_order": ("materials", "materials"),
+    "bill": ("bills", "bills"), "payment": ("finance", "payments"), "payment_reversal": ("finance", "payments"),
+    "attendance_exception": ("attendance", "attendance"), "publication": ("media", None),
+    "daily_report": ("media", None), "snag": ("quality", None), "ticket": ("quality", "quality"),
+}
+
+
+def _own_work(db: Session, p: Principal) -> list[dict]:
+    """Next steps that belong to this person but are not decisions."""
+    def rows(kind: str, model: type, title: Callable, link: Callable, *where) -> list[dict]:
+        return [{"kind": kind, "title": title(o), "link": link(o), "project_id": str(o.project_id)}
+                for o in db.scalars(select(model).where(*where).order_by(model.created_at).limit(200))]
+
+    def held(perm: str):
+        return _scoped_projects(db, p, perm)
+
+    return [
+        *rows("task", Task, lambda o: o.title, lambda o: f"/tasks/{o.id}",
+              Task.assignee_id == p.id, Task.status.not_in(["verified", "submitted"])),
+        *rows("material_request", MaterialRequest, lambda o: o.number, lambda o: f"/materials/requests/{o.id}",
+              MaterialRequest.status == "approved", MaterialRequest.project_id.in_(held("procurement.manage"))),
+        *rows("bill", ExpenseBill, _bill_label, lambda o: f"/bills/{o.id}", or_(
+            and_(ExpenseBill.status == "returned", ExpenseBill.submitted_by == p.id),
+            and_(ExpenseBill.status.in_(["approved", "partially_paid"]),
+                 ExpenseBill.project_id.in_(held("vendorpayments.manage"))))),
+        *rows("snag", Snag, lambda o: f"Snag: {o.defect_type}", lambda o: f"/snags/{o.id}",
+              Snag.assignee_id == p.id, Snag.status == "assigned"),
+        *rows("ticket", ServiceTicket, lambda o: f"{o.number} · {o.title}",
+              lambda o: f"/projects/{o.project_id}/quality/{o.id}", or_(
+                  and_(ServiceTicket.assignee_id == p.id,
+                       ServiceTicket.status.in_(["assigned", "scheduled", "in_progress"])),
+                  and_(ServiceTicket.status.in_(["open", "reopened", "resolved"]),
+                       ServiceTicket.project_id.in_(held("warranty.manage"))))),
+    ]
+
+
+def _own_leads(db: Session, p: Principal) -> list[dict]:
+    """Site visits to make, and for enquiry managers the leads whose next step is theirs. These have no project yet."""
+    visits = db.scalars(select(SiteVisit).where(SiteVisit.assigned_user_id == p.id, SiteVisit.status.in_(TODO_VISIT))
+                        .order_by(SiteVisit.scheduled_at)).all()
+    out = [{"kind": "site_visit", "title": v["client_name"], "link": f"/visits/{v['id']}"}
+           for v in (visit_out(db, x) for x in visits)]
+    if p.has("crm.manage"):  # new leads, visited leads to decide on, and follow-ups that are due
+        leads = db.execute(select(Enquiry.id, Client.name).join(Client, Client.id == Enquiry.client_id).where(or_(
+            Enquiry.status.in_(["new", "site_visit_completed", "won"]),
+            and_(Enquiry.status.not_in(["converted", "lost", "cancelled"]),
+                 Enquiry.next_followup_at < _today_bounds()[1]))).order_by(Enquiry.created_at))
+        out += [{"kind": "enquiry", "title": name, "link": f"/enquiries/{eid}"} for eid, name in leads]
+    return [{**x, "project_id": None} for x in out]
+
+
+@router.get("/pending")
+def pending(p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """What waits for this person, and how much of it is found under each menu item and each tab of a project.
+
+    ``act`` is "check" for a decision on somebody else's work and "do" for the person's own next step. ``id`` is the
+    record that carries the mark on the screens, which for a task update is its task."""
+    queue = approvals_queue(db, p)
+    items = ([{k: i[k] for k in ("kind", "title", "link", "project_id")} | {"act": "check"} for i in queue]
+             + [i | {"act": "do"} for i in _own_work(db, p) + _own_leads(db, p)])
+    menu: Counter = Counter(approvals=len(queue))
+    projects: dict[str, Counter] = {}
     for i in items:
-        i["project_code"] = names.get(uuid.UUID(i["project_id"]))
-    return jsonable(items)
+        i["id"] = i["link"].rsplit("/", 1)[-1]
+        if i["kind"] in PENDING_AT:
+            tab, item = PENDING_AT[i["kind"]]
+            projects.setdefault(str(i["project_id"]), Counter())[tab] += 1
+            menu["projects"] += 1
+        else:
+            item = {"site_visit": "site_visits", "enquiry": "enquiries"}[i["kind"]]
+        if item:
+            menu[item] += 1
+    return {"menu": {k: n for k, n in menu.items() if n}, "projects": projects, "items": _with_codes(db, items)}
 
 
 # ---------------------------------------------------------------- reports
@@ -389,7 +582,7 @@ def r_warranty(db, ids, start, end):
 @report("approvals", "Pending approvals (mine)", "projects.view")
 def r_approvals(db, ids, start, end, p=None):
     for i in approvals_queue(db, p):
-        if uuid.UUID(i["project_id"]) in ids:
+        if i["project_id"] is None or uuid.UUID(i["project_id"]) in ids:
             yield {"kind": i["kind"], "title": i["title"], "since": i["since"]}
 
 

@@ -8,6 +8,7 @@ import { Button, Empty, ErrorNote, Line, Loading, PageHead, Panel, SelectField, 
 import { api, qs, type Page } from "@/lib/api";
 import { fmtDate, inr } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { resolveLink } from "@/lib/links";
 
 const STATUSES = ["submitted", "project_verified", "accounts_reviewed", "approved", "partially_paid", "paid", "returned", "rejected", "reversed", "draft"];
 
@@ -23,7 +24,7 @@ export default function BillsPage() {
         options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} />}>
         {res.error ? <ErrorNote error={res.error} /> : !res.data ? <Loading /> : res.data.items.length === 0 ? <Empty>{t("bills.none")}</Empty> : <>
           {res.data.items.map((b) => (
-            <Line key={b.id} title={<Link className="hover:underline" href={`/projects/${b.project_id}?tab=bills`}>{b.vendor_name ?? t("bills.unnamed_vendor")} · {b.bill_number ?? "—"}</Link>}
+            <Line key={b.id} item={b.id} title={<Link className="hover:underline" href={resolveLink(`/bills/${b.id}`, b.project_id)}>{b.vendor_name ?? t("bills.unnamed_vendor")} · {b.bill_number ?? "—"}</Link>}
               hint={`${fmtDate(b.bill_date, locale)}${b.category ? ` · ${t(`bill_cat.${b.category}`)}` : ""}${b.duplicate_flags?.length ? ` · ${t("bills.possible_duplicate")}` : ""}`}
               right={<div className="text-right"><b>{inr(b.amount)}</b><div><StatusTag status={b.status} /></div></div>} />
           ))}

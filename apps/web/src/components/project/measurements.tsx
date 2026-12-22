@@ -1,11 +1,13 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { ActionButton, ACTIONS_ROW, DataTable, Grid, clean, useForm, type TabProps } from "@/components/project/common";
 import { ROOM_TYPES } from "@/components/project/planning";
+import { ViewButton } from "@/components/review-sheet";
 import {
-  Button, Check, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Check, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, SelectField, StatusTag, TextArea, TextField, TodoTag, useAction, useLoad,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDate, inr, qty } from "@/lib/format";
@@ -144,16 +146,17 @@ function SurveyView({ survey, reload, project }: { survey: Survey; reload: () =>
   const lines = survey.lines ?? [];
   return (
     <>
-      <Panel title={t("measure.revision", { n: survey.revision })} actions={<div className={ACTIONS_ROW}>
+      <Panel title={<><TodoTag id={survey.id} />{t("measure.revision", { n: survey.revision })}</>} actions={<div className={ACTIONS_ROW}>
         <StatusTag status={survey.status} />
-        {editable && lines.length ? <ActionButton path={`/surveys/${survey.id}/submit`} label={t("common.submit_for_review")} variant="primary" onDone={reload} /> : null}
+        <ViewButton of={{ kind: "survey", id: survey.id }} />
+        {editable && lines.length ? <ActionButton path={`/surveys/${survey.id}/submit`} check={{ kind: "survey", id: survey.id }} label={t("common.submit_for_review")} variant="primary" onDone={reload} /> : null}
         {survey.status === "submitted" && can("survey.verify", project.id) ? <>
-          <ActionButton path={`/surveys/${survey.id}/verify`} label={t("common.verify")} variant="primary" onDone={reload} />
+          <ActionButton path={`/surveys/${survey.id}/verify`} check={{ kind: "survey", id: survey.id }} label={t("common.verify")} variant="primary" onDone={reload} />
           <ActionButton path={`/surveys/${survey.id}/return`} label={t("common.return")} reason={t("common.reason")} onDone={reload} />
         </> : null}
         {survey.status === "verified" && can("survey.publish", project.id) ? <>
           <Check label={t("measure.show_amounts")} checked={showAmounts} onChange={(e) => setShowAmounts(e.target.checked)} />
-          <ActionButton path={`/surveys/${survey.id}/publish`} body={{ show_amounts: showAmounts }} label={t("measure.publish")} variant="primary" onDone={reload} />
+          <ActionButton path={`/surveys/${survey.id}/publish`} body={{ show_amounts: showAmounts }} check={{ kind: "survey", id: survey.id }} label={t("measure.publish")} variant="primary" onDone={reload} />
         </> : null}
       </div>}>
         <p className="muted">{t("measure.measured_on")}: {fmtDate(survey.measured_on, locale)}{survey.site_visitor_name ? ` · ${survey.site_visitor_name}` : ""}</p>
@@ -226,7 +229,8 @@ export function MeasurementsTab({ project }: TabProps) {
   const { t } = useI18n();
   const { can } = useSession();
   const list = useLoad((s) => api.get<Survey[]>(`/projects/${project.id}/surveys`, s), [project.id]);
-  const [sel, setSel] = useState<string | null>(null);
+  const linked = useSearchParams();
+  const [sel, setSel] = useState<string | null>(linked.get("kind") === "survey" ? linked.get("item") : null); // from a notification
   const [creating, setCreating] = useState<"blank" | "copy" | null>(null);
   const current = sel ?? list.data?.[list.data.length - 1]?.id ?? null;
   const detail = useLoad((s) => (current ? api.get<Survey>(`/surveys/${current}`, s) : Promise.resolve(null)), [current]);

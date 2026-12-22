@@ -161,10 +161,12 @@ def _record(db: Session, p: Principal, pid: uuid.UUID, kind: str, body: CheckIn)
     db.add(event)
     db.flush()
     if not passed:
-        db.add(AttendanceException(project_id=pid, user_id=p.id, session_id=session.id, event_id=event.id,
-                                   kind="policy", reasons=reasons))
+        ex = AttendanceException(project_id=pid, user_id=p.id, session_id=session.id, event_id=event.id,
+                                 kind="policy", reasons=reasons)
+        db.add(ex)
+        db.flush()
         notify(db, users_with_permission(db, "attendance.review", pid), "attendance.exception",
-               "Attendance needs review", link=f"/projects/{pid}/attendance", project_id=pid, exclude=p.id)
+               "Attendance needs review", link=f"/attendance/exceptions/{ex.id}", project_id=pid, exclude=p.id)
     audit(db, f"attendance.{kind}", "attendance_session", session.id, actor=p, authority=authority, project_id=pid,
           passed=passed, reasons=reasons)
     try:
@@ -227,7 +229,7 @@ def request_correction(body: CorrectionIn, p: Principal = Depends(principal), db
     db.add(ex)
     db.flush()
     notify(db, users_with_permission(db, "attendance.review", body.project_id), "attendance.correction",
-           "Attendance correction requested", link=f"/projects/{body.project_id}/attendance",
+           "Attendance correction requested", link=f"/attendance/exceptions/{ex.id}",
            project_id=body.project_id, exclude=p.id)
     audit(db, "attendance.correction_requested", "attendance_exception", ex.id, actor=p, authority=authority,
           project_id=body.project_id)
@@ -300,7 +302,7 @@ def review_exception(eid: uuid.UUID, body: ReviewIn, p: Principal = Depends(prin
         else:
             s.review_status = "rejected"
     notify(db, [ex.user_id], "attendance.reviewed", f"Attendance review: {body.decision}", body=body.note,
-           link="/my/attendance", project_id=ex.project_id)
+           link=f"/my/attendance/{ex.id}", project_id=ex.project_id)
     audit(db, "attendance.exception_reviewed", "attendance_exception", ex.id, actor=p, authority=authority,
           project_id=ex.project_id, decision=body.decision, adjusted=adjusting)
     db.commit()

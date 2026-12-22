@@ -21,7 +21,7 @@ DEFAULT_PREFIXES = {
 }
 
 DEFAULT_SETTINGS: dict[str, Any] = {
-    "approval.material_request_threshold": "50000",  # above this, owner approval (materials.approve + estimate.approve)
+    "approval.material_request_threshold": "50000",  # purchase orders above this need owner approval; requests always do
     "approval.bill_threshold": "25000",
     "security.require_mfa_for_admins": False,
     "quote.default_validity_days": 30,

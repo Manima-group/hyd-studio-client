@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, DataTable, MediaUploader, clean, useForm, type Media, type TabProps } from "@/components/project/common";
 import type { QVersion } from "@/components/project/quotations";
+import { ViewButton } from "@/components/review-sheet";
 import {
   Button, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -179,7 +180,8 @@ export function FinanceTab({ project, reload }: TabProps) {
               inr(i.total), inr(i.paid), inr(i.balance),
               <div key="a" className={ACTIONS_ROW}>
                 <StatusTag status={i.status} />
-                {i.status === "draft" && manageInv ? <ActionButton path={`/invoices/${i.id}/issue`} label={t("finance.issue")} variant="primary" confirm={t("finance.issue_confirm")} onDone={done} /> : null}
+                <ViewButton of={{ kind: "invoice", id: i.id }} />
+                {i.status === "draft" && manageInv ? <ActionButton path={`/invoices/${i.id}/issue`} check={{ kind: "invoice", id: i.id }} label={t("finance.issue")} variant="primary" confirm={t("finance.issue_confirm")} onDone={done} /> : null}
                 {["draft", "issued"].includes(i.status) && manageInv && Number(i.paid) === 0 ?
                   <ActionButton path={`/invoices/${i.id}/cancel`} label={t("common.cancel")} reason={t("common.reason")} variant="ghost" onDone={done} /> : null}
                 {i.document_media_id || i.status === "draft" ? <a className="btn-ghost min-h-8 px-2 text-xs" href={`/api/v1/invoices/${i.id}/pdf?inline=true`} target="_blank" rel="noreferrer">{t("common.pdf")}</a> : null}
@@ -191,7 +193,7 @@ export function FinanceTab({ project, reload }: TabProps) {
       <Panel title={t("finance.payments")} actions={can("payments.record", project.id) ? <Button onClick={() => setDialog("payment")}>{t("finance.record_payment")}</Button> : null}>
         {payments.error ? <ErrorNote error={payments.error} /> : !payments.data ? <Loading /> : payments.data.length === 0 ? <Empty>{t("finance.no_payments")}</Empty> :
           payments.data.map((p) => (
-            <Line key={p.id} title={<>{p.kind === "refund" ? `${t("finance.refund")} · ` : ""}{inr(p.amount)} · {t(`method.${p.method}`)} · {fmtDate(p.paid_on, locale)}</>}
+            <Line key={p.id} item={p.id} title={<>{p.kind === "refund" ? `${t("finance.refund")} · ` : ""}{inr(p.amount)} · {t(`method.${p.method}`)} · {fmtDate(p.paid_on, locale)}</>}
               hint={<>
                 {p.reference ?? t("finance.no_reference")}{p.allocations.length ? ` · ${p.allocations.map((a) => `${a.invoice_number}: ${inr(a.amount)}`).join(", ")}` : ""}
                 {Number(p.unallocated) > 0 ? ` · ${t("finance.unallocated")}: ${inr(p.unallocated)}` : ""}
@@ -202,8 +204,9 @@ export function FinanceTab({ project, reload }: TabProps) {
               </>}
               right={<div className={ACTIONS_ROW}>
                 <StatusTag status={p.status} />
+                <ViewButton of={{ kind: "payment", id: p.id }} />
                 {p.status === "pending" && verify ? <>
-                  <ActionButton path={`/payments/${p.id}/verify`} label={t("common.verify")} variant="primary" onDone={done} />
+                  <ActionButton path={`/payments/${p.id}/verify`} check={{ kind: "payment", id: p.id }} label={t("common.verify")} variant="primary" onDone={done} />
                   <ActionButton path={`/payments/${p.id}/reject`} label={t("common.reject")} reason={t("common.reason")} variant="ghost" onDone={done} />
                 </> : null}
                 {p.status === "verified" && p.kind === "payment" && can("payments.record", project.id) ? <>
@@ -211,7 +214,7 @@ export function FinanceTab({ project, reload }: TabProps) {
                   <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => setDialog(p)}>{t("finance.refund")}</Button>
                 </> : null}
                 {p.status === "reversal_pending" && verify ? <>
-                  <ActionButton path={`/payments/${p.id}/decide-reversal`} body={{ approve: true }} label={t("finance.approve_reversal")} variant="danger" onDone={done} />
+                  <ActionButton path={`/payments/${p.id}/decide-reversal`} body={{ approve: true }} check={{ kind: "payment_reversal", id: p.id }} label={t("finance.approve_reversal")} variant="danger" onDone={done} />
                   <ActionButton path={`/payments/${p.id}/decide-reversal`} body={{ approve: false }} label={t("finance.keep_payment")} onDone={done} />
                 </> : null}
                 {p.receipt ? <a className="btn-ghost min-h-8 px-2 text-xs" href={`/api/v1/receipts/${p.receipt.id}/pdf`} target="_blank" rel="noreferrer">

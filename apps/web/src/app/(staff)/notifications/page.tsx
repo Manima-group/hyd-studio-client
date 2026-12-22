@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
 import { Button, Empty, ErrorNote, Line, Loading, PageHead, Panel, useAction, useLoad } from "@/components/ui";
@@ -21,10 +22,13 @@ export default function Notifications() {
       <Panel>
         {res.error ? <ErrorNote error={res.error} /> : !res.data ? <Loading /> : res.data.items.length === 0 ? <Empty>{t("notifications.none")}</Empty> :
           res.data.items.map((n) => (
-            <Line key={n.id} title={<Link className={`hover:underline ${n.read_at ? "font-normal" : ""}`} href={resolveLink(n.link, n.project_id)}
-              onClick={() => { if (!n.read_at) void api.post(`/notifications/${n.id}/read`); }}>{tOrTitle(t, n)}</Link>}
-              hint={<>{n.body}<span className="block">{fmtDateTime(n.created_at, locale)}</span></>}
-              right={!n.read_at ? <span className="tag-info">{t("notifications.new")}</span> : null} />
+            <Link key={n.id} href={resolveLink(n.link, n.project_id)} className="-mx-2 block rounded-lg px-2 hover:bg-[#f6f6f1]"
+              onClick={() => { if (!n.read_at) void api.post(`/notifications/${n.id}/read`); }}>
+              <Line title={<span className={n.read_at ? "font-normal" : ""}>{tOrTitle(t, n)}</span>}
+                hint={<>{n.body}<span className="block">{fmtDateTime(n.created_at, locale)}</span></>}
+                right={<span className="flex items-center gap-2">{!n.read_at ? <span className="tag-info">{t("notifications.new")}</span> : null}
+                  <ChevronRight size={16} aria-hidden /></span>} />
+            </Link>
           ))}
       </Panel>
     </>

@@ -4,6 +4,8 @@ before production (tracked in docs/requirements-traceability.md)."""
 LABELS: dict[str, dict[str, str]] = {
     "en": {
         "quotation": "Quotation", "invoice": "Invoice", "receipt": "Payment receipt", "handover": "Handover package",
+        "dimensions": "Measurements", "items_discount": "Discount on items", "original_price": "Original price",
+        "final_price": "Final price",
         "revision": "Revision", "date": "Date", "valid_until": "Valid until", "client": "Client", "project": "Project",
         "site": "Site", "supplier_gstin": "GSTIN", "client_gstin": "Client GSTIN", "description": "Description",
         "qty": "Qty", "unit": "Unit", "rate": "Rate", "amount": "Amount", "discount": "Discount",
@@ -23,6 +25,8 @@ LABELS: dict[str, dict[str, str]] = {
     },
     "te": {
         "quotation": "కొటేషన్", "invoice": "ఇన్వాయిస్", "receipt": "చెల్లింపు రసీదు", "handover": "హ్యాండోవర్ ప్యాకేజీ",
+        "dimensions": "కొలతలు", "items_discount": "అంశాలపై తగ్గింపు", "original_price": "అసలు ధర",
+        "final_price": "తుది ధర",
         "revision": "సవరణ", "date": "తేదీ", "valid_until": "చెల్లుబాటు తేదీ వరకు", "client": "క్లయింట్",
         "project": "ప్రాజెక్ట్", "site": "సైట్", "supplier_gstin": "GSTIN", "client_gstin": "క్లయింట్ GSTIN",
         "description": "వివరణ", "qty": "పరిమాణం", "unit": "యూనిట్", "rate": "రేటు", "amount": "మొత్తం",
@@ -43,6 +47,7 @@ LABELS: dict[str, dict[str, str]] = {
     },
     "hi": {
         "quotation": "कोटेशन", "invoice": "चालान", "receipt": "भुगतान रसीद", "handover": "हस्तांतरण पैकेज",
+        "dimensions": "माप", "items_discount": "मदों पर छूट", "original_price": "मूल कीमत", "final_price": "अंतिम कीमत",
         "revision": "संशोधन", "date": "दिनांक", "valid_until": "तक मान्य", "client": "ग्राहक", "project": "परियोजना",
         "site": "साइट", "supplier_gstin": "GSTIN", "client_gstin": "ग्राहक GSTIN", "description": "विवरण",
         "qty": "मात्रा", "unit": "इकाई", "rate": "दर", "amount": "राशि", "discount": "छूट", "line_total": "मदों का योग",

@@ -148,13 +148,14 @@ class BrandedPDF(FPDF):
             for r in rows:
                 t.row(r)
 
-    def totals(self, pairs: list[tuple[str, str, bool]]):
+    def totals(self, pairs: list[tuple[str, str, bool]], struck: str | None = None):
+        """``struck`` is the label whose amount is printed crossed out."""
         self.ln(2)
         for k, v, bold in pairs:
             self.set_x(110)
             self.set_font("NotoSans", "B" if bold else "", 10 if bold else 9)
             self.cell(52, 5.5, k)
-            self.set_font("NotoSans", "B" if bold else "", 10 if bold else 9)
+            self.set_font("NotoSans", ("B" if bold else "") + ("S" if k == struck else ""), 10 if bold else 9)
             self.cell(34, 5.5, v, align="R", new_x="LMARGIN", new_y="NEXT")
 
 
@@ -182,25 +183,31 @@ def render_quotation(snapshot: dict, org: dict, *, draft: bool) -> bytes:
         rows = []
         for li in lines:
             desc = li["description"]
-            extra = " · ".join(x for x in [li.get("dimensions"), li.get("specification"), li.get("brand")] if x)
+            extra = " · ".join(x for x in [li.get("specification"), li.get("brand")] if x)
             if extra:
                 desc = f"{desc}\n{extra}"
             amount = li["computed"]["gross"]
-            rows.append([desc, qty(li["quantity"]), li["unit"], inr(li["rate"], False), inr(amount, False)])
-        pdf.table_rows([L("description"), L("qty"), L("unit"), L("rate"), L("amount")], rows,
-                       (88, 18, 18, 28, 30), ("LEFT", "RIGHT", "CENTER", "RIGHT", "RIGHT"))
+            rows.append([desc, li.get("dimensions") or "-", qty(li["quantity"]), li.get("unit_label") or li["unit"],
+                         inr(li["rate"], False), inr(amount, False)])
+        pdf.table_rows([L("description"), L("dimensions"), L("qty"), L("unit"), L("rate"), L("amount")], rows,
+                       (56, 37, 21, 16, 24, 28), ("LEFT", "LEFT", "RIGHT", "CENTER", "RIGHT", "RIGHT"))
     t = snapshot["totals"]
     pairs = [(L("line_total"), inr(t["gross"]), False)]
     if Decimal(t["discount"]) > 0:
-        pairs.append((L("discount"), "-" + inr(t["discount"]), False))
+        pairs.append((L("items_discount"), "-" + inr(t["discount"]), False))
     if Decimal(t["fees"]) > 0:
         pairs.append((snapshot.get("fees_label") or L("fees"), inr(t["fees"]), False))
     if snapshot["tax_mode"] != "none" and snapshot.get("show_tax_summary", True):
         pairs.append((L("net"), inr(t["net"]), False))
         for rate, amt in t.get("tax_breakdown", {}).items():
             pairs.append((f"{L('tax')} @ {rate}%", inr(amt), False))
-    pairs.append((L("total"), inr(t["total"]), True))
-    pdf.totals(pairs)
+    if t.get("original_total"):  # original price crossed out, then the discount, then the price to pay
+        pairs += [(L("original_price"), inr(t["original_total"]), False),
+                  (f"{L('discount')} {qty(t['discount_percent'])}%", "-" + inr(t["saved"]), False),
+                  (L("final_price"), inr(t["total"]), True)]
+    else:
+        pairs.append((L("total"), inr(t["total"]), True))
+    pdf.totals(pairs, struck=L("original_price"))
     if snapshot["tax_mode"] == "inclusive":
         pdf.para(L("tax_inclusive_note"), 8)
     elif snapshot["tax_mode"] == "none":

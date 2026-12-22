@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, type ComponentType } from "react";
 
 import { ErrorNote, Loading, PageHead, StatusTag, Tabs, useLoad } from "@/components/ui";
+import { Directions } from "@/components/site-location";
 import type { TabProps } from "@/components/project/common";
 import { AccessTab } from "@/components/project/access";
 import { AttendanceTab } from "@/components/project/attendance";
@@ -23,6 +24,7 @@ import { QuotationsTab } from "@/components/project/quotations";
 import type { Project } from "@/app/(staff)/projects/page";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { usePending } from "@/lib/pending";
 import { useSession } from "@/lib/session";
 
 type TabDef = { id: string; perms: string[]; C: ComponentType<TabProps> };
@@ -51,6 +53,7 @@ export default function ProjectWorkspace() {
   const router = useRouter();
   const { t } = useI18n();
   const { canAny } = useSession();
+  const counts = usePending().projects[id] ?? {};
   const res = useLoad((s) => api.get<Project>(`/projects/${id}`, s), [id]);
   const visible = useMemo(() => TABS.filter((tab) => !tab.perms.length || canAny(tab.perms, id)), [canAny, id]);
   const active = visible.find((tab) => tab.id === search.get("tab")) ?? visible[0];
@@ -63,8 +66,8 @@ export default function ProjectWorkspace() {
     <>
       <PageHead title={`${p.code} · ${p.title}`}
         subtitle={<><Link href="/projects" className="underline">{t("projects.title")}</Link> · {p.client_name}</>}
-        actions={<StatusTag status={p.status} />} />
-      <Tabs tabs={visible.map((tab) => ({ id: tab.id, label: t(`project_tabs.${tab.id}`) }))} active={active.id}
+        actions={<><Directions href={p.directions_url} /><StatusTag status={p.status} /></>} />
+      <Tabs tabs={visible.map((tab) => ({ id: tab.id, label: t(`project_tabs.${tab.id}`), count: counts[tab.id] }))} active={active.id}
         onChange={(tab) => router.replace(`/projects/${id}?tab=${tab}`, { scroll: false })} />
       <Active project={p} reload={res.reload} />
     </>
