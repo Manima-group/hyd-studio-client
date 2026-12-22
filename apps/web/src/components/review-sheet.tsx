@@ -102,7 +102,7 @@ export function ViewButton({ of, name, children }: { of: ReviewRef; name?: strin
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="secondary" className="min-h-8 px-2.5 text-xs" data-item={of.id} onClick={() => setOpen(true)} aria-label={name ? `${t("review.view")}: ${name}` : undefined}>
+      <Button variant="secondary" className="min-h-8 px-2.5 text-xs" data-item={of.id} data-view onClick={() => setOpen(true)} aria-label={name ? `${t("review.view")}: ${name}` : undefined}>
         <Eye size={14} aria-hidden />{t("review.view")}
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title={t(`approval_kind.${of.kind}`)} wide>

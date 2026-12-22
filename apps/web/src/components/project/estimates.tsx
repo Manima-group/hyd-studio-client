@@ -7,7 +7,7 @@ import { ActionButton, ACTIONS_ROW, DataTable, Grid, clean, useForm, type TabPro
 import { BASES, WORK_TYPES } from "@/components/project/measurements";
 import { ViewButton } from "@/components/review-sheet";
 import {
-  Button, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, SelectField, StatusTag, TextArea, TextField, TodoTag, useAction, useLoad,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDateTime, inr, qty } from "@/lib/format";
@@ -163,7 +163,7 @@ export function EstimatesTab({ project, reload }: TabProps) {
           <Metric label={t("estimate.gross_profit")} value={inr(c.gross_profit as string)} />
           <Metric label={t("estimate.margin")} value={c.margin_percent ? `${c.margin_percent}%` : "—"} hint={c.markup_percent ? t("estimate.markup", { pct: c.markup_percent as string }) : undefined} />
         </Grid>
-        <Panel title={`v${est.version}`} actions={<div className={ACTIONS_ROW}>
+        <Panel title={<><TodoTag id={est.id} />{`v${est.version}`}</>} actions={<div className={ACTIONS_ROW}>
           <StatusTag status={est.status} />
           <ViewButton of={{ kind: "estimate", id: est.id }} />
           {editable ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setEditing("settings")}>{t("estimate.settings")}</Button> : null}

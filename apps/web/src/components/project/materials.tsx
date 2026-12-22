@@ -6,7 +6,7 @@ import { ActionButton, ACTIONS_ROW, DataTable, clean, type TabProps } from "@/co
 import { PRIORITIES } from "@/components/project/planning";
 import { ViewButton } from "@/components/review-sheet";
 import {
-  Button, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, TodoTag, useAction, useLoad,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDate, fmtDateTime, inr, qty, todayISO } from "@/lib/format";
@@ -258,7 +258,7 @@ export function MaterialsTab({ project, reload }: TabProps) {
     <div className="grid gap-4">
       <Panel title={t("materials.requests")} actions={can("materials.request", project.id) ? <Button onClick={() => setDialog({ kind: "mr" })}>{t("materials.new_request")}</Button> : null}>
         {mrs.error ? <ErrorNote error={mrs.error} /> : !mrs.data ? <Loading /> : mrs.data.length === 0 ? <Empty>{t("materials.no_requests")}</Empty> : mrs.data.map((m) => (
-          <Line key={m.id} title={<>{m.number} · {t(`priority.${m.urgency}`)}{m.need_by ? ` · ${t("materials.need_by")} ${fmtDate(m.need_by, locale)}` : ""}</>}
+          <Line key={m.id} item={m.id} title={<>{m.number} · {t(`priority.${m.urgency}`)}{m.need_by ? ` · ${t("materials.need_by")} ${fmtDate(m.need_by, locale)}` : ""}</>}
             hint={<>{m.lines.map((l) => `${l.description} ${qty(l.approved_quantity ?? l.quantity)} ${l.unit}`).join(", ")}
               {Number(m.estimated_value) ? ` · ${inr(m.estimated_value)}` : ""}{m.reason ? <span className="block">{m.reason}</span> : null}
               {m.decision_note ? <span className="block italic">{m.decision_note}</span> : null}</>}
@@ -272,9 +272,9 @@ export function MaterialsTab({ project, reload }: TabProps) {
       {proc || can("finance.view", project.id) ? (
         <Panel title={t("materials.purchase_orders")} actions={proc ? <Button variant="secondary" onClick={() => setDialog({ kind: "po" })}>{t("materials.new_po")}</Button> : null}>
           {pos.error ? <ErrorNote error={pos.error} /> : !pos.data ? <Loading /> : pos.data.length === 0 ? <Empty>{t("materials.no_pos")}</Empty> : pos.data.map((po) => (
-            <div key={po.id} className="border-b border-line py-3 last:border-b-0">
+            <div key={po.id} data-todo-row className="border-b border-line py-3 last:border-b-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong>{po.number} · {po.vendor_name} · {inr(po.total)}</strong>
+                <strong><TodoTag id={po.id} />{po.number} · {po.vendor_name} · {inr(po.total)}</strong>
                 <div className={ACTIONS_ROW}>
                   <StatusTag status={po.status} />
                   <ViewButton of={{ kind: "purchase_order", id: po.id }} />

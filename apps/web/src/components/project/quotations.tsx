@@ -7,7 +7,7 @@ import { ActionButton, ACTIONS_ROW, DataTable, MediaUploader, clean, useForm, ty
 import { PriceSummary, type Totals } from "@/components/price-summary";
 import { ViewButton } from "@/components/review-sheet";
 import {
-  Button, Check, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Check, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, TodoTag, useAction, useLoad,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDate, fmtDateTime, inr, qty } from "@/lib/format";
@@ -295,7 +295,7 @@ function VersionView({ vid, project, onChange, onRevised }: { vid: string; proje
   const groups = Array.from(new Set(v.snapshot.lines.map((l) => l.group_name)));
   return (
     <>
-      <Panel title={<span data-item={v.id}>{v.number} · {t("quote.revision", { n: v.revision })}</span>} actions={<div className={ACTIONS_ROW}>
+      <Panel title={<span data-item={v.id}><TodoTag id={v.id} />{v.number} · {t("quote.revision", { n: v.revision })}</span>} actions={<div className={ACTIONS_ROW}>
         <StatusTag status={v.status} />
         {draft ? <>
           <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setDialog("header")}>{t("quote.edit_header")}</Button>

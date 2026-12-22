@@ -11913,7 +11913,7 @@
     },
     "/api/v1/pending": {
       "get": {
-        "description": "How many things wait for this person, per menu item and per tab of each project.",
+        "description": "What waits for this person, and how much of it is found under each menu item and each tab of a project.\n\n``act`` is \"check\" for a decision on somebody else's work and \"do\" for the person's own next step. ``id`` is the\nrecord that carries the mark on the screens, which for a task update is its task.",
         "operationId": "pending_api_v1_pending_get",
         "responses": {
           "200": {

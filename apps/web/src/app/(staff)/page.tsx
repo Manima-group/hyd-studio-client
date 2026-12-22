@@ -38,16 +38,16 @@ export default function Dashboard() {
     <>
       <PageHead title={t("dashboard.title", { name: me?.display_name.split(" ")[0] })} subtitle={t("dashboard.subtitle")} />
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <Metric label={t("dashboard.active_projects")} value={data.metrics.active_projects}
+        <Metric href="/projects" label={t("dashboard.active_projects")} value={data.metrics.active_projects}
           hint={t("dashboard.delayed_n", { n: data.metrics.delayed_projects })} />
-        <Metric label={t("dashboard.my_tasks")} value={data.my.tasks_open} hint={t("dashboard.overdue_n", { n: data.my.tasks_overdue })} />
-        <Metric label={t("dashboard.approvals")} value={<Link href="/approvals" className="underline decoration-brand">{data.my.approvals}</Link>}
+        <Metric href="/my/tasks" label={t("dashboard.my_tasks")} value={data.my.tasks_open} hint={t("dashboard.overdue_n", { n: data.my.tasks_overdue })} />
+        <Metric href="/approvals" label={t("dashboard.approvals")} value={data.my.approvals}
           hint={t("dashboard.awaiting_you")} />
         {data.metrics.open_enquiries !== undefined ? (
-          <Metric label={t("dashboard.open_enquiries")} value={data.metrics.open_enquiries}
+          <Metric href="/enquiries" label={t("dashboard.open_enquiries")} value={data.metrics.open_enquiries}
             hint={t("dashboard.followups_due", { n: data.metrics.followups_due ?? 0 })} />
         ) : data.attendance ? (
-          <Metric label={t("dashboard.on_site_now")} value={data.attendance.checked_in_now}
+          <Metric href="/attendance" label={t("dashboard.on_site_now")} value={data.attendance.checked_in_now}
             hint={t("dashboard.exceptions_n", { n: data.attendance.open_exceptions })} />
         ) : null}
       </div>
@@ -56,7 +56,7 @@ export default function Dashboard() {
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Panel title={t("dashboard.todo")} className={data.visits ? "" : "lg:col-span-2"}>
           {data.my.todo.length === 0 ? <Empty>{t("dashboard.todo_none")}</Empty> : data.my.todo.map((x) => (
-            <Line key={x.id}
+            <Line key={x.id} item={x.id}
               title={<Link className="hover:underline" href={x.kind === "visit" ? `/visits/${x.id}` : `/tasks/${x.id}`}>
                 {x.kind === "visit" ? `${t("channel.site_visit")}: ` : ""}{x.title}</Link>}
               hint={<>{x.at ? fmtDateTime(x.at, locale) : `${t("tasks.due")} ${fmtDate(x.due, locale)}`}{x.detail ? ` · ${x.detail}` : ""}
@@ -86,10 +86,10 @@ export default function Dashboard() {
       </div>
       {data.finance ? (
         <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-          <Metric label={t("finance.outstanding")} value={inr(data.finance.outstanding)} hint={t("finance.overdue_amount", { amount: inr(data.finance.overdue) })} />
-          <Metric label={t("finance.collected_month")} value={inr(data.finance.collected_this_month)} />
-          <Metric label={t("finance.pending_verification")} value={data.finance.payments_pending_verification} />
-          <Metric label={t("finance.contract_value")} value={inr(data.finance.contract_value)} />
+          <Metric href="/finance" label={t("finance.outstanding")} value={inr(data.finance.outstanding)} hint={t("finance.overdue_amount", { amount: inr(data.finance.overdue) })} />
+          <Metric href="/finance" label={t("finance.collected_month")} value={inr(data.finance.collected_this_month)} />
+          <Metric href="/finance" label={t("finance.pending_verification")} value={data.finance.payments_pending_verification} />
+          <Metric href="/projects" label={t("finance.contract_value")} value={inr(data.finance.contract_value)} />
         </div>
       ) : null}
       <Panel title={t("dashboard.projects")} actions={<Link className="btn-secondary" href="/projects">{t("common.view_all")}</Link>}>

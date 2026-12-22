@@ -193,7 +193,7 @@ export function FinanceTab({ project, reload }: TabProps) {
       <Panel title={t("finance.payments")} actions={can("payments.record", project.id) ? <Button onClick={() => setDialog("payment")}>{t("finance.record_payment")}</Button> : null}>
         {payments.error ? <ErrorNote error={payments.error} /> : !payments.data ? <Loading /> : payments.data.length === 0 ? <Empty>{t("finance.no_payments")}</Empty> :
           payments.data.map((p) => (
-            <Line key={p.id} title={<>{p.kind === "refund" ? `${t("finance.refund")} · ` : ""}{inr(p.amount)} · {t(`method.${p.method}`)} · {fmtDate(p.paid_on, locale)}</>}
+            <Line key={p.id} item={p.id} title={<>{p.kind === "refund" ? `${t("finance.refund")} · ` : ""}{inr(p.amount)} · {t(`method.${p.method}`)} · {fmtDate(p.paid_on, locale)}</>}
               hint={<>
                 {p.reference ?? t("finance.no_reference")}{p.allocations.length ? ` · ${p.allocations.map((a) => `${a.invoice_number}: ${inr(a.amount)}`).join(", ")}` : ""}
                 {Number(p.unallocated) > 0 ? ` · ${t("finance.unallocated")}: ${inr(p.unallocated)}` : ""}

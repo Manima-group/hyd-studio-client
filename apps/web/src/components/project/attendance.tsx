@@ -95,7 +95,7 @@ export function ExceptionReview({ ex, onDone }: { ex: AttException; onDone: () =
 export function ExceptionLine({ ex, onReview }: { ex: AttException; onReview?: () => void }) {
   const { t, locale } = useI18n();
   return (
-    <Line title={<>{ex.user_name} · {fmtDateTime(ex.created_at, locale)}</>}
+    <Line item={ex.id} title={<>{ex.user_name} · {fmtDateTime(ex.created_at, locale)}</>}
       hint={<>
         {ex.reasons?.map((r) => t(`geo_reason.${r}`)).join(", ")}
         {ex.event?.distance_m != null ? ` · ${t("attendance.distance", { m: Math.round(ex.event.distance_m) })}` : ""}

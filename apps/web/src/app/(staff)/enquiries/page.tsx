@@ -259,7 +259,7 @@ function EnquiriesPage() {
       {(due.data ?? []).length ? (
         <Panel title={t("enquiries.due_followups")}>
           {(due.data ?? []).map((e) => (
-            <Line key={e.id} title={<button type="button" className="hover:underline" onClick={() => setOpen(e.id)}>{e.client_name}</button>}
+            <Line key={e.id} item={e.id} title={<button type="button" className="hover:underline" onClick={() => setOpen(e.id)}>{e.client_name}</button>}
               hint={fmtDateTime(e.next_followup_at, locale)} right={<StatusTag status={e.status} />} />
           ))}
         </Panel>
@@ -272,7 +272,7 @@ function EnquiriesPage() {
         </div>
         {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Loading /> :
           items(list.data).length === 0 ? <Empty>{t("enquiries.none")}</Empty> : items(list.data).map((e) => (
-            <Line key={e.id}
+            <Line key={e.id} item={e.id}
               title={<button type="button" className="text-left hover:underline" onClick={() => setOpen(e.id)}>{e.client_name}</button>}
               hint={`${e.source ?? "—"} · ${fmtDateTime(e.created_at, locale)}`} right={<StatusTag status={e.status} />} />
           ))}

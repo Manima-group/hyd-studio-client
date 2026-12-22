@@ -105,7 +105,7 @@ function Snags({ project }: TabProps) {
     <Panel title={t("quality.snags")} actions={can("quality.manage", project.id) ? <Button onClick={() => open("new")}>{t("quality.new_snag")}</Button> : null}>
       {list.error ? <ErrorNote error={list.error} /> : !list.data ? <Loading /> : list.data.length === 0 ? <Empty>{t("quality.no_snags")}</Empty> :
         list.data.map((s) => (
-          <Line key={s.id} title={<>{s.defect_type} · {t(`priority.${s.priority}`)}{s.mandatory ? <span className="tag-warn ml-1">{t("quality.mandatory")}</span> : null}</>}
+          <Line key={s.id} item={s.id} title={<>{s.defect_type} · {t(`priority.${s.priority}`)}{s.mandatory ? <span className="tag-warn ml-1">{t("quality.mandatory")}</span> : null}</>}
             hint={<>{s.description}<span className="block">{t("tasks.assignee")}: {userName(s.assignee_id)}{s.due_date ? ` · ${t("tasks.due")} ${fmtDate(s.due_date, locale)}` : ""} · {t("quality.age", { n: s.age_days })}
               {s.overdue ? <span className="tag-bad ml-1">{t("tasks.overdue")}</span> : null}</span>
               {s.correction_note ? <span className="block italic">{s.correction_note}</span> : null}<MediaThumbs ids={s.evidence_media_ids} /></>}

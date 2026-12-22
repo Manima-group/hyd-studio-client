@@ -9,6 +9,7 @@ import { Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel,
 import { api } from "@/lib/api";
 import { inr, qty, todayISO } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { resolveLink } from "@/lib/links";
 import { useSession } from "@/lib/session";
 
 type VendorFull = Vendor & { gstin: string | null; contact_name: string | null; email: string | null; address: string | null; categories: string[] };
@@ -87,7 +88,7 @@ export default function MaterialsPage() {
         <Panel title={t("materials.requests")} actions={<SelectField className="w-48" label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
           options={["requested", "approved", "ordered", "partially_received", "received", "rejected"].map((s) => ({ value: s, label: t(`status.${s}`) }))} />}>
           {mrs.error ? <ErrorNote error={mrs.error} /> : !mrs.data ? <Loading /> : mrs.data.length === 0 ? <Empty>{t("materials.no_requests")}</Empty> : mrs.data.map((r) => (
-            <Line key={r.id} title={<Link className="hover:underline" href={`/projects/${r.project_id}?tab=materials`}>{r.lines.map((l) => `${l.description} ${qty(l.approved_quantity ?? l.quantity)} ${l.unit}`).join(", ")}</Link>}
+            <Line key={r.id} item={r.id} title={<Link className="hover:underline" href={resolveLink(`/materials/${r.id}`, r.project_id)}>{r.lines.map((l) => `${l.description} ${qty(l.approved_quantity ?? l.quantity)} ${l.unit}`).join(", ")}</Link>}
               hint={<>{`${r.number} · ${r.project_code} · ${r.project_title} · ${r.requester_name} · ${t(`priority.${r.urgency}`)}`}{r.reason ? <span className="block">{r.reason}</span> : null}</>}
               right={<div className={ACTIONS_ROW}><RequestActions m={r} onDone={mrs.reload} /></div>} />
           ))}

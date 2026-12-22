@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 
 import { ActionButton, Grid, clean, useForm, type TabProps } from "@/components/project/common";
 import { SiteLocation } from "@/components/site-location";
+import { TodoPanel } from "@/components/todo-panel";
 import {
   Button, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, Progress, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -127,6 +128,7 @@ export function OverviewTab({ project, reload }: TabProps) {
   const pr = progress.data;
   return (
     <div className="grid gap-4">
+      <TodoPanel projectId={project.id} />
       <Grid cols={4}>
         <Metric label={t("projects.verified_progress")} value={pr ? `${Number(pr.verified_progress).toFixed(0)}%` : "…"}
           hint={t("projects.internal_only")} />

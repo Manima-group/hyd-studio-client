@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { TodoPanel } from "@/components/todo-panel";
 import {
   Button, Count, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, Progress, SelectField, StatusTag, TextField, useAction, useLoad,
 } from "@/components/ui";
@@ -68,6 +69,7 @@ export default function Projects() {
     <>
       <PageHead title={t("projects.title")} subtitle={t("projects.subtitle")}
         actions={can("projects.manage") ? <Button onClick={() => setCreating(true)}>{t("projects.new")}</Button> : null} />
+      <TodoPanel />
       <Panel>
         <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_220px]">
           <TextField label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />

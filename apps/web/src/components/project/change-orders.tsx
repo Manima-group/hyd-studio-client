@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ActionButton, ACTIONS_ROW, DataTable, MediaUploader, type Media, type TabProps } from "@/components/project/common";
 import { ViewButton } from "@/components/review-sheet";
 import {
-  Button, Empty, ErrorNote, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Empty, ErrorNote, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, TodoTag, useAction, useLoad,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { inr, qty } from "@/lib/format";
@@ -107,9 +107,9 @@ export function ChangeOrdersTab({ project, reload }: TabProps) {
       <Panel title={t("co.title")} actions={request && project.accepted_quotation_version_id ? <Button onClick={() => setForm("new")}>{t("co.new")}</Button> : null}>
         {!project.accepted_quotation_version_id ? <p className="notice mb-2">{t("co.no_contract")}</p> : null}
         {list.data.length === 0 ? <Empty>{t("co.none")}</Empty> : list.data.map((co) => (
-          <div key={co.id} className="border-b border-line py-3 last:border-b-0">
+          <div key={co.id} data-todo-row className="border-b border-line py-3 last:border-b-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong>{co.number} · {co.title} <span className="muted">({t(`co.${co.kind}`)})</span></strong>
+              <strong><TodoTag id={co.id} />{co.number} · {co.title} <span className="muted">({t(`co.${co.kind}`)})</span></strong>
               <div className={ACTIONS_ROW}>
                 <StatusTag status={co.status} />
                 <ViewButton of={{ kind: "change_order", id: co.id }} />

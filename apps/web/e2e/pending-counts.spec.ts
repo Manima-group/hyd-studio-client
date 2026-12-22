@@ -10,6 +10,9 @@ test("the menu, the project and its tab show how much is pending, and follow eac
   const users = await owner.get("users");
   const member = (users.items ?? users).find((u: { email: string }) => u.email === ROLE_EMAIL("supervisor"));
   await owner.post(`projects/${project.id}/members`, { user_id: member.id });
+  const me = await owner.get("me");
+  const stage = await owner.post(`projects/${project.id}/stages`, { name: "Carpentry", weight: 1 });
+  await owner.post(`projects/${project.id}/tasks`, { stage_id: stage.id, title: `Fix hinges ${tag}`, assignee_id: me.id });
   await owner.dispose();
   const site = await apiAs("supervisor");
   await site.post(`projects/${project.id}/material-requests`, { reason: "Kitchen shutters", lines: [{ description: "Adhesive", quantity: 2, unit: "drum" }] });
@@ -22,7 +25,7 @@ test("the menu, the project and its tab show how much is pending, and follow eac
   await expect(menu.getByRole("link", { name: /^Approvals.*\d+ pending$/ })).toBeVisible();
   await expect(menu.getByRole("link", { name: "Reports" }).getByTestId("count")).toHaveCount(0);
   const row = page.getByRole("link", { name: new RegExp(`Count flat ${tag}`) });
-  await expect(row.getByTestId("count")).toContainText("1 pending");
+  await expect(row.getByTestId("count")).toContainText("2 pending");
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${info.project.name}-counts.png` });
 
   await row.click();
@@ -36,4 +39,21 @@ test("the menu, the project and its tab show how much is pending, and follow eac
   await sheet.getByRole("button", { name: /Reject|Confirm/ }).click();
   // The number goes away by itself, without opening the page again.
   await expect(tab.getByTestId("count")).toHaveCount(0);
+
+  // What is pending is marked, and a press anywhere on the row opens it.
+  await page.goto("/my/tasks");
+  const task = page.locator("[data-row]").filter({ hasText: `Fix hinges ${tag}` });
+  await expect(task.getByText("To do", { exact: true })).toBeVisible();
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${info.project.name}-marked.png` });
+  await task.locator("span.muted").first().click();
+  await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
+
+  // The project says what waits in it, and each line leads to the exact record.
+  await page.goto(`/projects/${project.id}`);
+  const panel = page.locator("section").filter({ hasText: "Press a line to go straight to it." });
+  await expect(panel.locator("[data-row]")).toHaveCount(1);
+  await panel.getByRole("link", { name: `Fix hinges ${tag}` }).click();
+  await expect(page).toHaveURL(/\/tasks\//);
+  await page.goto("/bills");
+  await expect(page.locator("[data-todo]")).toHaveCount(0);
 });

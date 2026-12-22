@@ -171,7 +171,7 @@ export function BillsTab({ project, reload }: TabProps) {
         {list.error ? <ErrorNote error={list.error} /> : !list.data ? <Loading /> : list.data.length === 0 ? <Empty>{t("bills.none")}</Empty> : list.data.map((b) => {
           const mine = b.submitted_by === me?.id;
           return (
-            <Line key={b.id} title={<>{b.vendor_name ?? t("bills.unnamed_vendor")} · {b.bill_number ?? "—"} · {b.amount ? inr(b.amount) : "—"}</>}
+            <Line key={b.id} item={b.id} title={<>{b.vendor_name ?? t("bills.unnamed_vendor")} · {b.bill_number ?? "—"} · {b.amount ? inr(b.amount) : "—"}</>}
               hint={<>
                 {fmtDate(b.bill_date, locale)}{b.category ? ` · ${t(`bill_cat.${b.category}`)}` : ""}{Number(b.paid_amount) ? ` · ${t("finance.paid")} ${inr(b.paid_amount)}` : ""}
                 {b.duplicate_flags?.length ? <span className="tag-warn ml-1">{t("bills.possible_duplicate")}</span> : null}

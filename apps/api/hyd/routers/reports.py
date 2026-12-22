@@ -336,53 +336,72 @@ PENDING_AT: dict[str, tuple[str, str | None]] = {
 }
 
 
-def _own_work(db: Session, p: Principal) -> list[tuple[str, uuid.UUID]]:
-    """Next steps that belong to this person but are not decisions, as (kind, project)."""
-    def ids(col, *where):
-        return db.scalars(select(col).where(*where)).all()
+def _own_work(db: Session, p: Principal) -> list[dict]:
+    """Next steps that belong to this person but are not decisions."""
+    def rows(kind: str, model: type, title: Callable, link: Callable, *where) -> list[dict]:
+        return [{"kind": kind, "title": title(o), "link": link(o), "project_id": str(o.project_id)}
+                for o in db.scalars(select(model).where(*where).order_by(model.created_at).limit(200))]
 
     def held(perm: str):
         return _scoped_projects(db, p, perm)
 
-    own = [("task", i) for i in ids(Task.project_id, Task.assignee_id == p.id,
-                                    Task.status.not_in(["verified", "submitted"]))]
-    own += [("material_request", i) for i in ids(
-        MaterialRequest.project_id, MaterialRequest.status == "approved",
-        MaterialRequest.project_id.in_(held("procurement.manage")))]
-    own += [("bill", i) for i in ids(ExpenseBill.project_id, or_(
-        and_(ExpenseBill.status == "returned", ExpenseBill.submitted_by == p.id),
-        and_(ExpenseBill.status.in_(["approved", "partially_paid"]),
-             ExpenseBill.project_id.in_(held("vendorpayments.manage")))))]
-    own += [("snag", i) for i in ids(Snag.project_id, Snag.assignee_id == p.id,
-                                     Snag.status == "assigned")]
-    own += [("ticket", i) for i in ids(ServiceTicket.project_id, or_(
-        and_(ServiceTicket.assignee_id == p.id, ServiceTicket.status.in_(["assigned", "scheduled", "in_progress"])),
-        and_(ServiceTicket.status.in_(["open", "reopened", "resolved"]),
-             ServiceTicket.project_id.in_(held("warranty.manage")))))]
-    return own
+    return [
+        *rows("task", Task, lambda o: o.title, lambda o: f"/tasks/{o.id}",
+              Task.assignee_id == p.id, Task.status.not_in(["verified", "submitted"])),
+        *rows("material_request", MaterialRequest, lambda o: o.number, lambda o: f"/materials/requests/{o.id}",
+              MaterialRequest.status == "approved", MaterialRequest.project_id.in_(held("procurement.manage"))),
+        *rows("bill", ExpenseBill, _bill_label, lambda o: f"/bills/{o.id}", or_(
+            and_(ExpenseBill.status == "returned", ExpenseBill.submitted_by == p.id),
+            and_(ExpenseBill.status.in_(["approved", "partially_paid"]),
+                 ExpenseBill.project_id.in_(held("vendorpayments.manage"))))),
+        *rows("snag", Snag, lambda o: f"Snag: {o.defect_type}", lambda o: f"/snags/{o.id}",
+              Snag.assignee_id == p.id, Snag.status == "assigned"),
+        *rows("ticket", ServiceTicket, lambda o: f"{o.number} · {o.title}",
+              lambda o: f"/projects/{o.project_id}/quality/{o.id}", or_(
+                  and_(ServiceTicket.assignee_id == p.id,
+                       ServiceTicket.status.in_(["assigned", "scheduled", "in_progress"])),
+                  and_(ServiceTicket.status.in_(["open", "reopened", "resolved"]),
+                       ServiceTicket.project_id.in_(held("warranty.manage"))))),
+    ]
+
+
+def _own_leads(db: Session, p: Principal) -> list[dict]:
+    """Site visits to make, and for enquiry managers the leads whose next step is theirs. These have no project yet."""
+    visits = db.scalars(select(SiteVisit).where(SiteVisit.assigned_user_id == p.id, SiteVisit.status.in_(TODO_VISIT))
+                        .order_by(SiteVisit.scheduled_at)).all()
+    out = [{"kind": "site_visit", "title": v["client_name"], "link": f"/visits/{v['id']}"}
+           for v in (visit_out(db, x) for x in visits)]
+    if p.has("crm.manage"):  # new leads, visited leads to decide on, and follow-ups that are due
+        leads = db.execute(select(Enquiry.id, Client.name).join(Client, Client.id == Enquiry.client_id).where(or_(
+            Enquiry.status.in_(["new", "site_visit_completed", "won"]),
+            and_(Enquiry.status.not_in(["converted", "lost", "cancelled"]),
+                 Enquiry.next_followup_at < _today_bounds()[1]))).order_by(Enquiry.created_at))
+        out += [{"kind": "enquiry", "title": name, "link": f"/enquiries/{eid}"} for eid, name in leads]
+    return [{**x, "project_id": None} for x in out]
 
 
 @router.get("/pending")
 def pending(p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    """How many things wait for this person, per menu item and per tab of each project."""
+    """What waits for this person, and how much of it is found under each menu item and each tab of a project.
+
+    ``act`` is "check" for a decision on somebody else's work and "do" for the person's own next step. ``id`` is the
+    record that carries the mark on the screens, which for a task update is its task."""
     queue = approvals_queue(db, p)
-    waiting = [(i["kind"], uuid.UUID(i["project_id"])) for i in queue if i["kind"] in PENDING_AT] + _own_work(db, p)
-    menu: Counter = Counter(approvals=len(queue), projects=len(waiting))
+    items = ([{k: i[k] for k in ("kind", "title", "link", "project_id")} | {"act": "check"} for i in queue]
+             + [i | {"act": "do"} for i in _own_work(db, p) + _own_leads(db, p)])
+    menu: Counter = Counter(approvals=len(queue))
     projects: dict[str, Counter] = {}
-    for kind, pid in waiting:
-        tab, item = PENDING_AT[kind]
-        projects.setdefault(str(pid), Counter())[tab] += 1
+    for i in items:
+        i["id"] = i["link"].rsplit("/", 1)[-1]
+        if i["kind"] in PENDING_AT:
+            tab, item = PENDING_AT[i["kind"]]
+            projects.setdefault(str(i["project_id"]), Counter())[tab] += 1
+            menu["projects"] += 1
+        else:
+            item = {"site_visit": "site_visits", "enquiry": "enquiries"}[i["kind"]]
         if item:
             menu[item] += 1
-    menu["site_visits"] = sum(i["kind"] == "site_visit" for i in queue) + db.scalar(
-        select(func.count()).select_from(SiteVisit).where(SiteVisit.assigned_user_id == p.id,
-                                                          SiteVisit.status.in_(TODO_VISIT)))
-    if p.has("crm.manage"):  # new leads, visited leads to decide on, and follow-ups that are due
-        menu["enquiries"] = db.scalar(select(func.count()).select_from(Enquiry).where(or_(
-            Enquiry.status.in_(["new", "site_visit_completed", "won"]),
-            and_(Enquiry.status.not_in(["converted", "lost", "cancelled"]),
-                 Enquiry.next_followup_at < _today_bounds()[1]))))
-    return {"menu": {k: n for k, n in menu.items() if n}, "projects": projects}
+    return {"menu": {k: n for k, n in menu.items() if n}, "projects": projects, "items": _with_codes(db, items)}
 
 
 # ---------------------------------------------------------------- reports

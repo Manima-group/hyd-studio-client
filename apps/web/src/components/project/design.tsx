@@ -68,7 +68,7 @@ export function DesignTab({ project }: TabProps) {
         <Panel key={d.id} title={<>{d.title} <span className="muted">· {t(`design_cat.${d.category}`)}</span></>}
           actions={manage ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setAdding(d)}>{t("design.add_version")}</Button> : null}>
           {d.versions.length === 0 ? <Empty>{t("design.no_versions")}</Empty> : d.versions.map((v) => (
-            <Line key={v.id} title={<>{t("design.version", { n: v.version })} · {fmtDateTime(v.created_at, locale)}</>}
+            <Line key={v.id} item={v.id} title={<>{t("design.version", { n: v.version })} · {fmtDateTime(v.created_at, locale)}</>}
               hint={<>
                 {v.notes}{v.internal_notes ? <span className="block italic">{t("design.internal")}: {v.internal_notes}</span> : null}
                 {v.decision_due ? <span className="block">{t("design.decision_due")}: {fmtDate(v.decision_due, locale)}</span> : null}

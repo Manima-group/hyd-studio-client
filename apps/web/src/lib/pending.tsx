@@ -5,8 +5,11 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 
 import { api, onChange } from "@/lib/api";
 
-type Pending = { menu: Record<string, number>; projects: Record<string, Record<string, number>> };
-const NONE: Pending = { menu: {}, projects: {} };
+export type PendingItem = {
+  id: string; act: "do" | "check"; kind: string; title: string; link: string; project_id: string | null; project_code: string | null;
+};
+type Pending = { menu: Record<string, number>; projects: Record<string, Record<string, number>>; items: PendingItem[] };
+const NONE: Pending = { menu: {}, projects: {}, items: [] };
 const PendingContext = createContext<Pending>(NONE);
 
 /** What waits for the signed-in person. Read again on every page, after each change they make, and once a minute. */

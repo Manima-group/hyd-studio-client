@@ -103,7 +103,7 @@ function Publications({ project }: TabProps) {
       <p className="muted mb-2">{t("media.publication_hint")}</p>
       {list.error ? <ErrorNote error={list.error} /> : !list.data ? <Loading /> : list.data.length === 0 ? <Empty>{t("media.no_publications")}</Empty> :
         list.data.map((p) => (
-          <Line key={p.id} title={<>{t(`pub_kind.${p.kind}`)} · {p.title ?? p.media?.caption ?? "—"}</>}
+          <Line key={p.id} item={p.id} title={<>{t(`pub_kind.${p.kind}`)} · {p.title ?? p.media?.caption ?? "—"}</>}
             hint={<>{p.body}{p.media ? <a className="ml-1 underline" href={p.media.url} target="_blank" rel="noreferrer">{t("media.view")}</a> : null}
               <span className="block">{fmtDateTime(p.published_at ?? p.created_at, locale)}</span>{p.withdrawn_reason ? <span className="block">{p.withdrawn_reason}</span> : null}</>}
             right={<div className={ACTIONS_ROW}>
@@ -174,7 +174,7 @@ function DailyReports({ project }: TabProps) {
       ) : null}
       {list.error ? <ErrorNote error={list.error} /> : !list.data ? <Loading /> : items(list.data).length === 0 ? <Empty>{t("media.no_reports")}</Empty> :
         items(list.data).map((d) => (
-          <Line key={d.id} title={fmtDate(d.report_date, locale)}
+          <Line key={d.id} item={d.id} title={fmtDate(d.report_date, locale)}
             hint={<>{d.summary}{d.blockers ? <span className="block text-bad">{d.blockers}</span> : null}
               {Object.keys(d.auto_facts ?? {}).length ? <span className="block">{Object.entries(d.auto_facts).map(([k, v]) => `${t(`facts.${k}`)}: ${v}`).join(" · ")}</span> : null}
               {d.client_summary ? <span className="block italic">{t("media.client_summary")}: {d.client_summary}</span> : null}

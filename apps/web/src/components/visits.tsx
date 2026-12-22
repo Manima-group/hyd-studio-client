@@ -59,7 +59,7 @@ export function VisitLine({ visit: v, showAssignee, href }: { visit: Visit; show
   if (v.status === "completed" || v.status === "submitted") facts.push(t("visits.photos_n", { n: v.photo_count }), t("visits.rooms_n", { n: v.measurement_count }));
   else if (v.address) facts.push(v.address);
   return (
-    <Line title={<Link className="hover:underline" href={href ?? `/visits/${v.id}`}>{v.client_name}</Link>} hint={<>{facts.join(" · ")}{["scheduled", "in_progress"].includes(v.status) && v.directions_url ? <span className="mt-1.5 block"><Directions href={v.directions_url} label={v.client_name} small /></span> : null}</>}
+    <Line item={v.id} title={<Link className="hover:underline" href={href ?? `/visits/${v.id}`}>{v.client_name}</Link>} hint={<>{facts.join(" · ")}{["scheduled", "in_progress"].includes(v.status) && v.directions_url ? <span className="mt-1.5 block"><Directions href={v.directions_url} label={v.client_name} small /></span> : null}</>}
       right={<div className="grid justify-items-end gap-1"><StatusTag status={v.status} />
         {v.overdue ? <StatusTag status="overdue" /> : null}
         {v.priority !== "normal" && ["scheduled", "in_progress"].includes(v.status) ? <span className="tag-warn">{t(`priority.${v.priority}`)}</span> : null}</div>} />
