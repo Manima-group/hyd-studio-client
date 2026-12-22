@@ -21,11 +21,13 @@ from hyd.core.workflow import advance
 from hyd.db import utcnow
 from hyd.models import Client, Enquiry, MediaAsset, Project, Room, SiteVisit, SiteVisitMeasurement, User
 
-OPEN_VISIT = ("scheduled", "in_progress")
+OPEN_VISIT = ("scheduled", "in_progress", "submitted")
+TODO_VISIT = ("scheduled", "in_progress")  # still waiting on the visitor
 PRIORITY_RANK = {"urgent": 0, "high": 1, "normal": 2}
 STAGE_TITLES = {
     "new": "New enquiry", "contacted": "Client contacted", "site_visit_scheduled": "Site visit scheduled",
-    "site_visit_in_progress": "Site visit started", "site_visit_completed": "Site visit completed",
+    "site_visit_in_progress": "Site visit started",
+    "site_visit_review": "Site visit awaiting approval", "site_visit_completed": "Site visit completed",
     "requirements_captured": "Requirements captured", "estimate_requested": "Estimate requested",
     "won": "Lead won", "converted": "Project started", "lost": "Lead lost", "cancelled": "Enquiry cancelled",
 }
@@ -57,20 +59,21 @@ def visit_client(db: Session, v: SiteVisit) -> Client | None:
 
 
 def _tell_admins(db: Session, e: Enquiry, actor: Principal, kind: str, title: str, detail: str | None, link: str,
-                 project_id: uuid.UUID | None = None) -> None:
+                 project_id: uuid.UUID | None = None, skip: set[uuid.UUID] | None = None) -> None:
     client = db.get(Client, e.client_id)
     body = " · ".join(x for x in (client.name, detail, actor.user.display_name) if x)
     admins = set(users_with_permission(db, "admin.users"))
     others = {e.owner_user_id} - {actor.id}
-    notify(db, admins | others, kind, title, body=body, link=link, project_id=project_id)
+    notify(db, (admins | others) - (skip or set()), kind, title, body=body, link=link, project_id=project_id)
 
 
 def notify_stage(db: Session, e: Enquiry, actor: Principal, detail: str | None = None, *, link: str | None = None,
-                 project_id: uuid.UUID | None = None) -> None:
+                 project_id: uuid.UUID | None = None, skip: set[uuid.UUID] | None = None) -> None:
+    """``skip`` leaves out people who are already being told in another way."""
     if detail and len(detail) > 160:
         detail = detail[:157] + "..."
     _tell_admins(db, e, actor, f"enquiry.{e.status}", STAGE_TITLES[e.status], detail,
-                 link or (f"/projects/{project_id}" if project_id else f"/enquiries/{e.id}"), project_id)
+                 link or (f"/projects/{project_id}" if project_id else f"/enquiries/{e.id}"), project_id, skip)
 
 
 def notify_visit(db: Session, v: SiteVisit, actor: Principal, kind: str, title: str, detail: str | None = None) -> None:
@@ -109,6 +112,17 @@ def return_enquiry(db: Session, v: SiteVisit) -> Enquiry | None:
     return e
 
 
+def approvers(db: Session, v: SiteVisit) -> set[uuid.UUID]:
+    """Who may approve this visit. Never the visitor, unless nobody else in the office could.
+
+    An administrator's own visit goes to another administrator, or to an enquiry manager if there is none."""
+    for perm in ("visits.approve", "crm.manage" if v.enquiry_id else "projects.manage"):
+        people = {u for u in users_with_permission(db, perm, v.project_id) if db.get(User, u).is_active}
+        if people - {v.assigned_user_id}:
+            return people - {v.assigned_user_id}
+    return {v.assigned_user_id} & set(users_with_permission(db, "visits.approve", v.project_id))
+
+
 def visit_counts(db: Session, v: SiteVisit) -> tuple[int, int]:
     photos = db.scalar(select(func.count()).select_from(MediaAsset).where(
         MediaAsset.site_visit_id == v.id, MediaAsset.status == "active"))
@@ -121,6 +135,7 @@ def visit_out(db: Session, v: SiteVisit, *, detail: bool = False) -> dict:
     e = db.get(Enquiry, v.enquiry_id) if v.enquiry_id else None
     photos, rooms = visit_counts(db, v)
     out = dump(v, client_name=client.name, client_phone=client.phone, assignee_name=_name(db, v.assigned_user_id),
+               reviewer_name=_name(db, v.reviewed_by),
                requirements=e.requirements if e else None, enquiry_status=e.status if e else None,
                photo_count=photos, measurement_count=rooms,
                overdue=v.status == "scheduled" and v.scheduled_at < utcnow())

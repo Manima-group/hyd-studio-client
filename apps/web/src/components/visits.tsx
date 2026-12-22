@@ -14,13 +14,14 @@ export type Visit = {
   address: string | null; status: string; notes: string | null; started_at: string | null; client_decision: string | null;
   client_decision_at: string | null; closed_at: string | null; outcome: string | null; client_name: string; client_phone: string | null;
   assignee_name: string | null; requirements: string | null; enquiry_status: string | null; photo_count: number; measurement_count: number;
-  overdue: boolean;
+  overdue: boolean; start_latitude: number | null; start_longitude: number | null; start_accuracy_m: number | null; submitted_at: string | null;
+  reviewer_name: string | null; reviewed_at: string | null; review_note: string | null;
 };
 export type Measurement = {
   id: string; room_name: string; room_type: string; length_ft: string; length_in: string; width_ft: string; width_in: string;
   height_ft: string | null; height_in: string | null; area_sqft: string; notes: string | null;
 };
-export type VisitDetail = Visit & { measurements: Measurement[]; photos: Media[]; can_manage?: boolean };
+export type VisitDetail = Visit & { measurements: Measurement[]; photos: Media[]; can_manage?: boolean; can_approve?: boolean };
 type Assignee = { id: string; display_name: string; roles: string[]; visits_that_day: number };
 
 const feet = (ft: string | null, inches: string | null) => `${Number(ft ?? 0)}'${Number(inches ?? 0) ? ` ${Number(inches)}"` : ""}`;
@@ -54,7 +55,7 @@ export function VisitLine({ visit: v, showAssignee, href }: { visit: Visit; show
   const { t, locale } = useI18n();
   const facts: ReactNode[] = [fmtDateTime(v.scheduled_at, locale)];
   if (showAssignee) facts.push(v.assignee_name ?? t("common.unassigned"));
-  if (v.status === "completed") facts.push(t("visits.photos_n", { n: v.photo_count }), t("visits.rooms_n", { n: v.measurement_count }));
+  if (v.status === "completed" || v.status === "submitted") facts.push(t("visits.photos_n", { n: v.photo_count }), t("visits.rooms_n", { n: v.measurement_count }));
   else if (v.address) facts.push(v.address);
   return (
     <Line title={<Link className="hover:underline" href={href ?? `/visits/${v.id}`}>{v.client_name}</Link>} hint={facts.join(" · ")}
@@ -95,12 +96,23 @@ export function PhotoGrid({ photos, onRemove }: { photos: Media[]; onRemove?: (i
   );
 }
 
-/** What came back from a finished visit: the client's decision, summary, rooms and photos. */
+/** What came back from a visit: when and where it started, the client's decision, summary, rooms and photos. */
 export function VisitReport({ visit: v }: { visit: VisitDetail }) {
   const { t, locale } = useI18n();
   return (
     <div className="grid gap-2">
+      {v.started_at ? (
+        <p className="muted">
+          {t("visits.started_at", { when: fmtDateTime(v.started_at, locale) })} ·{" "}
+          {v.start_latitude !== null ? <>
+            <a className="underline" target="_blank" rel="noreferrer"
+              href={`https://www.google.com/maps/search/?api=1&query=${v.start_latitude},${v.start_longitude}`}>{t("visits.see_location")}</a>
+            {v.start_accuracy_m !== null ? ` (${t("visits.location_accuracy", { n: Math.round(v.start_accuracy_m) })})` : ""}
+          </> : <span className="tag-warn">{t("visits.location_missing")}</span>}
+        </p>
+      ) : null}
       {v.client_decision === "accepted" ? <p className="muted">{t("visits.accepted_at", { when: fmtDateTime(v.client_decision_at, locale) })}</p> : null}
+      {v.status === "completed" && v.reviewer_name ? <p className="muted">{t("visits.approved_by", { name: v.reviewer_name, when: fmtDateTime(v.reviewed_at, locale) })}</p> : null}
       {v.outcome ? <p className="text-[13px] whitespace-pre-wrap">{v.outcome}</p> : null}
       {v.measurements.length ? <div><h3 className="muted font-semibold">{t("visits.rooms")}</h3><RoomList rooms={v.measurements} /></div> : null}
       {v.photos.length ? <PhotoGrid photos={v.photos} /> : null}

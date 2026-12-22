@@ -922,24 +922,6 @@
         "title": "CommIn",
         "type": "object"
       },
-      "CompleteIn": {
-        "properties": {
-          "summary": {
-            "anyOf": [
-              {
-                "maxLength": 4000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary"
-          }
-        },
-        "title": "CompleteIn",
-        "type": "object"
-      },
       "ConvertIn": {
         "properties": {
           "manager_user_id": {
@@ -5213,6 +5195,69 @@
         "title": "StageIn",
         "type": "object"
       },
+      "StartIn": {
+        "description": "Where the visitor's phone was, if it shared that. The approver sees when it did not.",
+        "properties": {
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          }
+        },
+        "title": "StartIn",
+        "type": "object"
+      },
+      "SubmitIn": {
+        "properties": {
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "title": "SubmitIn",
+        "type": "object"
+      },
       "SupportIn": {
         "properties": {
           "ends_on": {
@@ -6983,6 +7028,21 @@
         "type": "object"
       },
       "hyd__routers__surveys__ReturnIn": {
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ReturnIn",
+        "type": "object"
+      },
+      "hyd__routers__visits__ReturnIn": {
         "properties": {
           "reason": {
             "maxLength": 2000,
@@ -18707,6 +18767,47 @@
         ]
       }
     },
+    "/api/v1/site-visits/{vid}/approve": {
+      "post": {
+        "operationId": "approve_visit_api_v1_site_visits__vid__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Visit",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
     "/api/v1/site-visits/{vid}/cancel": {
       "post": {
         "operationId": "cancel_api_v1_site_visits__vid__cancel_post",
@@ -18805,57 +18906,6 @@
           }
         },
         "summary": "Client Decision",
-        "tags": [
-          "site visits"
-        ]
-      }
-    },
-    "/api/v1/site-visits/{vid}/complete": {
-      "post": {
-        "operationId": "complete_visit_api_v1_site_visits__vid__complete_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "vid",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Vid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CompleteIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Complete Visit",
         "tags": [
           "site visits"
         ]
@@ -19065,6 +19115,58 @@
         ]
       }
     },
+    "/api/v1/site-visits/{vid}/return": {
+      "post": {
+        "description": "Sends the visit back to the visitor, who can add what is missing and submit again.",
+        "operationId": "return_visit_api_v1_site_visits__vid__return_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/hyd__routers__visits__ReturnIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Return Visit",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
     "/api/v1/site-visits/{vid}/start": {
       "post": {
         "operationId": "start_visit_api_v1_site_visits__vid__start_post",
@@ -19080,6 +19182,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartIn"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -19101,6 +19213,58 @@
           }
         },
         "summary": "Start Visit",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/submit": {
+      "post": {
+        "description": "The visitor reports the visit as done. It counts, and the lead moves on, only once it is approved.",
+        "operationId": "submit_visit_api_v1_site_visits__vid__submit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Visit",
         "tags": [
           "site visits"
         ]

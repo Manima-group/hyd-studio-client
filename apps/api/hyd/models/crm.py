@@ -1,3 +1,5 @@
+from sqlalchemy import Float
+
 from hyd.db import Base, Entity
 from hyd.models._types import (
     MONEY,
@@ -84,8 +86,16 @@ class SiteVisit(Entity, Base):
     status: Mapped[str] = status_col("scheduled")
     notes: Mapped[str | None] = text()
     started_at: Mapped[datetime | None] = ts()
+    # Read once when the visitor taps Start, as for attendance. Missing when the phone did not share it.
+    start_latitude: Mapped[float | None] = mapped_column(Float)
+    start_longitude: Mapped[float | None] = mapped_column(Float)
+    start_accuracy_m: Mapped[float | None] = mapped_column(Float)
     client_decision: Mapped[str | None] = string(10)  # accepted|declined, asked on site before measuring
     client_decision_at: Mapped[datetime | None] = ts()
+    submitted_at: Mapped[datetime | None] = ts()
+    reviewed_by: Mapped[uuid.UUID | None] = user_fk()
+    reviewed_at: Mapped[datetime | None] = ts()
+    review_note: Mapped[str | None] = text()  # why the approver sent the visit back
     closed_at: Mapped[datetime | None] = ts()
     outcome: Mapped[str | None] = text()  # visit summary, or the reason it was declined or cancelled
     created_by: Mapped[uuid.UUID | None] = user_fk()

@@ -50,7 +50,7 @@ from hyd.models import (
     WorkUpdate,
 )
 from hyd.routers.finance import finance_summary
-from hyd.services.enquiry_flow import OPEN_VISIT, PRIORITY_RANK, day_bounds, visit_order, visit_out
+from hyd.services.enquiry_flow import PRIORITY_RANK, TODO_VISIT, approvers, day_bounds, visit_client, visit_order, visit_out
 
 router = APIRouter(tags=["reports"])
 
@@ -75,7 +75,7 @@ def _todo_today(db: Session, p: Principal) -> dict:
     """One priority list for the day: the person's own site visits and tasks, including anything overdue."""
     end = day_bounds()[1]
     today = day_bounds()[0].date()
-    mine = select(SiteVisit).where(SiteVisit.assigned_user_id == p.id, SiteVisit.status.in_(OPEN_VISIT))
+    mine = select(SiteVisit).where(SiteVisit.assigned_user_id == p.id, SiteVisit.status.in_(TODO_VISIT))
     todo = []
     for v in db.scalars(mine.where(or_(SiteVisit.scheduled_at < end, SiteVisit.status == "in_progress"))):
         out = visit_out(db, v)
@@ -102,7 +102,8 @@ def _visits_overview(db: Session) -> dict:
     start, end = day_bounds()
     today = db.scalars(select(SiteVisit).where(
         SiteVisit.enquiry_id.is_not(None), SiteVisit.status != "cancelled",
-        or_(and_(SiteVisit.scheduled_at >= start, SiteVisit.scheduled_at < end), SiteVisit.status == "in_progress",
+        or_(and_(SiteVisit.scheduled_at >= start, SiteVisit.scheduled_at < end),
+            SiteVisit.status.in_(["in_progress", "submitted"]),
             and_(SiteVisit.status == "scheduled", SiteVisit.scheduled_at < start))).order_by(*visit_order()).limit(50))
     latest = (select(SiteVisit.id).where(SiteVisit.enquiry_id == Enquiry.id, SiteVisit.status == "completed")
               .order_by(SiteVisit.closed_at.desc()).limit(1).correlate(Enquiry).scalar_subquery())
@@ -242,6 +243,12 @@ def approvals_queue(db: Session, p: Principal) -> list[dict]:
                ("author_id",))
     items += q(db, p, "quality.verify", Snag, Snag.status == "corrected", "snag",
                lambda o: f"Snag: {o.defect_type}", lambda o: f"/projects/{o.project_id}/quality", ("corrected_by",))
+    if p.has("visits.approve") or p.has("crm.manage") or p.has("projects.manage"):
+        for v in db.scalars(select(SiteVisit).where(SiteVisit.status == "submitted").order_by(SiteVisit.submitted_at)):
+            if p.id in approvers(db, v):
+                items.append({"kind": "site_visit", "id": str(v.id), "project_id": str(v.project_id) if v.project_id else None,
+                              "title": f"{visit_client(db, v).name} · {db.get(User, v.assigned_user_id).display_name}",
+                              "link": f"/visits/{v.id}", "since": v.submitted_at})
     items.sort(key=lambda x: x["since"])
     return items
 
@@ -251,7 +258,7 @@ def approvals(p: Principal = Depends(principal), db: Session = Depends(get_db)):
     items = approvals_queue(db, p)
     names = dict(db.execute(select(Project.id, Project.code)).all())
     for i in items:
-        i["project_code"] = names.get(uuid.UUID(i["project_id"]))
+        i["project_code"] = names.get(uuid.UUID(i["project_id"])) if i["project_id"] else None
     return jsonable(items)
 
 

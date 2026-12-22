@@ -1,14 +1,15 @@
-"""Site visits: schedule, assign, carry out on site (client decision, measurements, photos) and report back."""
+"""Site visits: schedule, assign, carry out on site (client decision, measurements, photos), submit and approve."""
 
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from hyd.core.common import notify
 from hyd.core.deps import Principal, audit, effective_permissions, ensure_project, get_or_404, member_project_ids, principal
 from hyd.core.errors import Conflict, Forbidden, NotFound, Validation
 from hyd.core.units import Segment, measure
@@ -19,6 +20,7 @@ from hyd.routers.media import media_out, read_upload
 from hyd.routers.surveys import ROOM_TYPES
 from hyd.services.enquiry_flow import (
     OPEN_VISIT,
+    approvers,
     cancel_visit,
     day_bounds,
     notify_assignee,
@@ -26,6 +28,7 @@ from hyd.services.enquiry_flow import (
     notify_visit,
     open_visits,
     return_enquiry,
+    visit_client,
     visit_counts,
     visit_order,
     visit_out,
@@ -55,9 +58,17 @@ def _load(db: Session, p: Principal, vid: uuid.UUID, *, manage: bool = False) ->
     return v
 
 
+def _load_as_visitor(db: Session, p: Principal, vid: uuid.UUID) -> SiteVisit:
+    """Only the assigned person records a visit, so the report always comes from the person who went."""
+    v = _load(db, p, vid)
+    if v.assigned_user_id != p.id:
+        raise Forbidden("Only the person assigned to this visit can record it", code="not_the_visitor")
+    return v
+
+
 def _load_on_site(db: Session, p: Principal, vid: uuid.UUID) -> SiteVisit:
     """Measurements and photos are added only during a visit that the client agreed to."""
-    v = _load(db, p, vid)
+    v = _load_as_visitor(db, p, vid)
     if v.status != "in_progress":
         raise Validation("Start the visit first", code="visit_not_started")
     if v.client_decision != "accepted":
@@ -160,7 +171,8 @@ def list_visits(start: date | None = None, end: date | None = None, status: str 
 @router.get("/site-visits/{vid}")
 def get_visit(vid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     v = _load(db, p, vid)
-    return visit_out(db, v, detail=True) | {"can_manage": _can_manage(db, p, v)}
+    return visit_out(db, v, detail=True) | {
+        "can_manage": _can_manage(db, p, v), "can_approve": v.status == "submitted" and p.id in approvers(db, v)}
 
 
 class VisitPatch(BaseModel):
@@ -198,11 +210,28 @@ def reschedule_visit(vid: uuid.UUID, body: VisitPatch, p: Principal = Depends(pr
 
 
 # ---------------------------------------------------------------- on site
+class StartIn(BaseModel):
+    """Where the visitor's phone was, if it shared that. The approver sees when it did not."""
+
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    accuracy_m: float | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _pair(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("latitude and longitude go together")
+        return self
+
+
 @router.post("/site-visits/{vid}/start")
-def start_visit(vid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    v = _load(db, p, vid)
+def start_visit(vid: uuid.UUID, body: StartIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    v = _load_as_visitor(db, p, vid)
+    if v.status != "scheduled":
+        raise Validation("This visit has already started", code="visit_already_started")
     advance("site_visit", v, "in_progress", "start")
     v.started_at = utcnow()
+    v.start_latitude, v.start_longitude, v.start_accuracy_m = body.latitude, body.longitude, body.accuracy_m
     if v.enquiry_id:
         e = db.get(Enquiry, v.enquiry_id)
         advance("enquiry", e, "site_visit_in_progress")
@@ -221,7 +250,7 @@ class ClientDecisionIn(BaseModel):
 def client_decision(vid: uuid.UUID, body: ClientDecisionIn, p: Principal = Depends(principal),
                     db: Session = Depends(get_db)):
     """Whether the client agreed, on site, to have measurements and photos taken. Declining ends the visit."""
-    v = _load(db, p, vid)
+    v = _load_as_visitor(db, p, vid)
     if v.status != "in_progress":
         raise Validation("Start the visit first", code="visit_not_started")
     if v.client_decision:
@@ -311,25 +340,80 @@ def remove_photo(vid: uuid.UUID, mid: uuid.UUID, p: Principal = Depends(principa
     return visit_out(db, v, detail=True)
 
 
-class CompleteIn(BaseModel):
+class SubmitIn(BaseModel):
     summary: str | None = Field(default=None, max_length=4000)
 
 
-@router.post("/site-visits/{vid}/complete")
-def complete_visit(vid: uuid.UUID, body: CompleteIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+@router.post("/site-visits/{vid}/submit")
+def submit_visit(vid: uuid.UUID, body: SubmitIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """The visitor reports the visit as done. It counts, and the lead moves on, only once it is approved."""
     v = _load_on_site(db, p, vid)
     photos, rooms = visit_counts(db, v)
     if not photos or not rooms:
-        raise Validation("Add at least one photo and one room measurement before completing the visit",
+        raise Validation("Add at least one photo and one room measurement before submitting the visit",
                          code="visit_incomplete")
-    advance("site_visit", v, "completed", "complete")
-    v.outcome, v.closed_at = body.summary, utcnow()
+    advance("site_visit", v, "submitted", "submit")
+    v.outcome, v.submitted_at, v.review_note = body.summary, utcnow(), None
+    link = f"/visits/{v.id}"
+    detail = f"{photos} photo{'s' if photos != 1 else ''}, {rooms} room{'s' if rooms != 1 else ''} measured"
+    if v.start_latitude is None:
+        detail += ", location not shared"
+    notify(db, approvers(db, v), "site_visit.to_approve", "Site visit to approve", link=link, project_id=v.project_id,
+           body=" · ".join((visit_client(db, v).name, detail, p.user.display_name)))
+    if v.enquiry_id:
+        e = db.get(Enquiry, v.enquiry_id)
+        advance("enquiry", e, "site_visit_review")
+        notify_stage(db, e, p, detail, link=link, skip=approvers(db, v))
+    audit(db, "site_visit.submitted", "site_visit", v.id, actor=p, project_id=v.project_id, photos=photos, rooms=rooms,
+          location_shared=v.start_latitude is not None)
+    db.commit()
+    return visit_out(db, v, detail=True)
+
+
+def _load_for_review(db: Session, p: Principal, vid: uuid.UUID) -> SiteVisit:
+    v = _load(db, p, vid)
+    if v.status != "submitted":
+        raise Validation("This visit is not waiting for approval", code="visit_not_submitted")
+    if p.id not in approvers(db, v):
+        if v.assigned_user_id == p.id:
+            raise Forbidden("An independent person must approve this visit", code="self_approval_forbidden")
+        raise Forbidden()
+    v.reviewed_by, v.reviewed_at = p.id, utcnow()
+    return v
+
+
+@router.post("/site-visits/{vid}/approve")
+def approve_visit(vid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    v = _load_for_review(db, p, vid)
+    advance("site_visit", v, "completed", "approve")
+    v.closed_at = utcnow()
     if v.enquiry_id:
         e = db.get(Enquiry, v.enquiry_id)
         advance("enquiry", e, "site_visit_completed")
-        notify_stage(db, e, p, f"{photos} photo{'s' if photos != 1 else ''}, {rooms} room{'s' if rooms != 1 else ''} measured",
-                     link=f"/visits/{v.id}")
-    audit(db, "site_visit.completed", "site_visit", v.id, actor=p, project_id=v.project_id, photos=photos, rooms=rooms)
+        notify_stage(db, e, p, f"visited by {db.get(User, v.assigned_user_id).display_name}", link=f"/visits/{v.id}")
+    notify_assignee(db, v, p, "site_visit.approved", "Your site visit was approved")
+    audit(db, "site_visit.approved", "site_visit", v.id, actor=p, project_id=v.project_id,
+          self_approved=v.assigned_user_id == p.id)
+    db.commit()
+    return visit_out(db, v, detail=True)
+
+
+class ReturnIn(BaseModel):
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/site-visits/{vid}/return")
+def return_visit(vid: uuid.UUID, body: ReturnIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """Sends the visit back to the visitor, who can add what is missing and submit again."""
+    v = _load_for_review(db, p, vid)
+    advance("site_visit", v, "in_progress", "return")
+    v.review_note = body.reason
+    if v.enquiry_id:
+        advance("enquiry", db.get(Enquiry, v.enquiry_id), "site_visit_in_progress")
+    notify_visit(db, v, p, "site_visit.sent_back", "Site visit sent back", body.reason[:160])
+    notify(db, [v.assigned_user_id], "site_visit.returned", "Your site visit was not approved yet", link=f"/visits/{v.id}",
+           body=f"{visit_client(db, v).name} · {body.reason[:160]}", project_id=v.project_id, exclude=p.id)
+    audit(db, "site_visit.returned", "site_visit", v.id, actor=p, project_id=v.project_id, reason=body.reason)
     db.commit()
     return visit_out(db, v, detail=True)
 

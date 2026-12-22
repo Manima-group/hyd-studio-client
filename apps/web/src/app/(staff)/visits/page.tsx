@@ -8,14 +8,14 @@ import { api, qs } from "@/lib/api";
 import { todayISO } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-const VIEWS = ["open", "today", "completed", "all"] as const;
+const VIEWS = ["open", "review", "today", "completed", "all"] as const;
 
 export default function Visits() {
   const { t } = useI18n();
   const [view, setView] = useState<string>("open");
   const [day, setDay] = useState("");
   const on = day || (view === "today" ? todayISO() : "");
-  const status = view === "open" || view === "completed" ? view : "";
+  const status = view === "review" ? "submitted" : view === "open" || view === "completed" ? view : "";
   const list = useLoad((s) => api.get<Visit[]>(`/site-visits${qs({ status, start: on, end: on })}`, s), [status, on]);
   return (
     <>

@@ -17,7 +17,9 @@ MACHINES: dict[str, dict[str, set[str]]] = {
         "contacted": {"site_visit_scheduled", "lost", "cancelled"},
         # A declined or cancelled visit sends the lead back, so it can be rescheduled or closed.
         "site_visit_scheduled": {"site_visit_in_progress", "contacted", "site_visit_completed", "lost", "cancelled"},
-        "site_visit_in_progress": {"site_visit_completed", "contacted", "lost", "cancelled"},
+        "site_visit_in_progress": {"site_visit_review", "contacted", "site_visit_completed", "lost", "cancelled"},
+        # The lead waits here until someone other than the visitor approves the visit or sends it back.
+        "site_visit_review": {"site_visit_completed", "site_visit_in_progress", "contacted", "lost", "cancelled"},
         # Capturing requirements and asking for an estimate are optional steps before the lead is won.
         "site_visit_completed": {"site_visit_scheduled", "requirements_captured", "won", "lost", "cancelled"},
         "requirements_captured": {"estimate_requested", "won", "lost", "cancelled"},
@@ -27,7 +29,8 @@ MACHINES: dict[str, dict[str, set[str]]] = {
     },
     "site_visit": {
         "scheduled": {"in_progress", "cancelled"},
-        "in_progress": {"completed", "declined", "cancelled"},
+        "in_progress": {"submitted", "declined", "cancelled"},
+        "submitted": {"completed", "in_progress", "cancelled"},
         "completed": set(), "declined": set(), "cancelled": set(),
     },
     "survey": {

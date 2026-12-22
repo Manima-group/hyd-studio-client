@@ -16,6 +16,7 @@ PERMISSIONS: dict[str, str] = {
     "projects.view": "View assigned projects",
     "projects.manage": "Create projects, edit details and change project status",
     "crm.manage": "Manage clients, properties, enquiries, follow-ups and site visits",
+    "visits.approve": "Approve completed site visits, or send them back to the visitor",
     # Survey & design
     "survey.edit": "Record site surveys and room measurements",
     "survey.verify": "Verify submitted measurement revisions",
@@ -135,7 +136,7 @@ MODULES: dict[str, list[str]] = {
     "quality": ["quality.manage", "quality.verify", "handover.finalize", "warranty.manage"],
     "client_access": ["client_access.manage"],
     "approvals": ["estimate.approve", "changeorder.approve", "bills.approve", "payments.verify",
-                  "attendance.adjust", "tasks.verify", "materials.approve"],
+                  "attendance.adjust", "tasks.verify", "materials.approve", "visits.approve", "crm.manage"],
     "reports": ["reports.view"],
     "people": ["admin.users"],
     "settings": ["admin.settings", "tax.configure"],

@@ -19,11 +19,12 @@
 ## From enquiry to project
 1. **Enquiries → New enquiry**: add the client and what they need. The lead starts as *New*.
 2. **Schedule site visit**: choose the time, the person who will go (you, a manager, a designer or a site supervisor), the address and the priority. The visit appears on that person's dashboard and they are notified.
-3. The assigned person starts the visit, records whether the client approves measurements and photos, adds them, and completes the visit. The stage moves by itself. If the client declines, the reason is recorded and the lead returns to *Contacted*, ready to reschedule or close.
-4. Open the visit from the notification to see who went, the photos, room sizes and summary. Then choose **Mark lead as won**, or close the lead with a reason.
-5. **Start the project**: the rooms and photos from the visit are copied into it.
+3. The assigned person starts the visit, records whether the client approves measurements and photos, adds them, and submits the visit for approval. Only that person can record it. The stage moves by itself. If the client declines, the reason is recorded and the lead returns to *Contacted*, ready to reschedule or close.
+4. **Approve the visit**: you get a "Site visit to approve" notification, and it is listed under **Approvals**. Check who went, the photos, room sizes, start time and where their phone was when they pressed Start. Approve it, or send it back with what is missing. The visitor is told either way, and the lead cannot move on until you approve. Your own visit is approved by another administrator, or by a project manager if there is none. If nobody else can approve it, you can, and the audit trail records that.
+5. Choose **Mark lead as won**, or close the lead with a reason.
+6. **Start the project**: the rooms and photos from the visit are copied into it.
 
-Administrators get a short notification at every stage, including for changes they make themselves. The person who owns the enquiry is notified too. A lead cannot be won before a site visit is completed.
+Administrators get a short notification at every stage, including for changes they make themselves. The person who owns the enquiry is notified too. A lead cannot be won before a site visit is approved.
 
 ## Oversight
 - **Approvals** lists everything waiting for you, grouped by type. Your own submissions are never shown to you.

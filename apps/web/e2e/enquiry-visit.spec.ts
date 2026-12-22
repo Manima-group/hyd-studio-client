@@ -37,7 +37,7 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await expect(dialog.getByText("Scheduled", { exact: true })).toBeVisible();
 
   // The supervisor finds it on today's list and carries it out.
-  const site = await (await browser.newContext(info.project.use)).newPage();
+  const site = await (await browser.newContext({ ...info.project.use, geolocation: { latitude: 17.44, longitude: 78.35 }, permissions: ["geolocation"] })).newPage();
   site.on("pageerror", (e) => errors.push(e.message));
   await signIn(site, "supervisor");
   await expect(site.getByRole("link", { name: "Enquiries" })).toHaveCount(0);
@@ -47,7 +47,7 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await expect(site.getByText("Does the client agree")).toBeVisible();
   await expect(site.getByRole("button", { name: "Add room" })).toHaveCount(0);
   await site.getByRole("button", { name: "Client approved" }).click();
-  await expect(site.getByRole("button", { name: "Complete visit" })).toBeDisabled();
+  await expect(site.getByRole("button", { name: "Submit for approval" })).toBeDisabled();
   await site.getByLabel("Room *").fill("Living room");
   await site.getByLabel("Length (ft) *").fill("12");
   await site.getByLabel("Length (in)").fill("6");
@@ -59,18 +59,25 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await expect(site.getByText("North wall")).toBeVisible();
   await site.getByLabel("Visit summary").fill("Ready for design");
   await shot(site, `${info.project.name}-3-on-site`);
-  await site.getByRole("button", { name: "Complete visit" }).click();
-  await expect(site.getByText("Client approved at")).toBeVisible();
-  await site.context().close();
+  await site.getByRole("button", { name: "Submit for approval" }).click();
+  await expect(site.getByText("Waiting for approval")).toBeVisible();
+  await expect(site.getByRole("button", { name: "Approve visit" })).toHaveCount(0);
 
-  // The owner is told, sees the photos and measurements, wins the lead and starts the project.
+  // The owner is told, checks the photos and location, approves the visit, wins the lead and starts the project.
   await page.goto("/");
   await shot(page, `${info.project.name}-4-owner-dashboard`);
   await page.goto("/notifications");
   await shot(page, `${info.project.name}-5-notifications`);
   await expect(page.getByText("1 photo, 1 room measured").first()).toBeVisible();
-  await page.getByRole("link", { name: "Site visit completed" }).first().click();
+  await page.getByRole("link", { name: "Site visit to approve" }).first().click();
   await expect(page.getByRole("img", { name: "North wall" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "See where the visit started" })).toHaveAttribute("href", /17\.44,78\.35/);
+  await shot(page, `${info.project.name}-5b-approve`);
+  await page.getByRole("button", { name: "Approve visit" }).click();
+  await expect(page.getByText("Approved by Sample Owner")).toBeVisible();
+  await site.goto("/notifications");
+  await expect(site.getByText("Your site visit was approved").first()).toBeVisible();
+  await site.context().close();
   await page.getByRole("link", { name: "Open enquiry" }).click();
   await dialog.getByRole("button", { name: "Mark lead as won" }).click();
   await dialog.getByLabel("Project name *").fill(`${lead} interiors`);

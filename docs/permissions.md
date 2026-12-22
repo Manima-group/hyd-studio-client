@@ -14,6 +14,7 @@ Role presets are a starting point for a small team: one person can hold several 
 | `projects.view` | View assigned projects | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `projects.manage` | Create projects, edit details and change project status | ✓ | ✓ |  |  |  |  |  |
 | `crm.manage` | Manage clients, properties, enquiries, follow-ups and site visits | ✓ | ✓ |  |  |  |  |  |
+| `visits.approve` | Approve completed site visits, or send them back to the visitor | ✓ |  |  |  |  |  |  |
 | `survey.edit` | Record site surveys and room measurements | ✓ | ✓ | ✓ | ✓ |  |  |  |
 | `survey.verify` | Verify submitted measurement revisions | ✓ | ✓ |  |  |  |  |  |
 | `survey.publish` | Publish verified measurements to the client | ✓ | ✓ |  |  |  |  |  |

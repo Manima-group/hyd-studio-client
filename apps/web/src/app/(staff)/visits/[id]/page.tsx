@@ -11,6 +11,7 @@ import { Button, Empty, ErrorNote, Loading, Modal, PageHead, Panel, SelectField,
 import { PhotoGrid, RoomList, ScheduleVisit, Steps, VisitReport, type VisitDetail } from "@/components/visits";
 import { api, uploadWithProgress } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
+import { readLocation } from "@/lib/geo";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
@@ -89,20 +90,38 @@ function Photos({ visit, reload }: StepProps) {
   );
 }
 
+function Start({ visit, reload }: StepProps) {
+  const { t } = useI18n();
+  const { run, busy } = useAction();
+  const start = async () => {
+    const r = await run(async () => {
+      const { latitude, longitude, accuracy_m } = await readLocation();
+      return api.post(`/site-visits/${visit.id}/start`, { latitude, longitude, accuracy_m });
+    }, t("common.saved"));
+    if (r) reload();
+  };
+  return (
+    <Panel title={t("visits.step_start")}>
+      <p className="muted mb-2">{t("visits.start_hint")} {t("visits.location_once")}</p>
+      <Button busy={busy} onClick={start}>{t("visits.start")}</Button>
+    </Panel>
+  );
+}
+
 function Finish({ visit, reload }: StepProps) {
   const { t } = useI18n();
   const { run, busy } = useAction();
-  const [summary, setSummary] = useState("");
+  const [summary, setSummary] = useState(visit.outcome ?? "");
   const ready = visit.photos.length > 0 && visit.measurements.length > 0;
   return (
-    <Panel title={t("visits.complete")}>
+    <Panel title={t("visits.submit")}>
       <form className="grid gap-2" onSubmit={async (e) => {
         e.preventDefault();
-        if (await run(() => api.post(`/site-visits/${visit.id}/complete`, { summary: summary.trim() || null }), t("visits.completed"))) reload();
+        if (await run(() => api.post(`/site-visits/${visit.id}/submit`, { summary: summary.trim() || null }), t("visits.submitted"))) reload();
       }}>
         <TextArea label={t("visits.summary")} value={summary} onChange={(e) => setSummary(e.target.value)} />
         {!ready ? <p className="notice">{t("visits.need_both")}</p> : null}
-        <div><Button type="submit" busy={busy} disabled={!ready}>{t("visits.complete")}</Button></div>
+        <div><Button type="submit" busy={busy} disabled={!ready}>{t("visits.submit")}</Button></div>
       </form>
     </Panel>
   );
@@ -111,27 +130,29 @@ function Finish({ visit, reload }: StepProps) {
 export default function VisitPage() {
   const { id } = useParams<{ id: string }>();
   const { t, locale } = useI18n();
-  const { can } = useSession();
+  const { can, me } = useSession();
   const [changing, setChanging] = useState(false);
   const res = useLoad((s) => api.get<VisitDetail>(`/site-visits/${id}`, s), [id]);
   if (res.error) return <ErrorNote error={res.error} onRetry={res.reload} />;
   const v = res.data;
   if (!v) return <Loading />;
-  const step = v.status === "scheduled" ? 0 : !v.client_decision ? 1 : v.photos.length && v.measurements.length ? 3 : 2;
+  const step = v.status === "scheduled" ? 0 : !v.client_decision ? 1 : v.status === "submitted" ? 3 : 2;
   const active = v.status === "scheduled" || v.status === "in_progress";
+  const mine = v.assigned_user_id === me?.id;
   const on = { visit: v, reload: res.reload };
   return (
     <>
       <PageHead title={v.client_name} subtitle={`${t("channel.site_visit")} · ${fmtDateTime(v.scheduled_at, locale)} · ${v.assignee_name ?? t("common.unassigned")}`}
         actions={<><StatusTag status={v.status} />{v.overdue ? <StatusTag status="overdue" /> : null}
           {v.priority !== "normal" && active ? <span className="tag-warn">{t(`priority.${v.priority}`)}</span> : null}</>} />
-      {active || v.status === "completed" ? (
-        <Steps label={t("visits.steps")} steps={[t("visits.step_start"), t("visits.step_client"), t("visits.step_measure"), t("visits.step_done")]}
+      {active || v.status === "submitted" || v.status === "completed" ? (
+        <Steps label={t("visits.steps")} steps={[t("visits.step_start"), t("visits.step_client"), t("visits.step_measure"), t("visits.step_approval")]}
           current={step} finished={v.status === "completed"} />
       ) : null}
       <Panel>
         {v.address ? <p className="text-[13px]">{v.address}</p> : null}
         {v.requirements ? <p className="muted mt-1 whitespace-pre-wrap">{v.requirements}</p> : null}
+        {v.review_note && active ? <p className="notice mt-2">{t("visits.sent_back_note", { reason: v.review_note })}</p> : null}
         {v.notes ? <p className="notice mt-2 whitespace-pre-wrap">{v.notes}</p> : null}
         <div className={`${ACTIONS_ROW} mt-2`}>
           {v.client_phone ? <a className="btn-secondary" href={`tel:${v.client_phone.replace(/[^+\d]/g, "")}`}><Phone size={14} aria-hidden />{v.client_phone}</a> : null}
@@ -142,13 +163,9 @@ export default function VisitPage() {
           {active ? <ActionButton path={`/site-visits/${v.id}/cancel`} label={t("visits.cancel")} reason={t("common.reason")} variant="ghost" onDone={res.reload} /> : null}
         </div>
       </Panel>
-      {v.status === "scheduled" ? (
-        <Panel title={t("visits.step_start")}>
-          <p className="muted mb-2">{t("visits.start_hint")}</p>
-          <ActionButton path={`/site-visits/${v.id}/start`} label={t("visits.start")} variant="primary" onDone={res.reload} />
-        </Panel>
-      ) : null}
-      {v.status === "in_progress" && !v.client_decision ? (
+      {active && !mine ? <p className="notice">{t("visits.wait_visitor", { name: v.assignee_name ?? t("common.unassigned") })}</p> : null}
+      {v.status === "scheduled" && mine ? <Start {...on} /> : null}
+      {v.status === "in_progress" && mine && !v.client_decision ? (
         <Panel title={t("visits.step_client")}>
           <p className="mb-2 text-[13px]">{t("visits.decision_question")}</p>
           <div className={ACTIONS_ROW}>
@@ -158,8 +175,19 @@ export default function VisitPage() {
           </div>
         </Panel>
       ) : null}
-      {v.status === "in_progress" && v.client_decision === "accepted" ? <><Rooms {...on} /><Photos {...on} /><Finish {...on} /></> : null}
-      {!active ? <Panel title={t("visits.summary")}><VisitReport visit={v} /></Panel> : null}
+      {v.status === "in_progress" && mine && v.client_decision === "accepted" ? <><Rooms {...on} /><Photos {...on} /><Finish {...on} /></> : null}
+      {!active || (!mine && v.started_at) ? <Panel title={t("visits.summary")}><VisitReport visit={v} /></Panel> : null}
+      {v.status === "submitted" ? (
+        <Panel title={t("visits.step_approval")}>
+          {v.can_approve ? <>
+            <p className="muted mb-2">{t("visits.approve_hint")}</p>
+            <div className={ACTIONS_ROW}>
+              <ActionButton path={`/site-visits/${v.id}/approve`} label={t("visits.approve")} success={t("visits.approved")} variant="primary" onDone={res.reload} />
+              <ActionButton path={`/site-visits/${v.id}/return`} label={t("visits.return")} reason={t("visits.return_reason")} onDone={res.reload} />
+            </div>
+          </> : <p className="notice">{t("visits.wait_approval")}</p>}
+        </Panel>
+      ) : null}
       <Modal open={changing} onClose={() => setChanging(false)} title={t("visits.change")} wide>
         <ScheduleVisit visit={v} onDone={() => { setChanging(false); res.reload(); }} />
       </Modal>

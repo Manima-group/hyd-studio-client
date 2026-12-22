@@ -1,4 +1,4 @@
-"""enquiry site visits: priority, client decision, on-site measurements and photos
+"""enquiry site visits: priority, client decision, approval, on-site measurements and photos
 
 Revision ID: 0002
 Revises: 0001
@@ -20,6 +20,14 @@ def upgrade() -> None:
     op.add_column('site_visits', sa.Column('client_decision', sa.String(length=10), nullable=True))
     op.add_column('site_visits', sa.Column('client_decision_at', sa.DateTime(timezone=True), nullable=True))
     op.add_column('site_visits', sa.Column('closed_at', sa.DateTime(timezone=True), nullable=True))
+    for col in ('start_latitude', 'start_longitude', 'start_accuracy_m'):
+        op.add_column('site_visits', sa.Column(col, sa.Float(), nullable=True))
+    op.add_column('site_visits', sa.Column('submitted_at', sa.DateTime(timezone=True), nullable=True))
+    op.add_column('site_visits', sa.Column('reviewed_by', sa.UUID(), nullable=True))
+    op.add_column('site_visits', sa.Column('reviewed_at', sa.DateTime(timezone=True), nullable=True))
+    op.add_column('site_visits', sa.Column('review_note', sa.Text(), nullable=True))
+    op.create_foreign_key(op.f('fk_site_visits_reviewed_by_users'), 'site_visits', 'users', ['reviewed_by'], ['id'],
+                          ondelete='RESTRICT')
     op.add_column('site_visits', sa.Column('created_by', sa.UUID(), nullable=True))
     op.create_foreign_key(op.f('fk_site_visits_created_by_users'), 'site_visits', 'users', ['created_by'], ['id'],
                           ondelete='RESTRICT')
@@ -61,5 +69,7 @@ def downgrade() -> None:
     op.drop_column('media_assets', 'site_visit_id')
     op.drop_table('site_visit_measurements')
     op.drop_constraint(op.f('fk_site_visits_created_by_users'), 'site_visits', type_='foreignkey')
-    for col in ('created_by', 'closed_at', 'client_decision_at', 'client_decision', 'started_at', 'address', 'priority'):
+    op.drop_constraint(op.f('fk_site_visits_reviewed_by_users'), 'site_visits', type_='foreignkey')
+    for col in ('created_by', 'review_note', 'reviewed_at', 'reviewed_by', 'submitted_at', 'start_accuracy_m',
+                'start_longitude', 'start_latitude', 'closed_at', 'client_decision_at', 'client_decision', 'started_at', 'address', 'priority'):
         op.drop_column('site_visits', col)

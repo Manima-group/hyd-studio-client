@@ -90,7 +90,7 @@ const STATUS_TONE: Record<string, string> = {
   verified: "ok", approved: "ok", accepted: "ok", paid: "ok", done: "ok", published: "ok", closed: "ok", active: "ok",
   issued: "info", submitted: "info", review: "info", awaiting_client: "info", in_progress: "info", ordered: "info",
   received: "ok", completed: "ok", finalized: "ok", handed_over: "ok", converted: "ok", applied: "ok", pass: "ok",
-  won: "ok", site_visit_completed: "ok", site_visit_in_progress: "info", site_visit_scheduled: "info", contacted: "info", new: "warn",
+  won: "ok", site_visit_completed: "ok", site_visit_in_progress: "info", site_visit_review: "warn", site_visit_scheduled: "info", contacted: "info", new: "warn",
   client_approved: "ok", valid: "ok", clean: "ok",
   pending: "warn", draft: "gray", assigned: "warn", partially_paid: "warn", partially_received: "warn", returned: "warn",
   correction_requested: "warn", new_requested: "warn", changes_requested: "warn", blocked: "bad", rework: "warn",

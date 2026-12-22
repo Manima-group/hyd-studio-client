@@ -47,20 +47,22 @@ def _photo(api, vid):
                        data={"caption": "North wall"}), 201)
 
 
-def _visited(manager, visitor):
+def _visited(manager, visitor, approver=None):
     e = _enquiry(manager)
     v = _schedule(manager, e["id"], visitor)
-    ok(visitor.post(f"/site-visits/{v['id']}/start"))
+    ok(visitor.post(f"/site-visits/{v['id']}/start", json={}))
     ok(visitor.post(f"/site-visits/{v['id']}/client-decision", json={"decision": "accepted"}))
     _measure(visitor, v["id"])
     photo = _photo(visitor, v["id"])
-    ok(visitor.post(f"/site-visits/{v['id']}/complete", json={"summary": "Ready for design"}))
+    ok(visitor.post(f"/site-visits/{v['id']}/submit", json={"summary": "Ready for design"}))
+    if approver:
+        ok(approver.post(f"/site-visits/{v['id']}/approve"))
     return e, v, photo
 
 
 def test_lead_goes_from_enquiry_to_project_with_a_notification_at_each_stage(team):
     owner, manager, visitor = team
-    e, v, photo = _visited(manager, visitor)
+    e, v, photo = _visited(manager, visitor, owner)
     eid = e["id"]
 
     seen = ok(owner.get(f"/enquiries/{eid}"))
@@ -83,8 +85,8 @@ def test_lead_goes_from_enquiry_to_project_with_a_notification_at_each_stage(tea
     kinds = [n for n in ok(owner.get("/notifications?limit=100"))["items"] if "Sample Lead" in (n["body"] or "")]
     assert [n["kind"] for n in reversed(kinds)] == [
         "enquiry.new", "enquiry.site_visit_scheduled", "enquiry.site_visit_in_progress", "site_visit.client_accepted",
-        "enquiry.site_visit_completed", "enquiry.won", "enquiry.converted"]
-    done = next(n for n in kinds if n["kind"] == "enquiry.site_visit_completed")
+        "site_visit.to_approve", "enquiry.site_visit_completed", "enquiry.won", "enquiry.converted"]
+    done = next(n for n in kinds if n["kind"] == "site_visit.to_approve")
     assert "1 photo, 1 room measured" in done["body"] and visitor.user.display_name in done["body"]
     assert done["link"] == f"/visits/{v['id']}"
 
@@ -122,14 +124,14 @@ def test_nothing_is_recorded_until_the_client_agrees(team):
         return r.json()["error"]["code"]
 
     assert code(visitor.post(f"/site-visits/{v['id']}/measurements", json=room)) == "visit_not_started"
-    ok(visitor.post(f"/site-visits/{v['id']}/start"))
+    ok(visitor.post(f"/site-visits/{v['id']}/start", json={}))
     assert code(visitor.post(f"/site-visits/{v['id']}/measurements", json=room)) == "visit_needs_approval"
     ok(visitor.post(f"/site-visits/{v['id']}/client-decision", json={"decision": "accepted"}))
-    assert code(visitor.post(f"/site-visits/{v['id']}/complete", json={})) == "visit_incomplete"
+    assert code(visitor.post(f"/site-visits/{v['id']}/submit", json={})) == "visit_incomplete"
     _measure(visitor, v["id"])
-    assert code(visitor.post(f"/site-visits/{v['id']}/complete", json={})) == "visit_incomplete"
+    assert code(visitor.post(f"/site-visits/{v['id']}/submit", json={})) == "visit_incomplete"
     _photo(visitor, v["id"])
-    ok(visitor.post(f"/site-visits/{v['id']}/complete", json={}))
+    ok(visitor.post(f"/site-visits/{v['id']}/submit", json={}))
     assert code(visitor.post(f"/site-visits/{v['id']}/measurements", json=room)) == "visit_not_started"
 
 
@@ -137,7 +139,7 @@ def test_declined_visit_needs_a_reason_and_returns_the_lead(team):
     owner, manager, visitor = team
     e = _enquiry(manager)
     v = _schedule(manager, e["id"], visitor)
-    ok(visitor.post(f"/site-visits/{v['id']}/start"))
+    ok(visitor.post(f"/site-visits/{v['id']}/start", json={}))
     url = f"/site-visits/{v['id']}/client-decision"
     assert visitor.post(url, json={"decision": "declined"}).status_code == 422
     out = ok(visitor.post(url, json={"decision": "declined", "reason": "Wants to wait"}))
@@ -172,7 +174,7 @@ def test_reassigning_and_double_booking(team, make_user):
     ok(manager.patch(f"/site-visits/{v['id']}", json={"assigned_user_id": str(other.user.id)}))
     assert "site_visit.reassigned" in _kinds(visitor) and "site_visit.assigned" in _kinds(other)
     assert visitor.get(f"/site-visits/{v['id']}").status_code == 404
-    ok(other.post(f"/site-visits/{v['id']}/start"))
+    ok(other.post(f"/site-visits/{v['id']}/start", json={}))
     assert manager.patch(f"/site-visits/{v['id']}", json={"priority": "high"}).status_code == 422
 
 
@@ -192,11 +194,68 @@ def test_stages_cannot_be_skipped(team):
 
 
 def test_cancelling_a_repeat_visit_keeps_the_lead_visited(team):
-    _, manager, visitor = team
-    e, _, _ = _visited(manager, visitor)
+    owner, manager, visitor = team
+    e, _, _ = _visited(manager, visitor, owner)
     again = _schedule(manager, e["id"], visitor)
     out = ok(manager.post(f"/site-visits/{again['id']}/cancel", json={"reason": "Not needed"}))
     assert out["enquiry_status"] == "site_visit_completed"
+
+
+def test_lead_waits_until_the_visit_is_approved(team):
+    owner, manager, visitor = team
+    e, v, _ = _visited(manager, visitor)
+    vid, url = v["id"], f"/enquiries/{e['id']}/transition"
+    assert ok(manager.get(f"/enquiries/{e['id']}"))["status"] == "site_visit_review"
+    assert manager.post(url, json={"to": "won"}).status_code == 409
+    assert vid in [i["id"] for i in ok(owner.get("/approvals"))]
+    assert vid not in [i["id"] for i in ok(visitor.get("/approvals"))]
+    assert "location not shared" in next(n for n in ok(owner.get("/notifications"))["items"] if n["kind"] == "site_visit.to_approve")["body"]
+    # Neither the visitor nor a manager who is not an approver can wave it through while an administrator can.
+    r = visitor.post(f"/site-visits/{vid}/approve")
+    assert r.status_code == 403 and r.json()["error"]["code"] == "self_approval_forbidden"
+    assert manager.post(f"/site-visits/{vid}/approve").status_code == 403
+
+    assert owner.post(f"/site-visits/{vid}/return", json={"reason": ""}).status_code == 422
+    back = ok(owner.post(f"/site-visits/{vid}/return", json={"reason": "Kitchen photo is missing"}))
+    assert back["status"] == "in_progress" and back["review_note"] == "Kitchen photo is missing"
+    assert "site_visit.returned" in _kinds(visitor)
+    _photo(visitor, vid)
+    ok(visitor.post(f"/site-visits/{vid}/submit", json={}))
+    done = ok(owner.post(f"/site-visits/{vid}/approve"))
+    assert done["status"] == "completed" and done["reviewer_name"] == owner.user.display_name
+    assert "site_visit.approved" in _kinds(visitor)
+    assert owner.post(f"/site-visits/{vid}/approve").status_code == 422
+    ok(manager.post(url, json={"to": "won"}))
+
+
+def test_only_the_visitor_records_the_visit_and_their_location_is_kept(team):
+    owner, manager, visitor = team
+    v = _schedule(manager, _enquiry(manager)["id"], visitor)
+    url = f"/site-visits/{v['id']}/start"
+    for other in (owner, manager):
+        assert other.post(url, json={}).status_code == 403
+    assert visitor.post(url, json={"latitude": 17.4}).status_code == 422
+    out = ok(visitor.post(url, json={"latitude": 17.4, "longitude": 78.4, "accuracy_m": 12}))
+    assert (out["start_latitude"], out["start_longitude"], out["start_accuracy_m"]) == (17.4, 78.4, 12)
+
+
+def test_who_approves_an_administrators_own_visit(make_user, db):
+    from sqlalchemy import update
+
+    from hyd.models import User
+
+    db.execute(update(User).values(is_active=False))
+    db.commit()
+    owner = make_user("owner")
+    _, alone, _ = _visited(owner, owner)
+    manager = make_user("manager")
+    _, helped, _ = _visited(owner, owner)
+    assert owner.post(f"/site-visits/{helped['id']}/approve").status_code == 403
+    ok(manager.post(f"/site-visits/{helped['id']}/approve"))
+    manager_id = manager.user.id
+    db.execute(update(User).where(User.id == manager_id).values(is_active=False))
+    db.commit()
+    ok(owner.post(f"/site-visits/{alone['id']}/approve"))  # nobody else is left to ask
 
 
 def test_database_matches_the_models(db):

@@ -24,10 +24,10 @@ type EnquiryFull = Enquiry & { site_visits: VisitDetail[] };
 type Client = { id: string; name: string; phone: string | null };
 type Comm = { id: string; channel: string; summary: string; outcome: string | null; created_at: string };
 
-const STATUSES = ["new", "contacted", "site_visit_scheduled", "site_visit_in_progress", "site_visit_completed", "requirements_captured",
+const STATUSES = ["new", "contacted", "site_visit_scheduled", "site_visit_in_progress", "site_visit_review", "site_visit_completed", "requirements_captured",
   "estimate_requested", "won", "converted", "lost", "cancelled"];
 /** The main path shown to the team. Capturing requirements and requesting an estimate are optional, so they sit under "visited". */
-const PATH = ["new", "contacted", "site_visit_scheduled", "site_visit_in_progress", "site_visit_completed", "won", "converted"];
+const PATH = ["new", "contacted", "site_visit_scheduled", "site_visit_in_progress", "site_visit_review", "site_visit_completed", "won", "converted"];
 const OPTIONAL: Record<string, string> = { site_visit_completed: "requirements_captured", requirements_captured: "estimate_requested" };
 const CAN_WIN = ["site_visit_completed", "requirements_captured", "estimate_requested"];
 const CAN_SCHEDULE = ["new", "contacted", "site_visit_completed"];
