@@ -301,7 +301,7 @@ def sent_queue(db: Session, p: Principal) -> list[dict]:
             items += [q.item(o) for o in db.scalars(select(q.model).where(
                 q.model.project_id.in_(ids), q.waiting, getattr(q.model, sender) == p.id)
                 .order_by(q.model.created_at).limit(200))]
-    items += [_visit_item(db, v) for v in _submitted_visits(db) if v.assigned_user_id == p.id]
+    items += [_visit_item(db, v) for v in _submitted_visits(db) if v.assigned_user_id == p.id and p.id not in approvers(db, v)]
     items.sort(key=lambda x: x["since"], reverse=True)
     return items
 

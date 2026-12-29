@@ -23,6 +23,7 @@ from hyd.services.enquiry_flow import (
     approvers,
     cancel_visit,
     day_bounds,
+    may_approve,
     notify_assignee,
     notify_stage,
     notify_visit,
@@ -166,14 +167,14 @@ def list_visits(start: date | None = None, end: date | None = None, status: str 
     day = func.date(func.timezone(str(day_bounds()[0].tzinfo), SiteVisit.scheduled_at))
     past = status not in (None, "open", *OPEN_VISIT)
     stmt = stmt.order_by(day.desc() if past else day, *visit_order())
-    return [visit_out(db, v) for v in db.scalars(stmt.limit(300))]
+    return [visit_out(db, v) | {"can_approve": may_approve(db, p.id, v)} for v in db.scalars(stmt.limit(300))]
 
 
 @router.get("/site-visits/{vid}")
 def get_visit(vid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     v = _load(db, p, vid)
     return visit_out(db, v, detail=True) | {
-        "can_manage": _can_manage(db, p, v), "can_approve": v.status == "submitted" and p.id in approvers(db, v)}
+        "can_manage": _can_manage(db, p, v), "can_approve": may_approve(db, p.id, v)}
 
 
 class VisitPatch(BaseModel):

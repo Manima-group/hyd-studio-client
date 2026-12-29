@@ -114,14 +114,17 @@ def return_enquiry(db: Session, v: SiteVisit) -> Enquiry | None:
 
 
 def approvers(db: Session, v: SiteVisit) -> set[uuid.UUID]:
-    """Who may approve this visit. Never the visitor, unless nobody else in the office could.
+    """Who may approve this visit: everyone with ``visits.approve`` (administrators), also for a visit they made themselves.
 
-    An administrator's own visit goes to another administrator, or to an enquiry manager if there is none."""
-    for perm in ("visits.approve", "crm.manage" if v.enquiry_id else "projects.manage"):
-        people = {u for u in users_with_permission(db, perm, v.project_id) if db.get(User, u).is_active}
-        if people - {v.assigned_user_id}:
-            return people - {v.assigned_user_id}
-    return {v.assigned_user_id} & set(users_with_permission(db, "visits.approve", v.project_id))
+    Only if the office has no such person does it go to an enquiry or project manager, and then never to the visitor."""
+    def active(perm: str) -> set[uuid.UUID]:
+        return {u for u in users_with_permission(db, perm, v.project_id) if db.get(User, u).is_active}
+
+    return active("visits.approve") or active("crm.manage" if v.enquiry_id else "projects.manage") - {v.assigned_user_id}
+
+
+def may_approve(db: Session, user_id: uuid.UUID, v: SiteVisit) -> bool:
+    return v.status == "submitted" and user_id in approvers(db, v)
 
 
 def visit_counts(db: Session, v: SiteVisit) -> tuple[int, int]:

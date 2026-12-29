@@ -75,6 +75,7 @@ The server refuses these when the approver is the same person who created, estim
 | Verify or return submitted task work | The submitter, the person it was recorded on behalf of, and the assignee (`projects.py`) |
 | Review a daily site report | Its author (`projects.py`) |
 | Approve a material request | The requester, and anyone who is not an administrator (`materials.approve` with `estimate.approve`). An administrator's own request goes to another administrator, else another purchase approver (`services/material_requests.py`) |
+| Approve a site visit | The visitor, unless they are an administrator (`visits.approve`), who may approve their own visit; the audit trail marks it `self_approved` (`services/enquiry_flow.py`) |
 | Approve a purchase order | Its creator (`procurement.py`) |
 | Resolve an attendance exception or correction | The person it is about (`attendance.py`) |
 | Verify a snag correction | The person who corrected it (`quality.py`) |

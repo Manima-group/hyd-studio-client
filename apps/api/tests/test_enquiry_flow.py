@@ -239,23 +239,41 @@ def test_only_the_visitor_records_the_visit_and_their_location_is_kept(team):
     assert (out["start_latitude"], out["start_longitude"], out["start_accuracy_m"]) == (17.4, 78.4, 12)
 
 
-def test_who_approves_an_administrators_own_visit(make_user, db):
+def test_an_administrator_approves_their_own_visit(make_user, db):
+    from sqlalchemy import select, update
+
+    from hyd.models import AuditEvent, User
+
+    db.execute(update(User).values(is_active=False))
+    db.commit()
+    owner, manager = make_user("owner"), make_user("manager")
+    e, v, _ = _visited(owner, owner)
+    vid = v["id"]
+    assert ok(owner.get(f"/site-visits/{vid}"))["can_approve"] is True
+    assert next(x for x in ok(owner.get("/site-visits?status=submitted")) if x["id"] == vid)["can_approve"] is True
+    assert ok(owner.get(f"/enquiries/{e['id']}"))["site_visits"][0]["can_approve"] is True
+    assert "site_visit.to_approve" in _kinds(owner)
+    assert vid in [i["id"] for i in ok(owner.get("/approvals"))]
+    assert vid not in [i["id"] for i in ok(owner.get("/approvals/sent"))]
+    # A manager sees it waiting, but it is the administrator's to decide.
+    assert ok(manager.get(f"/site-visits/{vid}"))["can_approve"] is False
+    assert manager.post(f"/site-visits/{vid}/approve").status_code == 403
+    assert ok(owner.post(f"/site-visits/{vid}/approve"))["status"] == "completed"
+    entry = db.scalar(select(AuditEvent).where(AuditEvent.action == "site_visit.approved", AuditEvent.resource_id == vid))
+    assert entry.summary["self_approved"] is True
+
+
+def test_without_an_administrator_a_manager_approves_but_never_their_own(make_user, db):
     from sqlalchemy import update
 
     from hyd.models import User
 
     db.execute(update(User).values(is_active=False))
     db.commit()
-    owner = make_user("owner")
-    _, alone, _ = _visited(owner, owner)
-    manager = make_user("manager")
-    _, helped, _ = _visited(owner, owner)
-    assert owner.post(f"/site-visits/{helped['id']}/approve").status_code == 403
-    ok(manager.post(f"/site-visits/{helped['id']}/approve"))
-    manager_id = manager.user.id
-    db.execute(update(User).where(User.id == manager_id).values(is_active=False))
-    db.commit()
-    ok(owner.post(f"/site-visits/{alone['id']}/approve"))  # nobody else is left to ask
+    manager, other = make_user("manager"), make_user("manager")
+    _, v, _ = _visited(manager, manager)
+    assert manager.post(f"/site-visits/{v['id']}/approve").status_code == 403
+    ok(other.post(f"/site-visits/{v['id']}/approve"))
 
 
 @pytest.mark.parametrize("text,expected", [

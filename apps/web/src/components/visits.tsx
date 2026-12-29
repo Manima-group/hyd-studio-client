@@ -17,14 +17,14 @@ export type Visit = {
   client_decision_at: string | null; closed_at: string | null; outcome: string | null; client_name: string; client_phone: string | null;
   assignee_name: string | null; requirements: string | null; enquiry_status: string | null; photo_count: number; measurement_count: number;
   overdue: boolean; directions_url: string | null; start_latitude: number | null; start_longitude: number | null; start_accuracy_m: number | null; submitted_at: string | null;
-  reviewer_name: string | null; reviewed_at: string | null; review_note: string | null;
+  reviewer_name: string | null; reviewed_at: string | null; review_note: string | null; can_approve?: boolean;
 };
 export type Measurement = {
   id: string; room_name: string; room_type: string; unit: string; length_ft: string; length_in: string; width_ft: string; width_in: string;
   height_ft: string | null; height_in: string | null; area_sqft: string; notes: string | null;
 };
 export type VisitPhoto = Media & { visit_room_id: string | null };
-export type VisitDetail = Visit & { measurements: Measurement[]; photos: VisitPhoto[]; can_manage?: boolean; can_approve?: boolean };
+export type VisitDetail = Visit & { measurements: Measurement[]; photos: VisitPhoto[]; can_manage?: boolean };
 type Assignee = { id: string; display_name: string; roles: string[]; visits_that_day: number };
 
 /** Local wall-clock value for a datetime-local input. */
@@ -59,6 +59,7 @@ export function VisitLine({ visit: v, showAssignee, href }: { visit: Visit; show
   return (
     <Line item={v.id} title={<Link className="hover:underline" href={href ?? `/visits/${v.id}`}>{v.client_name}</Link>} hint={<>{facts.join(" · ")}{["scheduled", "in_progress"].includes(v.status) && v.directions_url ? <span className="mt-1.5 block"><Directions href={v.directions_url} label={v.client_name} small /></span> : null}</>}
       right={<div className="grid justify-items-end gap-1"><StatusTag status={v.status} />
+        {v.can_approve ? <Link className="btn-primary" href={`/visits/${v.id}`}>{t("materials.check_approve")}</Link> : null}
         {v.overdue ? <StatusTag status="overdue" /> : null}
         {v.priority !== "normal" && ["scheduled", "in_progress"].includes(v.status) ? <span className="tag-warn">{t(`priority.${v.priority}`)}</span> : null}</div>} />
   );

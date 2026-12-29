@@ -101,6 +101,11 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await expect(site.getByRole("button", { name: "Approve visit" })).toHaveCount(0);
 
   // The owner is told, checks the photos and location, approves the visit, wins the lead and starts the project.
+  await page.goto("/visits");
+  await page.getByLabel("Show").selectOption("review");
+  const waiting = page.locator("[data-item]").filter({ hasText: lead });
+  await expect(waiting.getByRole("link", { name: "Check and approve" })).toHaveAttribute("href", /\/visits\//);
+  await shot(page, `${info.project.name}-4a-waiting`);
   await page.goto("/");
   await shot(page, `${info.project.name}-4-owner-dashboard`);
   await page.goto("/notifications");

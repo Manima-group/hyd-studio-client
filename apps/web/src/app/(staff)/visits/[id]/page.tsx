@@ -38,6 +38,7 @@ function Start({ visit, reload }: StepProps) {
 function Finish({ visit, reload }: StepProps) {
   const { t } = useI18n();
   const { run, busy } = useAction();
+  const { can } = useSession();
   const [summary, setSummary] = useState(visit.outcome ?? "");
   const ready = visit.photos.length > 0 && visit.measurements.length > 0;
   const bare = visit.measurements.filter((r) => !visit.photos.some((m) => m.visit_room_id === r.id)).map((r) => r.room_name);
@@ -45,7 +46,7 @@ function Finish({ visit, reload }: StepProps) {
     <Panel title={t("visits.submit")}>
       <form className="grid gap-2" onSubmit={async (e) => {
         e.preventDefault();
-        if (await run(() => api.post(`/site-visits/${visit.id}/submit`, { summary: summary.trim() || null }), t("visits.submitted"))) reload();
+        if (await run(() => api.post(`/site-visits/${visit.id}/submit`, { summary: summary.trim() || null }), t(can("visits.approve") ? "visits.submitted_own" : "visits.submitted"))) reload();
       }}>
         <TextArea label={t("visits.summary")} value={summary} onChange={(e) => setSummary(e.target.value)} />
         {!ready ? <p className="notice">{t("visits.need_both")}</p>
@@ -104,11 +105,11 @@ export default function VisitPage() {
         </Panel>
       ) : null}
       {v.status === "in_progress" && mine && v.client_decision === "accepted" ? <><Panel title={t("visits.step_measure")}><VisitRooms visit={v} edit={res.reload} /></Panel><Finish {...on} /></> : null}
-      {!active || (!mine && v.started_at) ? <Panel title={t("visits.summary")}><VisitReport visit={v} /></Panel> : null}
       {v.status === "submitted" ? (
         <Panel title={t("visits.step_approval")}>
           {v.can_approve ? <>
             <p className="muted mb-2">{t("visits.approve_hint")}</p>
+            {mine ? <p className="notice mb-2">{t("visits.own_visit")}</p> : null}
             <div className={ACTIONS_ROW}>
               <ActionButton path={`/site-visits/${v.id}/approve`} label={t("visits.approve")} success={t("visits.approved")} variant="primary" onDone={res.reload} />
               <ActionButton path={`/site-visits/${v.id}/return`} label={t("visits.return")} reason={t("visits.return_reason")} onDone={res.reload} />
@@ -116,6 +117,7 @@ export default function VisitPage() {
           </> : <p className="notice">{t("visits.wait_approval")}</p>}
         </Panel>
       ) : null}
+      {!active || (!mine && v.started_at) ? <Panel title={t("visits.summary")}><VisitReport visit={v} /></Panel> : null}
       <Modal open={changing} onClose={() => setChanging(false)} title={t("visits.change")} wide>
         <ScheduleVisit visit={v} onDone={() => { setChanging(false); res.reload(); }} />
       </Modal>

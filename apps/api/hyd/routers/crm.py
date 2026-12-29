@@ -14,7 +14,7 @@ from hyd.core.serialize import dump
 from hyd.core.workflow import advance
 from hyd.db import get_db
 from hyd.models import Client, CommunicationLog, Enquiry, Project, ProjectMember, Property, SiteVisit
-from hyd.services.enquiry_flow import cancel_visit, carry_into_project, notify_stage, open_visits, visit_out
+from hyd.services.enquiry_flow import cancel_visit, carry_into_project, may_approve, notify_stage, open_visits, visit_out
 from hyd.services.site_location import SiteLocationIn, directions_url, set_location
 
 router = APIRouter(tags=["crm"])
@@ -165,7 +165,7 @@ def get_enquiry(eid: uuid.UUID, p: Principal = Depends(principal), db: Session =
     e = get_or_404(db, Enquiry, eid)
     logs = [dump(x) for x in db.scalars(select(CommunicationLog).where(CommunicationLog.enquiry_id == e.id)
                                          .order_by(CommunicationLog.created_at.desc()))]
-    visits = [visit_out(db, x, detail=True) for x in db.scalars(
+    visits = [visit_out(db, x, detail=True) | {"can_approve": may_approve(db, p.id, x)} for x in db.scalars(
         select(SiteVisit).where(SiteVisit.enquiry_id == e.id).order_by(SiteVisit.scheduled_at.desc()))]
     return _enquiry_out(db, e) | {"communications": logs, "site_visits": visits}
 
