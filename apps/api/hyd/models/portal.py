@@ -45,6 +45,7 @@ class MediaAsset(Entity, Base):
     stage_id: Mapped[uuid.UUID | None] = fk("stages.id", index=False)
     task_id: Mapped[uuid.UUID | None] = fk("tasks.id", index=False)
     site_visit_id: Mapped[uuid.UUID | None] = fk("site_visits.id")  # taken on an enquiry visit, before a project exists
+    visit_room_id: Mapped[uuid.UUID | None] = fk("site_visit_measurements.id", ondelete="SET NULL")  # the room it shows
     tags: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
     taken_at: Mapped[datetime | None] = ts()
     uploaded_by: Mapped[uuid.UUID | None] = user_fk()

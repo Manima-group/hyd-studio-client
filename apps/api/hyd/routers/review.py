@@ -42,6 +42,7 @@ from hyd.models import (
     QuotationVersion,
     Room,
     SiteVisit,
+    SiteVisitMeasurement,
     Snag,
     SurveyRevision,
     Task,
@@ -445,7 +446,8 @@ def _site_visit(db, p, o: SiteVisit) -> Sheet:
            ((m["room_name"], _feet(m, "length"), _feet(m, "width"), m["area_sqft"]) for m in d["measurements"]))
     s.person("sent_by", o.assigned_user_id, o.submitted_at)
     s.person("approved_by" if o.status == "completed" else "reviewed_by", o.reviewed_by, o.reviewed_at)
-    s.media_ids = [m["id"] for m in d["photos"]]
+    order = [m["id"] for m in d["measurements"]] + [None]
+    s.media_ids = [m["id"] for m in sorted(d["photos"], key=lambda m: order.index(m["visit_room_id"]))]
     return s
 
 
@@ -516,7 +518,8 @@ def review_sheet(kind: str, oid: uuid.UUID, p: Principal = Depends(principal), d
             seen.add(str(mid))
             m = db.get(MediaAsset, uuid.UUID(str(mid)))
             if m and m.status == "active" and can_view_media(db, p, m):
-                media.append(media_out(db, m))
+                room = db.get(SiteVisitMeasurement, m.visit_room_id) if m.visit_room_id else None
+                media.append(media_out(db, m) | {"room_name": room.room_name if room else None})
     if len(media) < len(seen):
         s.warnings.append("files_hidden")
     project = db.get(Project, obj.project_id) if obj.project_id else None

@@ -233,6 +233,18 @@
             "title": "File",
             "type": "string"
           },
+          "measurement_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measurement Id"
+          },
           "taken_at": {
             "anyOf": [
               {
@@ -2798,7 +2810,24 @@
         "type": "object"
       },
       "MeasurementIn": {
+        "description": "A room, measured in feet and inches (``length_ft``, ``length_in``) or, in any other unit, as plain numbers\n(``length``, ``width``, ``height``). Sizes are kept in feet; the unit is kept to show them as they were entered.",
         "properties": {
+          "height": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
           "height_ft": {
             "anyOf": [
               {
@@ -2831,6 +2860,22 @@
             ],
             "title": "Height In"
           },
+          "length": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length"
+          },
           "length_ft": {
             "anyOf": [
               {
@@ -2842,6 +2887,7 @@
                 "type": "string"
               }
             ],
+            "default": "0",
             "title": "Length Ft"
           },
           "length_in": {
@@ -2881,6 +2927,28 @@
             "title": "Room Type",
             "type": "string"
           },
+          "unit": {
+            "default": "ft",
+            "pattern": "^(ft|in|yd|m|cm)$",
+            "title": "Unit",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
           "width_ft": {
             "anyOf": [
               {
@@ -2892,6 +2960,7 @@
                 "type": "string"
               }
             ],
+            "default": "0",
             "title": "Width Ft"
           },
           "width_in": {
@@ -2910,9 +2979,7 @@
           }
         },
         "required": [
-          "room_name",
-          "length_ft",
-          "width_ft"
+          "room_name"
         ],
         "title": "MeasurementIn",
         "type": "object"
@@ -3714,6 +3781,36 @@
           "paid_on"
         ],
         "title": "PaymentIn",
+        "type": "object"
+      },
+      "PhotoIn": {
+        "properties": {
+          "caption": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
+          "measurement_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measurement Id"
+          }
+        },
+        "title": "PhotoIn",
         "type": "object"
       },
       "ProfileIn": {
@@ -19265,6 +19362,67 @@
         ]
       }
     },
+    "/api/v1/site-visits/{vid}/measurements/{mid}": {
+      "put": {
+        "operationId": "change_measurement_api_v1_site_visits__vid__measurements__mid__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeasurementIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Measurement",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
     "/api/v1/site-visits/{vid}/measurements/{mid}/delete": {
       "post": {
         "operationId": "delete_measurement_api_v1_site_visits__vid__measurements__mid__delete_post",
@@ -19318,6 +19476,7 @@
     },
     "/api/v1/site-visits/{vid}/photos": {
       "post": {
+        "description": "A photo of one measured room when ``measurement_id`` is given, otherwise of the site in general.",
         "operationId": "add_photo_api_v1_site_visits__vid__photos_post",
         "parameters": [
           {
@@ -19362,6 +19521,68 @@
           }
         },
         "summary": "Add Photo",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/photos/{mid}": {
+      "put": {
+        "description": "Changes the caption, or moves the photo to another room.",
+        "operationId": "change_photo_api_v1_site_visits__vid__photos__mid__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Photo",
         "tags": [
           "site visits"
         ]

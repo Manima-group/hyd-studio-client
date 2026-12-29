@@ -42,9 +42,9 @@ function useShow() {
   return show;
 }
 
-function Attachment({ m }: { m: Media }) {
+function Attachment({ m }: { m: Media & { room_name?: string | null } }) {
   const { t } = useI18n();
-  const name = m.caption ?? m.original_name ?? t("media.attachment");
+  const name = [m.room_name, m.caption ?? (m.room_name ? null : m.original_name ?? t("media.attachment"))].filter(Boolean).join(" · ");
   return (
     <figure className="overflow-hidden rounded-lg border border-line bg-[#f6f6f1]">
       <a href={m.url} target="_blank" rel="noreferrer">

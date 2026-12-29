@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from hyd.core.common import notify
 from hyd.core.deps import Principal, audit, effective_permissions, ensure_project, get_or_404, member_project_ids, principal
 from hyd.core.errors import Conflict, Forbidden, NotFound, Validation
-from hyd.core.units import Segment, measure
+from hyd.core.units import FT_PER_M, Segment, measure
 from hyd.core.workflow import advance
 from hyd.db import get_db, utcnow
 from hyd.models import Enquiry, MediaAsset, Property, SiteVisit, SiteVisitMeasurement, User
@@ -272,12 +272,23 @@ def client_decision(vid: uuid.UUID, body: ClientDecisionIn, p: Principal = Depen
     return visit_out(db, v, detail=True)
 
 
+FEET_IN = {"in": 1 / Decimal(12), "yd": Decimal(3), "m": FT_PER_M, "cm": FT_PER_M / 100}
+SIDES = ("length", "width", "height")
+
+
 class MeasurementIn(BaseModel):
+    """A room, measured in feet and inches (``length_ft``, ``length_in``) or, in any other unit, as plain numbers
+    (``length``, ``width``, ``height``). Sizes are kept in feet; the unit is kept to show them as they were entered."""
+
     room_name: str = Field(min_length=1, max_length=120)
     room_type: str = "other"
-    length_ft: Decimal = Field(ge=0, le=1000)
+    unit: str = Field(default="ft", pattern="^(ft|in|yd|m|cm)$")
+    length: Decimal | None = Field(default=None, ge=0, le=100000)
+    width: Decimal | None = Field(default=None, ge=0, le=100000)
+    height: Decimal | None = Field(default=None, ge=0, le=100000)
+    length_ft: Decimal = Field(default=Decimal(0), ge=0, le=1000)
     length_in: Decimal = Field(default=Decimal(0), ge=0, lt=12)
-    width_ft: Decimal = Field(ge=0, le=1000)
+    width_ft: Decimal = Field(default=Decimal(0), ge=0, le=1000)
     width_in: Decimal = Field(default=Decimal(0), ge=0, lt=12)
     height_ft: Decimal | None = Field(default=None, ge=0, le=100)
     height_in: Decimal | None = Field(default=None, ge=0, lt=12)
@@ -290,17 +301,49 @@ class MeasurementIn(BaseModel):
             raise ValueError("unknown room type")
         return v
 
+    def columns(self) -> dict:
+        """The values to store, with every size in feet and the floor area worked out from them."""
+        out = self.model_dump(exclude=set(SIDES))
+        if self.unit != "ft":
+            for side in SIDES:
+                v = getattr(self, side)
+                out[f"{side}_ft"] = None if v is None else (v * FEET_IN[self.unit]).quantize(Decimal("0.0001"))
+                out[f"{side}_in"] = None if v is None and side == "height" else Decimal(0)
+        for side, most in (("length", 1000), ("width", 1000), ("height", 100)):
+            if (out[f"{side}_ft"] or 0) > most:
+                raise Validation("This is too large for a room. Check the unit", {side: "too_large", f"{side}_ft": "too_large"})
+        if not all((out[f"{side}_ft"] or 0) + (out[f"{side}_in"] or 0) for side in ("length", "width")):
+            raise Validation("Enter a length and a width", {k: "required" for k in ("length", "width", "length_ft", "width_ft")})
+        floor = Segment(out["length_ft"], out["length_in"], out["width_ft"], out["width_in"])
+        return out | {"area_sqft": measure("sq_ft", [floor]).measured_area_sqft}
+
+
+def _room(db: Session, v: SiteVisit, mid: uuid.UUID) -> SiteVisitMeasurement:
+    m = db.get(SiteVisitMeasurement, mid)
+    if m is None or m.visit_id != v.id:
+        raise NotFound("Measurement")
+    return m
+
 
 @router.post("/site-visits/{vid}/measurements", status_code=201)
 def add_measurement(vid: uuid.UUID, body: MeasurementIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     v = _load_on_site(db, p, vid)
-    area = measure("sq_ft", [Segment(body.length_ft, body.length_in, body.width_ft, body.width_in)]).measured_area_sqft
-    if not area:
-        raise Validation("Enter a length and a width", {"length_ft": "required", "width_ft": "required"})
-    m = SiteVisitMeasurement(visit_id=v.id, **body.model_dump(), area_sqft=area, created_by=p.id)
+    m = SiteVisitMeasurement(visit_id=v.id, **body.columns(), created_by=p.id)
     db.add(m)
     db.flush()
     audit(db, "site_visit.measured", "site_visit", v.id, actor=p, project_id=v.project_id, room=m.room_name)
+    db.commit()
+    return visit_out(db, v, detail=True) | {"measurement_id": str(m.id)}
+
+
+@router.put("/site-visits/{vid}/measurements/{mid}")
+def change_measurement(vid: uuid.UUID, mid: uuid.UUID, body: MeasurementIn, p: Principal = Depends(principal),
+                       db: Session = Depends(get_db)):
+    v = _load_on_site(db, p, vid)
+    m = _room(db, v, mid)
+    for k, value in body.columns().items():
+        setattr(m, k, value)
+    audit(db, "site_visit.measurement_changed", "site_visit", v.id, actor=p, project_id=v.project_id, room=m.room_name)
     db.commit()
     return visit_out(db, v, detail=True)
 
@@ -308,9 +351,7 @@ def add_measurement(vid: uuid.UUID, body: MeasurementIn, p: Principal = Depends(
 @router.post("/site-visits/{vid}/measurements/{mid}/delete")
 def delete_measurement(vid: uuid.UUID, mid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     v = _load_on_site(db, p, vid)
-    m = db.get(SiteVisitMeasurement, mid)
-    if m is None or m.visit_id != v.id:
-        raise NotFound("Measurement")
+    m = _room(db, v, mid)
     audit(db, "site_visit.measurement_removed", "site_visit", v.id, actor=p, project_id=v.project_id, room=m.room_name)
     db.delete(m)
     db.commit()
@@ -319,22 +360,47 @@ def delete_measurement(vid: uuid.UUID, mid: uuid.UUID, p: Principal = Depends(pr
 
 @router.post("/site-visits/{vid}/photos", status_code=201)
 def add_photo(vid: uuid.UUID, file: UploadFile = File(...), caption: str | None = Form(None, max_length=2000),
-              taken_at: datetime | None = Form(None), p: Principal = Depends(principal), db: Session = Depends(get_db)):
+              taken_at: datetime | None = Form(None), measurement_id: uuid.UUID | None = Form(None),
+              p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """A photo of one measured room when ``measurement_id`` is given, otherwise of the site in general."""
     v = _load_on_site(db, p, vid)
+    room = _room(db, v, measurement_id) if measurement_id else None
     m = store_upload(db, data=read_upload(file), filename=file.filename, kind="photo", project_id=v.project_id,
-                     uploaded_by=p.id, caption=caption, site_visit_id=v.id)
+                     uploaded_by=p.id, caption=caption, site_visit_id=v.id, visit_room_id=room.id if room else None)
     m.taken_at = taken_at
     audit(db, "media.uploaded", "media", m.id, actor=p, project_id=v.project_id, kind="photo", site_visit=v.id)
     db.commit()
     return media_out(db, m)
 
 
+def _photo(db: Session, v: SiteVisit, mid: uuid.UUID) -> MediaAsset:
+    m = db.get(MediaAsset, mid)
+    if m is None or m.site_visit_id != v.id or m.status != "active":
+        raise NotFound("Photo")
+    return m
+
+
+class PhotoIn(BaseModel):
+    caption: str | None = Field(default=None, max_length=2000)
+    measurement_id: uuid.UUID | None = None
+
+
+@router.put("/site-visits/{vid}/photos/{mid}")
+def change_photo(vid: uuid.UUID, mid: uuid.UUID, body: PhotoIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """Changes the caption, or moves the photo to another room."""
+    v = _load_on_site(db, p, vid)
+    m = _photo(db, v, mid)
+    m.caption = body.caption
+    m.visit_room_id = _room(db, v, body.measurement_id).id if body.measurement_id else None
+    audit(db, "media.updated", "media", m.id, actor=p, project_id=v.project_id, site_visit=v.id)
+    db.commit()
+    return visit_out(db, v, detail=True)
+
+
 @router.post("/site-visits/{vid}/photos/{mid}/delete")
 def remove_photo(vid: uuid.UUID, mid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     v = _load_on_site(db, p, vid)
-    m = db.get(MediaAsset, mid)
-    if m is None or m.site_visit_id != v.id:
-        raise NotFound("Photo")
+    m = _photo(db, v, mid)
     m.status = "withdrawn"
     audit(db, "media.withdrawn", "media", m.id, actor=p, project_id=v.project_id, site_visit=v.id)
     db.commit()

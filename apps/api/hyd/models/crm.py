@@ -109,6 +109,7 @@ class SiteVisitMeasurement(Entity, Base):
     visit_id: Mapped[uuid.UUID] = fk("site_visits.id", nullable=False, ondelete="CASCADE")
     room_name: Mapped[str] = string(120, nullable=False)
     room_type: Mapped[str] = string(30, nullable=False, default="other")
+    unit: Mapped[str] = string(5, nullable=False, default="ft", server_default="ft")  # as entered; sizes are kept in feet
     length_ft: Mapped[Decimal] = mapped_column(QTY, nullable=False)
     length_in: Mapped[Decimal] = mapped_column(QTY, nullable=False, default=Decimal(0))
     width_ft: Mapped[Decimal] = mapped_column(QTY, nullable=False)

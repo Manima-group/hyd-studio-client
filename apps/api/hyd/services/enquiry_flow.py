@@ -161,14 +161,19 @@ def carry_into_project(db: Session, v: SiteVisit, project_id: uuid.UUID) -> None
     """The project starts with the rooms and photos from the visit, so nobody enters them twice."""
     rows = db.scalars(select(SiteVisitMeasurement).where(SiteVisitMeasurement.visit_id == v.id)
                       .order_by(SiteVisitMeasurement.created_at))
+    rooms: dict[uuid.UUID, uuid.UUID] = {}
     for i, m in enumerate(rows):
         size = f"{_ft(m.length_ft, m.length_in)} x {_ft(m.width_ft, m.width_in)}"
         if m.height_ft is not None:
             size += f", height {_ft(m.height_ft, m.height_in)}"
-        db.add(Room(project_id=project_id, name=m.room_name, room_type=m.room_type, sort=i,
-                    notes="\n".join(x for x in (size, m.notes) if x)))
+        room = Room(project_id=project_id, name=m.room_name, room_type=m.room_type, sort=i,
+                    notes="\n".join(x for x in (size, m.notes) if x))
+        db.add(room)
+        db.flush()
+        rooms[m.id] = room.id
     for photo in db.scalars(select(MediaAsset).where(MediaAsset.site_visit_id == v.id)):
         photo.project_id = project_id
+        photo.room_id = rooms.get(photo.visit_room_id)
 
 
 def _ft(ft, inches) -> str:

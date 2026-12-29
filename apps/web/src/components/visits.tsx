@@ -6,8 +6,9 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Media } from "@/components/project/common";
 import { Directions } from "@/components/site-location";
 import { Button, Line, SelectField, StatusTag, TextArea, TextField, useAction } from "@/components/ui";
+import { VisitRooms } from "@/components/visit-rooms";
 import { api } from "@/lib/api";
-import { fmtDateTime, qty } from "@/lib/format";
+import { fmtDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
 export type Visit = {
@@ -19,15 +20,12 @@ export type Visit = {
   reviewer_name: string | null; reviewed_at: string | null; review_note: string | null;
 };
 export type Measurement = {
-  id: string; room_name: string; room_type: string; length_ft: string; length_in: string; width_ft: string; width_in: string;
+  id: string; room_name: string; room_type: string; unit: string; length_ft: string; length_in: string; width_ft: string; width_in: string;
   height_ft: string | null; height_in: string | null; area_sqft: string; notes: string | null;
 };
-export type VisitDetail = Visit & { measurements: Measurement[]; photos: Media[]; can_manage?: boolean; can_approve?: boolean };
+export type VisitPhoto = Media & { visit_room_id: string | null };
+export type VisitDetail = Visit & { measurements: Measurement[]; photos: VisitPhoto[]; can_manage?: boolean; can_approve?: boolean };
 type Assignee = { id: string; display_name: string; roles: string[]; visits_that_day: number };
-
-const feet = (ft: string | null, inches: string | null) => `${Number(ft ?? 0)}'${Number(inches ?? 0) ? ` ${Number(inches)}"` : ""}`;
-export const roomSize = (m: Measurement) =>
-  `${feet(m.length_ft, m.length_in)} × ${feet(m.width_ft, m.width_in)}${m.height_ft !== null ? ` × ${feet(m.height_ft, m.height_in)}` : ""}`;
 
 /** Local wall-clock value for a datetime-local input. */
 function toLocalInput(iso: string): string {
@@ -66,37 +64,6 @@ export function VisitLine({ visit: v, showAssignee, href }: { visit: Visit; show
   );
 }
 
-export function RoomList({ rooms, onRemove }: { rooms: Measurement[]; onRemove?: (id: string) => void }) {
-  const { t } = useI18n();
-  return rooms.map((m) => (
-    <Line key={m.id} title={m.room_name} hint={<>{roomSize(m)} · {qty(m.area_sqft)} {t("unit.sq_ft")}{m.notes ? <span className="block">{m.notes}</span> : null}</>}
-      right={onRemove ? <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => onRemove(m.id)}>{t("common.remove")}</Button> : null} />
-  ));
-}
-
-export function PhotoGrid({ photos, onRemove }: { photos: Media[]; onRemove?: (id: string) => void }) {
-  const { t } = useI18n();
-  return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {photos.map((m) => (
-        <figure key={m.id} className="overflow-hidden rounded-lg border border-line bg-white">
-          <a href={m.url} target="_blank" rel="noreferrer">
-            {m.mime.startsWith("image/")
-              ? <img src={m.thumb_url ?? m.url} alt={m.caption ?? t("media.photo")} loading="lazy" className="aspect-square w-full object-cover" />
-              : <span className="flex aspect-square items-center justify-center text-xs text-muted">{m.mime}</span>}
-          </a>
-          {m.caption || onRemove ? (
-            <figcaption className="flex items-center justify-between gap-1 p-1.5 text-[11px]">
-              <span>{m.caption}</span>
-              {onRemove ? <button type="button" className="underline" onClick={() => onRemove(m.id)}>{t("common.remove")}</button> : null}
-            </figcaption>
-          ) : null}
-        </figure>
-      ))}
-    </div>
-  );
-}
-
 /** What came back from a visit: when and where it started, the client's decision, summary, rooms and photos. */
 export function VisitReport({ visit: v }: { visit: VisitDetail }) {
   const { t, locale } = useI18n();
@@ -115,8 +82,7 @@ export function VisitReport({ visit: v }: { visit: VisitDetail }) {
       {v.client_decision === "accepted" ? <p className="muted">{t("visits.accepted_at", { when: fmtDateTime(v.client_decision_at, locale) })}</p> : null}
       {v.status === "completed" && v.reviewer_name ? <p className="muted">{t("visits.approved_by", { name: v.reviewer_name, when: fmtDateTime(v.reviewed_at, locale) })}</p> : null}
       {v.outcome ? <p className="text-[13px] whitespace-pre-wrap">{v.outcome}</p> : null}
-      {v.measurements.length ? <div><h3 className="muted font-semibold">{t("visits.rooms")}</h3><RoomList rooms={v.measurements} /></div> : null}
-      {v.photos.length ? <PhotoGrid photos={v.photos} /> : null}
+      <VisitRooms visit={v} />
     </div>
   );
 }
