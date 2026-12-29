@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bell, BookOpen, Building2, CalendarCheck, ClipboardCheck, FileBarChart, Footprints, LayoutDashboard, ListChecks, LogOut, MapPin,
+  Bell, BookOpen, Building2, CalendarCheck, ClipboardCheck, FileBarChart, FileText, Footprints, LayoutDashboard, ListChecks, LogOut, MapPin,
   Package, Receipt, Settings, ShieldCheck, UserCircle, Users, Wallet,
 } from "lucide-react";
 import Link from "next/link";
@@ -14,6 +14,7 @@ import { api } from "@/lib/api";
 import { LOCALES, useI18n, type Locale } from "@/lib/i18n";
 import { flushDrafts, listDrafts } from "@/lib/offline";
 import { PendingProvider, usePending } from "@/lib/pending";
+import { useMenuItem } from "@/lib/menu";
 import { useSession } from "@/lib/session";
 
 type NavItem = { href: string; key: string; module: string; icon: typeof LayoutDashboard };
@@ -22,6 +23,7 @@ const NAV: NavItem[] = [
   { href: "/", key: "nav.dashboard", module: "dashboard", icon: LayoutDashboard },
   { href: "/enquiries", key: "nav.enquiries", module: "enquiries", icon: Users },
   { href: "/visits", key: "nav.visits", module: "site_visits", icon: Footprints },
+  { href: "/quotations", key: "nav.quotations", module: "quotations", icon: FileText },
   { href: "/projects", key: "nav.projects", module: "projects", icon: Building2 },
   { href: "/my/tasks", key: "nav.my_tasks", module: "tasks", icon: ListChecks },
   { href: "/attendance", key: "nav.attendance", module: "attendance", icon: MapPin },
@@ -111,6 +113,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const { me, loading, signOut } = useSession();
   const { t } = useI18n();
   const pathname = usePathname();
+  const marked = useMenuItem();
   const router = useRouter();
   const [unread, setUnread] = useState(0);
 
@@ -130,7 +133,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
 
   if (loading || !me) return <div className="p-6"><Loading /></div>;
   const nav = NAV.filter((n) => me.modules.includes(n.module));
-  const active = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const active = (href: string) => (marked ? href === marked : href === "/" ? pathname === "/" : pathname.startsWith(href));
   const initials = me.display_name.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
 
   return (

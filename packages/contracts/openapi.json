@@ -9828,6 +9828,48 @@
         ]
       }
     },
+    "/api/v1/enquiries/{eid}/quotation": {
+      "post": {
+        "description": "Starts the quotation of a visited lead, with a line for every room measured on site.",
+        "operationId": "quote_lead_api_v1_enquiries__eid__quotation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quote Lead",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
     "/api/v1/enquiries/{eid}/site-location": {
       "put": {
         "description": "The exact place of the lead's site. Everyone who carries out its visits gets directions to it.",
@@ -12010,7 +12052,7 @@
     },
     "/api/v1/pending": {
       "get": {
-        "description": "What waits for this person, and how much of it is found under each menu item and each tab of a project.\n\n``act`` is \"check\" for a decision on somebody else's work and \"do\" for the person's own next step. ``id`` is the\nrecord that carries the mark on the screens, which for a task update is its task.",
+        "description": "What waits for this person, and how much of it is found under each menu item and each tab of a project.\n``lead`` marks what belongs to a quotation that is not a project yet.\n\n``act`` is \"check\" for a decision on somebody else's work and \"do\" for the person's own next step. ``id`` is the\nrecord that carries the mark on the screens, which for a task update is its task.",
         "operationId": "pending_api_v1_pending_get",
         "responses": {
           "200": {
@@ -18064,6 +18106,26 @@
           }
         },
         "summary": "Withdraw",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
+    "/api/v1/quotations": {
+      "get": {
+        "description": "Visited leads that need a quotation, and the latest revision of every quotation this person may see.",
+        "operationId": "all_quotations_api_v1_quotations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "All Quotations",
         "tags": [
           "quotations"
         ]

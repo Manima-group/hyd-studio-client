@@ -20,10 +20,13 @@ MACHINES: dict[str, dict[str, set[str]]] = {
         "site_visit_in_progress": {"site_visit_review", "contacted", "site_visit_completed", "lost", "cancelled"},
         # The lead waits here until someone other than the visitor approves the visit or sends it back.
         "site_visit_review": {"site_visit_completed", "site_visit_in_progress", "contacted", "lost", "cancelled"},
-        # Capturing requirements and asking for an estimate are optional steps before the lead is won.
-        "site_visit_completed": {"site_visit_scheduled", "requirements_captured", "won", "lost", "cancelled"},
-        "requirements_captured": {"estimate_requested", "won", "lost", "cancelled"},
-        "estimate_requested": {"won", "lost", "cancelled"},
+        # Capturing requirements and asking for an estimate are optional steps before the quotation.
+        "site_visit_completed": {"site_visit_scheduled", "requirements_captured", "quotation_draft", "lost", "cancelled"},
+        "requirements_captured": {"estimate_requested", "quotation_draft", "lost", "cancelled"},
+        "estimate_requested": {"quotation_draft", "lost", "cancelled"},
+        # These follow the quotation itself. The client's approval of it is what wins the lead.
+        "quotation_draft": {"quotation_sent", "lost", "cancelled"},
+        "quotation_sent": {"quotation_draft", "won", "lost", "cancelled"},
         "won": {"converted", "lost", "cancelled"},
         "converted": set(), "lost": {"contacted"}, "cancelled": set(),
     },
@@ -58,6 +61,7 @@ MACHINES: dict[str, dict[str, set[str]]] = {
         "converted": set(), "expired": {"superseded"}, "withdrawn": {"superseded"}, "superseded": set(),
     },
     "project": {
+        "quoting": {"planned", "cancelled"},  # a lead whose quotation is being agreed, not yet a project
         "planned": {"mobilizing", "on_hold", "cancelled"},
         "mobilizing": {"active", "on_hold", "cancelled"},
         "active": {"on_hold", "quality_inspection", "cancelled"},

@@ -9,6 +9,7 @@ import { LocationField, SiteLocation, type Site } from "@/components/site-locati
 import {
   Button, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
+import { PrepareQuotation } from "@/components/prepare-quotation";
 import { ScheduleVisit, Steps, VisitLine, VisitReport, type Visit, type VisitDetail } from "@/components/visits";
 import { api, items, qs, type Page } from "@/lib/api";
 import { fmtDateTime, inr } from "@/lib/format";
@@ -19,18 +20,18 @@ import { useSession } from "@/lib/session";
 type Enquiry = {
   id: string; client_id: string; client_name: string; client_phone: string | null; status: string; source: string | null;
   requirements: string | null; budget_min: string | null; budget_max: string | null; next_followup_at: string | null;
-  converted_project_id: string | null; created_at: string; row_version: number;
+  converted_project_id: string | null; quoting_project_id: string | null; created_at: string; row_version: number;
 } & Site;
 type EnquiryFull = Enquiry & { site_visits: VisitDetail[] };
 type Client = { id: string; name: string; phone: string | null };
 type Comm = { id: string; channel: string; summary: string; outcome: string | null; created_at: string };
 
 const STATUSES = ["new", "contacted", "site_visit_scheduled", "site_visit_in_progress", "site_visit_review", "site_visit_completed", "requirements_captured",
-  "estimate_requested", "won", "converted", "lost", "cancelled"];
+  "estimate_requested", "quotation_draft", "quotation_sent", "won", "converted", "lost", "cancelled"];
 /** The main path shown to the team. Capturing requirements and requesting an estimate are optional, so they sit under "visited". */
-const PATH = ["new", "contacted", "site_visit_scheduled", "site_visit_in_progress", "site_visit_review", "site_visit_completed", "won", "converted"];
+const PATH = ["new", "contacted", "site_visit_scheduled", "site_visit_in_progress", "site_visit_review", "site_visit_completed", "quotation_draft", "quotation_sent", "won", "converted"];
 const OPTIONAL: Record<string, string> = { site_visit_completed: "requirements_captured", requirements_captured: "estimate_requested" };
-const CAN_WIN = ["site_visit_completed", "requirements_captured", "estimate_requested"];
+const CAN_QUOTE = ["site_visit_completed", "requirements_captured", "estimate_requested"];
 const CAN_SCHEDULE = ["new", "contacted", "site_visit_completed"];
 const CLOSED = ["converted", "lost", "cancelled"];
 
@@ -114,7 +115,7 @@ function EnquiryDetail({ e, onChanged }: { e: EnquiryFull; onChanged: () => void
   const [note, setNote] = useState({ channel: "call", summary: "", outcome: "", next: "" });
   const [reason, setReason] = useState("");
   const [again, setAgain] = useState(false);
-  const [conv, setConv] = useState({ title: "", manager: "", handover: "" });
+  const [conv, setConv] = useState({ title: e.client_name ?? "", manager: "", handover: "" });
 
   const move = async (to: string, message = t("common.saved")) => {
     if (await run(() => api.post(`/enquiries/${e.id}/transition`, { to, reason: reason.trim() || null }), message)) { setReason(""); onChanged(); }
@@ -136,6 +137,7 @@ function EnquiryDetail({ e, onChanged }: { e: EnquiryFull; onChanged: () => void
       <div className="flex flex-wrap items-center gap-2">
         <StatusTag status={e.status} />
         {e.client_phone ? <Button variant="secondary" onClick={dial}><Phone size={14} aria-hidden />{t("enquiries.call")}</Button> : null}
+        {e.quoting_project_id ? <Link className="btn-secondary" href={`/projects/${e.quoting_project_id}`}>{t("quotations.open")}</Link> : null}
         {e.converted_project_id ? <Link className="btn-secondary" href={`/projects/${e.converted_project_id}`}>{t("enquiries.open_project")}</Link> : null}
       </div>
       {e.requirements ? <p className="text-sm whitespace-pre-wrap">{e.requirements}</p> : null}
@@ -155,12 +157,13 @@ function EnquiryDetail({ e, onChanged }: { e: EnquiryFull; onChanged: () => void
         <div><Button variant="secondary" busy={busy} onClick={() => move("contacted")}>{t("enquiries.mark_contacted")}</Button></div>
       ) : null}
 
-      {CAN_WIN.includes(e.status) ? (
+      {CAN_QUOTE.includes(e.status) ? (
         <Panel title={t("enquiries.next_step")}>
           <div className="flex flex-wrap gap-2">
-            <Button busy={busy} onClick={() => move("won", t("enquiries.won"))}>{t("enquiries.mark_won")}</Button>
+            {can("quote.manage") ? <PrepareQuotation enquiryId={e.id} /> : null}
             {CAN_SCHEDULE.includes(e.status) ? <Button variant="secondary" onClick={() => setAgain(!again)}>{t("enquiries.visit_again")}</Button> : null}
           </div>
+          <p className="muted mt-2">{t("enquiries.quotation_hint")}</p>
           {OPTIONAL[e.status] ? (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="muted">{t("enquiries.optional_steps")}:</span>

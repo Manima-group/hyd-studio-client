@@ -10,7 +10,7 @@ import { usePending } from "@/lib/pending";
 /** What waits for the person in their projects, or in one of them. Each line leads to the exact record. */
 export function TodoPanel({ projectId }: { projectId?: string }) {
   const { t } = useI18n();
-  const items = usePending().items.filter((x) => x.project_id && (!projectId || x.project_id === projectId));
+  const items = usePending().items.filter((x) => x.project_id && (projectId ? x.project_id === projectId : !x.lead));
   if (!items.length) return null;
   return (
     <Panel title={`${t("dashboard.awaiting_you")} (${items.length})`}>

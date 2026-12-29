@@ -15,7 +15,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from hyd.core.common import idem_lookup, idem_store, next_number, notify, setting, users_with_permission
-from hyd.core.deps import Principal, audit, ensure_project, get_or_404, load_scoped, principal
+from hyd.core.deps import (
+    Principal,
+    audit,
+    ensure_project,
+    get_or_404,
+    load_scoped,
+    principal,
+    visible_project_filter,
+)
 from hyd.core.errors import Conflict, Validation
 from hyd.core.money import ZERO, LineInput, compute_document, r2
 from hyd.core.security import sha256_bytes
@@ -25,6 +33,7 @@ from hyd.db import get_db, utcnow
 from hyd.models import (
     Baseline,
     Client,
+    Enquiry,
     MeasurementLine,
     MediaAsset,
     Organization,
@@ -40,6 +49,15 @@ from hyd.models import (
     TermsTemplate,
 )
 from hyd.routers.admin import org_dict
+from hyd.services.enquiry_flow import visit_counts
+from hyd.services.lead_quotation import (
+    TO_QUOTE,
+    follow_quotation,
+    last_visit,
+    open_quoting,
+    visited_rooms,
+    win_lead,
+)
 from hyd.services.media import store_generated
 from hyd.services.pdf import render_quotation
 from hyd.services.storage import get_storage
@@ -69,6 +87,8 @@ def compute_version(db: Session, v: QuotationVersion, lines: list[QuotationLine]
             warnings.append(f"Tax rate '{t.name}' is not approved by accounts")
     if v.tax_mode != "none" and any(ln.tax_rate_id is None for ln in lines):
         warnings.append("Some lines have no tax rate selected and will carry no tax")
+    if any(ln.rate == 0 for ln in lines):
+        warnings.append("Some lines have no price yet")
     if not lines:
         if strict:
             raise Validation("Add at least one line", code="quote_empty")
@@ -187,7 +207,15 @@ def create_quotation(pid: uuid.UUID, body: QuotationIn, p: Principal = Depends(p
     pr = db.get(Project, pid)
     if pr.accepted_quotation_version_id:
         raise Validation("This project already has an accepted quotation; use a change order", code="already_accepted")
-    q = Quotation(project_id=pid, number=next_number(db, "quotation"), title=body.title, created_by=p.id)
+    v = _new_quotation(db, pr, body, p, next_number(db, "quotation"))
+    audit(db, "quotation.created", "quotation", v.quotation_id, actor=p, authority=authority, project_id=pid)
+    follow_quotation(db, pid, p)
+    db.commit()
+    return version_out(db, v)
+
+
+def _new_quotation(db: Session, pr: Project, body: QuotationIn, p: Principal, number: str) -> QuotationVersion:
+    q = Quotation(project_id=pr.id, number=number, title=body.title, created_by=p.id)
     db.add(q)
     db.flush()
     terms = None
@@ -197,15 +225,57 @@ def create_quotation(pid: uuid.UUID, body: QuotationIn, p: Principal = Depends(p
             raise Validation("Use an approved terms template", code="terms_not_approved")
         terms = t.body
     days = int(setting(db, "quote.default_validity_days") or 30)
-    v = QuotationVersion(quotation_id=q.id, project_id=pid, revision=1, seller=_seller(db), buyer=_buyer(db, pr),
+    v = QuotationVersion(quotation_id=q.id, project_id=pr.id, revision=1, seller=_seller(db), buyer=_buyer(db, pr),
                          site_label=pr.title + (f" · {pr.site_address}" if pr.site_address else ""),
                          quote_date=date.today(), valid_until=date.today() + timedelta(days=days), terms=terms,
                          terms_template_id=body.terms_template_id, locale=body.locale, prepared_by=p.id)
     db.add(v)
     db.flush()
-    audit(db, "quotation.created", "quotation", q.id, actor=p, authority=authority, project_id=pid)
+    return v
+
+
+@router.post("/enquiries/{eid}/quotation", status_code=201)
+def quote_lead(eid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """Starts the quotation of a visited lead, with a line for every room measured on site."""
+    authority = p.require("quote.manage")
+    e = get_or_404(db, Enquiry, eid)
+    pr, number = open_quoting(db, e, p)
+    terms = db.scalar(select(TermsTemplate).where(TermsTemplate.kind == "quotation", TermsTemplate.status == "approved",
+                                                  TermsTemplate.locale == "en")
+                      .order_by(TermsTemplate.created_at.desc()).limit(1))
+    title = " ".join((e.requirements or "").split())[:200] or "Interior works"
+    v = _new_quotation(db, pr, QuotationIn(title=title, terms_template_id=terms.id if terms else None), p, number)
+    db.add_all(visited_rooms(db, e.id, v.id))
+    db.flush()
+    v.totals = compute_version(db, v)[0]
+    audit(db, "quotation.created", "quotation", v.quotation_id, actor=p, authority=authority, project_id=pr.id,
+          enquiry=str(e.id))
     db.commit()
     return version_out(db, v)
+
+
+@router.get("/quotations")
+def all_quotations(p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """Visited leads that need a quotation, and the latest revision of every quotation this person may see."""
+    p.require("quote.manage", "quote.issue")
+    leads = [{"enquiry_id": e.id, "client_name": c.name, "requirements": e.requirements, "site_address": e.site_address,
+              "status": e.status, "visit_id": v.id if (v := last_visit(db, e.id)) else None,
+              "visited_at": v.closed_at if v else None, "rooms": visit_counts(db, v)[1] if v else 0}
+             for e, c in db.execute(select(Enquiry, Client).join(Client, Client.id == Enquiry.client_id)
+                                    .where(Enquiry.status.in_(TO_QUOTE)).order_by(Enquiry.updated_at))]
+    newest = (select(func.max(QuotationVersion.revision)).where(QuotationVersion.quotation_id == Quotation.id)
+              .correlate(Quotation).scalar_subquery())
+    rows = db.execute(select(QuotationVersion, Quotation, Project, Client)
+                      .join(Quotation, Quotation.id == QuotationVersion.quotation_id)
+                      .join(Project, Project.id == Quotation.project_id).join(Client, Client.id == Project.client_id)
+                      .where(QuotationVersion.revision == newest, visible_project_filter(db, p, Project.id))
+                      .order_by(QuotationVersion.updated_at.desc()).limit(300))
+    return jsonable({"leads": leads if p.has("quote.manage") else [], "quotations": [{
+        "id": v.id, "number": q.number, "title": q.title, "revision": v.revision, "status": v.status,
+        "total": (v.issued_snapshot or {}).get("totals", {}).get("total") or v.totals.get("total"),
+        "issued_at": v.issued_at, "valid_until": v.valid_until, "client_name": c.name, "project_id": pr.id,
+        "project_code": pr.code, "project_title": pr.title, "project_status": pr.status, "enquiry_id": pr.enquiry_id,
+    } for v, q, pr, c in rows]})
 
 
 @router.get("/quotation-versions/{vid}")
@@ -506,6 +576,7 @@ def issue(vid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depen
                                                                "issued", "correction_requested", "new_requested",
                                                                "expired", "withdrawn"]))):
         older.status = "superseded"
+    follow_quotation(db, v.project_id, p, f"{snap['number']} R{v.revision}")
     audit(db, "quotation.issued", "quotation_version", v.id, actor=p, authority=authority, project_id=v.project_id,
           total=snap["totals"]["total"], sha256=asset.sha256)
     db.commit()
@@ -559,6 +630,7 @@ def revise(vid: uuid.UUID, body: ReviseIn | None = None, p: Principal = Depends(
     v.totals = compute_version(db, v)[0]
     audit(db, "quotation.revised", "quotation_version", v.id, actor=p, authority=authority, project_id=v.project_id,
           source_revision=src.revision, discount_percent=str(v.discount_percent))
+    follow_quotation(db, v.project_id, p)
     db.commit()
     return version_out(db, v)
 
@@ -575,6 +647,7 @@ def withdraw(vid: uuid.UUID, body: ReasonIn, p: Principal = Depends(principal), 
     v.status_reason = body.reason
     audit(db, "quotation.withdrawn", "quotation_version", v.id, actor=p, authority=authority, project_id=v.project_id,
           reason=body.reason)
+    follow_quotation(db, v.project_id, p)
     db.commit()
     return version_out(db, v)
 
@@ -585,6 +658,7 @@ def expire(vid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depe
     advance("quotation", v, "expired", "expire")
     v.status_reason = "Validity ended"
     audit(db, "quotation.expired", "quotation_version", v.id, actor=p, authority=authority, project_id=v.project_id)
+    follow_quotation(db, v.project_id, p)
     db.commit()
     return version_out(db, v)
 
@@ -614,7 +688,8 @@ def accept_version(db: Session, v: QuotationVersion, *, grant_id=None, session_i
     db.add(Baseline(project_id=pr.id, version=n, reason=f"Accepted quotation revision {v.revision}",
                     contract_value=pr.contract_value, target_handover=pr.target_handover,
                     source_type="quotation", source_id=v.id, created_by=recorded_by))
-    notify(db, users_with_permission(db, "quote.issue", pr.id) + users_with_permission(db, "invoices.manage", pr.id),
+    told = win_lead(db, pr, f"{v.issued_snapshot['number']} approved by the client")
+    notify(db, {*users_with_permission(db, "quote.issue", pr.id), *users_with_permission(db, "invoices.manage", pr.id)} - told,
            "quotation.accepted", f"Quotation revision {v.revision} approved", link=f"/quotations/{v.id}",
            project_id=pr.id)
     return resp
@@ -686,8 +761,6 @@ def inbox(open_only: bool = True, p: Principal = Depends(principal), db: Session
 
 
 def client_requests(db: Session, p: Principal, open_only: bool = True) -> list[dict]:
-    from hyd.core.deps import visible_project_filter
-
     stmt = (select(QuotationResponse, QuotationVersion, Quotation, Project, Client)
             .join(QuotationVersion, QuotationVersion.id == QuotationResponse.version_id)
             .join(Quotation, Quotation.id == QuotationVersion.quotation_id)

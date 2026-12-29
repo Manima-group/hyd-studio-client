@@ -25,6 +25,7 @@ import type { Project } from "@/app/(staff)/projects/page";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { usePending } from "@/lib/pending";
+import { useMarkMenu } from "@/lib/menu";
 import { useSession } from "@/lib/session";
 
 type TabDef = { id: string; perms: string[]; C: ComponentType<TabProps> };
@@ -47,15 +48,21 @@ const TABS: TabDef[] = [
   { id: "client_access", perms: ["client_access.manage"], C: AccessTab },
 ];
 
+/** Before the client approves the quotation there is no project yet, only what the quotation needs. */
+const QUOTING_TABS = ["quotations", "measurements", "media", "client_access"];
+
 export default function ProjectWorkspace() {
   const { id } = useParams<{ id: string }>();
   const search = useSearchParams();
   const router = useRouter();
   const { t } = useI18n();
-  const { canAny } = useSession();
+  const { can, canAny } = useSession();
   const counts = usePending().projects[id] ?? {};
   const res = useLoad((s) => api.get<Project>(`/projects/${id}`, s), [id]);
-  const visible = useMemo(() => TABS.filter((tab) => !tab.perms.length || canAny(tab.perms, id)), [canAny, id]);
+  const quoting = res.data?.status === "quoting";
+  useMarkMenu(quoting ? "/quotations" : null);
+  const visible = useMemo(() => TABS.filter((tab) => (!tab.perms.length || canAny(tab.perms, id)) && (!quoting || QUOTING_TABS.includes(tab.id)))
+    .sort((a, b) => (quoting ? QUOTING_TABS.indexOf(a.id) - QUOTING_TABS.indexOf(b.id) : 0)), [canAny, id, quoting]);
   const active = visible.find((tab) => tab.id === search.get("tab")) ?? visible[0];
 
   if (res.error) return <ErrorNote error={res.error} onRetry={res.reload} />;
@@ -65,10 +72,16 @@ export default function ProjectWorkspace() {
   return (
     <>
       <PageHead title={`${p.code} · ${p.title}`}
-        subtitle={<><Link href="/projects" className="underline">{t("projects.title")}</Link> · {p.client_name}</>}
+        subtitle={<><Link href={quoting ? "/quotations" : "/projects"} className="underline">{t(quoting ? "nav.quotations" : "projects.title")}</Link> · {p.client_name}</>}
         actions={<><Directions href={p.directions_url} /><StatusTag status={p.status} /></>} />
       <Tabs tabs={visible.map((tab) => ({ id: tab.id, label: t(`project_tabs.${tab.id}`), count: counts[tab.id] }))} active={active.id}
         onChange={(tab) => router.replace(`/projects/${id}?tab=${tab}`, { scroll: false })} />
+      {quoting ? (
+        <div className="notice flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 flex-1 basis-60">{t(p.accepted_quotation_version_id ? "quotations.approved_start" : "quotations.not_yet_project")}</span>
+          {p.accepted_quotation_version_id && p.enquiry_id && can("crm.manage") ? <Link className="btn-primary" href={`/enquiries?open=${p.enquiry_id}`}>{t("enquiries.start_project")}</Link> : null}
+        </div>
+      ) : null}
       <Active project={p} reload={res.reload} />
     </>
   );

@@ -66,6 +66,8 @@ def list_projects(status: str | None = None, q: str | None = None, manager_id: u
             .where(visible_project_filter(db, p, Project.id)).order_by(Project.created_at.desc()))
     if status:
         stmt = stmt.where(Project.status.in_(status.split(",")))
+    else:
+        stmt = stmt.where(Project.status != "quoting")  # still a lead; found under Quotations
     if q:
         stmt = stmt.where(or_(Project.title.ilike(f"%{q}%"), Project.code.ilike(f"%{q}%"), Client.name.ilike(f"%{q}%")))
     if manager_id:
@@ -163,6 +165,8 @@ def transition_project(pid: uuid.UUID, body: ProjectTransition, p: Principal = D
                        db: Session = Depends(get_db)):
     authority = ensure_project(db, p, pid, "projects.manage")
     pr = db.get(Project, pid)
+    if pr.status == "quoting":
+        raise Validation("Start or close it from its enquiry", code="stage_set_by_quotation")
     if body.to == "handed_over":
         raise Validation("Handover is completed through the handover checklist", code="use_handover")
     if body.to in ("on_hold", "cancelled") and not body.reason:

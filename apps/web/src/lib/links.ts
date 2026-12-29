@@ -33,6 +33,7 @@ export function resolveLink(link: string | null | undefined, projectId?: string 
   if (parts[0] === "tasks" && parts[1]) return `/tasks/${parts[1]}`;
   if (parts[0] === "visits" && parts[1]) return `/visits/${parts[1]}`;
   if (parts[0] === "enquiries") return parts[1] ? `/enquiries?open=${parts[1]}` : "/enquiries";
+  if (parts[0] === "quotation-leads") return at("/quotations", last);
   if (parts[0] === "service") return at("/service", last);
   if (parts[0] === "my" && parts[1] === "attendance") return at("/attendance", last, "attendance_exception");
   if (parts[0] === "projects" && parts[1]) {
@@ -42,6 +43,6 @@ export function resolveLink(link: string | null | undefined, projectId?: string 
   }
   const seg = SEGMENTS[parts[0]];
   if (projectId && seg) return at(`/projects/${projectId}?tab=${seg.tab}`, last, seg.kind);
-  if (parts[0] === "quotations" || parts[0] === "quotation-requests") return "/approvals";
+  if (parts[0] === "quotations" || parts[0] === "quotation-requests") return "/quotations";
   return projectId ? `/projects/${projectId}` : "/";
 }

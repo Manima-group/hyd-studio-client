@@ -21,7 +21,7 @@ export type Project = {
   directions_url: string | null; start_date: string | null;
   target_handover: string | null; revised_handover: string | null; published_progress: string; published_progress_at: string | null;
   contract_value?: string; contract_net?: string; contract_tax?: string; manager_contact_phone: string | null; notes: string | null;
-  accepted_quotation_version_id: string | null; row_version: number;
+  accepted_quotation_version_id: string | null; enquiry_id: string | null; row_version: number;
 };
 const STATUSES = ["planned", "mobilizing", "active", "on_hold", "quality_inspection", "handover_ready", "handed_over", "cancelled", "archived"];
 

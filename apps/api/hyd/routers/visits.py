@@ -35,6 +35,7 @@ from hyd.services.enquiry_flow import (
     visit_out,
     when_text,
 )
+from hyd.services.lead_quotation import tell_quoters
 from hyd.services.media import store_upload
 
 router = APIRouter(tags=["site visits"])
@@ -458,7 +459,9 @@ def approve_visit(vid: uuid.UUID, p: Principal = Depends(principal), db: Session
     if v.enquiry_id:
         e = db.get(Enquiry, v.enquiry_id)
         advance("enquiry", e, "site_visit_completed")
-        notify_stage(db, e, p, f"visited by {db.get(User, v.assigned_user_id).display_name}", link=f"/visits/{v.id}")
+        visitor = db.get(User, v.assigned_user_id).display_name
+        told = tell_quoters(db, e, visitor)
+        notify_stage(db, e, p, f"visited by {visitor}", link=f"/visits/{v.id}", skip=told)
     notify_assignee(db, v, p, "site_visit.approved", "Your site visit was approved")
     audit(db, "site_visit.approved", "site_visit", v.id, actor=p, project_id=v.project_id,
           self_approved=v.assigned_user_id == p.id)

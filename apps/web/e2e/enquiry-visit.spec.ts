@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { apiAs, signIn } from "./helpers";
 
 // 1x1 PNG
 const PHOTO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -120,8 +120,54 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await site.goto("/notifications");
   await expect(site.getByText("Your site visit was approved").first()).toBeVisible();
   await site.context().close();
-  await page.getByRole("link", { name: "Open enquiry" }).click();
-  await dialog.getByRole("button", { name: "Mark lead as won" }).click();
+
+  // The approval leads to the quotation, in its own place in the menu, with the measured rooms filled in.
+  await page.goto("/notifications");
+  await page.getByRole("link", { name: "Site visit approved: prepare the quotation" }).first().click();
+  await expect(page).toHaveURL(/\/quotations\?item=/);
+  const menu = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(menu.getByRole("link", { name: /^Quotations.*pending$/ })).toBeVisible();
+  await expect(page.locator("[data-found]")).toContainText(lead);
+  await shot(page, `${info.project.name}-6a-quotations`);
+  await page.getByRole("button", { name: `Prepare quotation: ${lead}` }).click();
+  await expect(page.getByText("This is not a project yet.")).toBeVisible();
+  await expect(page.getByText("12' 6\" x 10'")).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveCount(4);
+  await expect(page.getByText("5 x 3 m")).toBeVisible();
+  await expect(menu.getByRole("link", { name: /^Quotations/ })).toHaveAttribute("aria-current", "page");
+  await shot(page, `${info.project.name}-6b-prepared`);
+  await page.getByRole("button", { name: "Edit lines" }).click();
+  const box2 = page.getByRole("dialog");
+  for (const rate of await box2.getByLabel(/^Rate/).all()) await rate.fill("1000");
+  for (const tax of await box2.getByLabel("Tax").all()) await tax.selectOption({ index: 0 });
+  await box2.getByRole("button", { name: "Save lines" }).click();
+  await page.getByRole("button", { name: "Submit for review" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Submit for review" }).click();
+  page.on("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Issue to client" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Issue to client" }).click();
+  await expect(page.getByRole("link", { name: "PDF" })).toBeVisible();
+
+  // The client opens the private link and approves, which wins the lead.
+  const quoting = page.url().match(/projects\/([0-9a-f-]{36})/)![1];
+  const api = await apiAs("owner");
+  const grant = await api.post(`projects/${quoting}/access-grants`, { label: "E2E client", valid_days: 7 });
+  await api.dispose();
+  const client = await (await browser.newContext(info.project.use)).newPage();
+  client.on("pageerror", (e) => errors.push(e.message));
+  await client.goto(new URL(grant.access_url).pathname);
+  await client.getByLabel("Access code").fill(grant.code);
+  await client.getByRole("button", { name: "Open" }).click();
+  await client.getByRole("tab", { name: "Quotations" }).click();
+  await client.getByRole("button", { name: /^Approve/ }).click();
+  await client.getByRole("dialog").getByRole("checkbox").check();
+  await client.getByRole("dialog").getByRole("button", { name: /Approve|Confirm/ }).click();
+  await expect(client.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
+  await client.context().close();
+
+  await page.reload();
+  await expect(page.getByText("The client approved the quotation.")).toBeVisible();
+  await page.getByRole("link", { name: "Start the project" }).click();
   await dialog.getByLabel("Project name *").fill(`${lead} interiors`);
   await shot(page, `${info.project.name}-6-won`);
   await dialog.getByRole("button", { name: "Start the project" }).click();

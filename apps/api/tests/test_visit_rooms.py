@@ -6,6 +6,7 @@ import pytest
 
 from tests.conftest import ok
 from tests.test_enquiry_flow import _enquiry, _png, _schedule
+from tests.test_lead_quotation import win
 
 
 @pytest.fixture
@@ -69,14 +70,14 @@ def test_a_room_can_be_corrected_until_it_is_sent(on_site):
     assert visitor.put(path, json=new).status_code == 422
 
 
-def test_room_photos_reach_the_approver_and_the_project(on_site, make_user):
+def test_room_photos_reach_the_approver_and_the_project(app, on_site, make_user):
     manager, visitor, vid, eid = on_site
     owner = make_user("owner")
     _photo(visitor, vid, _room(visitor, vid)["measurement_id"])
     ok(visitor.post(f"/site-visits/{vid}/submit", json={}))
     assert [m["room_name"] for m in ok(owner.get(f"/review/site_visit/{vid}"))["media"]] == ["Kitchen"]
     ok(owner.post(f"/site-visits/{vid}/approve"))
-    ok(manager.post(f"/enquiries/{eid}/transition", json={"to": "won"}))
+    win(app, owner, eid)
     pid = ok(manager.post(f"/enquiries/{eid}/convert", json={"title": "Flat"}), 201)["project_id"]
     room = ok(owner.get(f"/projects/{pid}/rooms"))[0]
     assert [m["room_id"] for m in ok(owner.get(f"/projects/{pid}/media?kind=photo&room_id={room['id']}"))["items"]] == [room["id"]]

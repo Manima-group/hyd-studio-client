@@ -8,6 +8,7 @@ from PIL import Image
 from sqlalchemy import select
 
 from tests.conftest import ok
+from tests.test_lead_quotation import win
 
 
 def _png() -> bytes:
@@ -60,7 +61,7 @@ def _visited(manager, visitor, approver=None):
     return e, v, photo
 
 
-def test_lead_goes_from_enquiry_to_project_with_a_notification_at_each_stage(team):
+def test_lead_goes_from_enquiry_to_project_with_a_notification_at_each_stage(app, team):
     owner, manager, visitor = team
     e, v, photo = _visited(manager, visitor, owner)
     eid = e["id"]
@@ -73,7 +74,7 @@ def test_lead_goes_from_enquiry_to_project_with_a_notification_at_each_stage(tea
     assert report["photos"][0]["caption"] == "North wall"
     assert owner.get(f"/media/{photo['id']}/file").status_code == 200
 
-    ok(manager.post(f"/enquiries/{eid}/transition", json={"to": "won"}))
+    win(app, owner, eid)
     project = ok(manager.post(f"/enquiries/{eid}/convert", json={"title": "Sample flat"}), 201)
 
     pid = project["project_id"]
@@ -85,7 +86,8 @@ def test_lead_goes_from_enquiry_to_project_with_a_notification_at_each_stage(tea
     kinds = [n for n in ok(owner.get("/notifications?limit=100"))["items"] if "Sample Lead" in (n["body"] or "")]
     assert [n["kind"] for n in reversed(kinds)] == [
         "enquiry.new", "enquiry.site_visit_scheduled", "enquiry.site_visit_in_progress", "site_visit.client_accepted",
-        "site_visit.to_approve", "enquiry.site_visit_completed", "enquiry.won", "enquiry.converted"]
+        "site_visit.to_approve", "quotation.to_prepare", "enquiry.quotation_draft", "enquiry.quotation_sent",
+        "enquiry.won", "enquiry.converted"]
     done = next(n for n in kinds if n["kind"] == "site_visit.to_approve")
     assert "1 photo, 1 room measured" in done["body"] and visitor.user.display_name in done["body"]
     assert done["link"] == f"/visits/{v['id']}"
@@ -182,7 +184,7 @@ def test_stages_cannot_be_skipped(team):
     _, manager, visitor = team
     e = _enquiry(manager)
     url = f"/enquiries/{e['id']}/transition"
-    assert manager.post(url, json={"to": "won"}).status_code == 409
+    assert manager.post(url, json={"to": "won"}).status_code == 422
     assert manager.post(url, json={"to": "site_visit_completed"}).status_code == 422
     assert manager.post(f"/enquiries/{e['id']}/convert", json={"title": "X"}).status_code == 409
     v = _schedule(manager, e["id"], visitor)
@@ -204,9 +206,9 @@ def test_cancelling_a_repeat_visit_keeps_the_lead_visited(team):
 def test_lead_waits_until_the_visit_is_approved(team):
     owner, manager, visitor = team
     e, v, _ = _visited(manager, visitor)
-    vid, url = v["id"], f"/enquiries/{e['id']}/transition"
+    vid = v["id"]
     assert ok(manager.get(f"/enquiries/{e['id']}"))["status"] == "site_visit_review"
-    assert manager.post(url, json={"to": "won"}).status_code == 409
+    assert owner.post(f"/enquiries/{e['id']}/quotation").status_code == 422
     assert vid in [i["id"] for i in ok(owner.get("/approvals"))]
     assert vid not in [i["id"] for i in ok(visitor.get("/approvals"))]
     assert "location not shared" in next(n for n in ok(owner.get("/notifications"))["items"] if n["kind"] == "site_visit.to_approve")["body"]
@@ -225,7 +227,7 @@ def test_lead_waits_until_the_visit_is_approved(team):
     assert done["status"] == "completed" and done["reviewer_name"] == owner.user.display_name
     assert "site_visit.approved" in _kinds(visitor)
     assert owner.post(f"/site-visits/{vid}/approve").status_code == 422
-    ok(manager.post(url, json={"to": "won"}))
+    ok(owner.post(f"/enquiries/{e['id']}/quotation"), 201)
 
 
 def test_only_the_visitor_records_the_visit_and_their_location_is_kept(team):
@@ -303,7 +305,7 @@ def test_other_text_is_not_accepted_as_a_site_location(team, text):
     assert r.status_code == 422 and r.json()["error"]["code"] == "site_location_invalid"
 
 
-def test_directions_follow_the_lead_to_the_visitor_and_the_project(team):
+def test_directions_follow_the_lead_to_the_visitor_and_the_project(app, team):
     owner, manager, visitor = team
     e = _enquiry(manager, site_address="Plot 1, Test City")
     assert e["directions_url"].endswith("destination=Plot%201%2C%20Test%20City")
@@ -324,7 +326,7 @@ def test_directions_follow_the_lead_to_the_visitor_and_the_project(team):
     _photo(visitor, v["id"])
     ok(visitor.post(f"/site-visits/{v['id']}/submit", json={}))
     ok(owner.post(f"/site-visits/{v['id']}/approve"))
-    ok(manager.post(f"/enquiries/{e['id']}/transition", json={"to": "won"}))
+    win(app, owner, e["id"])
     pid = ok(manager.post(f"/enquiries/{e['id']}/convert", json={"title": "Sample home"}), 201)["project_id"]
     ok(manager.post(f"/projects/{pid}/members", json={"user_id": str(visitor.user.id)}), 201)
     project = ok(visitor.get(f"/projects/{pid}"))

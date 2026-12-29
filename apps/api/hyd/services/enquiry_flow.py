@@ -30,6 +30,7 @@ STAGE_TITLES = {
     "site_visit_in_progress": "Site visit started",
     "site_visit_review": "Site visit awaiting approval", "site_visit_completed": "Site visit completed",
     "requirements_captured": "Requirements captured", "estimate_requested": "Estimate requested",
+    "quotation_draft": "Quotation started", "quotation_sent": "Quotation sent to the client",
     "won": "Lead won", "converted": "Project started", "lost": "Lead lost", "cancelled": "Enquiry cancelled",
 }
 
@@ -59,21 +60,24 @@ def visit_client(db: Session, v: SiteVisit) -> Client | None:
     return db.get(Client, parent.client_id)
 
 
-def _tell_admins(db: Session, e: Enquiry, actor: Principal, kind: str, title: str, detail: str | None, link: str,
-                 project_id: uuid.UUID | None = None, skip: set[uuid.UUID] | None = None) -> None:
+def _tell_admins(db: Session, e: Enquiry, actor: Principal | None, kind: str, title: str, detail: str | None, link: str,
+                 project_id: uuid.UUID | None = None, skip: set[uuid.UUID] | None = None) -> set[uuid.UUID]:
+    """``actor`` is None when the client did it. Returns who was told."""
     client = db.get(Client, e.client_id)
-    body = " · ".join(x for x in (client.name, detail, actor.user.display_name) if x)
+    body = " · ".join(x for x in (client.name, detail, actor.user.display_name if actor else None) if x)
     admins = set(users_with_permission(db, "admin.users"))
-    others = {e.owner_user_id} - {actor.id}
-    notify(db, (admins | others) - (skip or set()), kind, title, body=body, link=link, project_id=project_id)
+    others = {e.owner_user_id} - {actor.id if actor else None, None}
+    people = (admins | others) - (skip or set())
+    notify(db, people, kind, title, body=body, link=link, project_id=project_id)
+    return people
 
 
-def notify_stage(db: Session, e: Enquiry, actor: Principal, detail: str | None = None, *, link: str | None = None,
-                 project_id: uuid.UUID | None = None, skip: set[uuid.UUID] | None = None) -> None:
+def notify_stage(db: Session, e: Enquiry, actor: Principal | None, detail: str | None = None, *, link: str | None = None,
+                 project_id: uuid.UUID | None = None, skip: set[uuid.UUID] | None = None) -> set[uuid.UUID]:
     """``skip`` leaves out people who are already being told in another way."""
     if detail and len(detail) > 160:
         detail = detail[:157] + "..."
-    _tell_admins(db, e, actor, f"enquiry.{e.status}", STAGE_TITLES[e.status], detail,
+    return _tell_admins(db, e, actor, f"enquiry.{e.status}", STAGE_TITLES[e.status], detail,
                  link or (f"/projects/{project_id}" if project_id else f"/enquiries/{e.id}"), project_id, skip)
 
 
@@ -166,7 +170,7 @@ def carry_into_project(db: Session, v: SiteVisit, project_id: uuid.UUID) -> None
                       .order_by(SiteVisitMeasurement.created_at))
     rooms: dict[uuid.UUID, uuid.UUID] = {}
     for i, m in enumerate(rows):
-        size = f"{_ft(m.length_ft, m.length_in)} x {_ft(m.width_ft, m.width_in)}"
+        size = room_size(m)
         if m.height_ft is not None:
             size += f", height {_ft(m.height_ft, m.height_in)}"
         room = Room(project_id=project_id, name=m.room_name, room_type=m.room_type, sort=i,
@@ -177,6 +181,18 @@ def carry_into_project(db: Session, v: SiteVisit, project_id: uuid.UUID) -> None
     for photo in db.scalars(select(MediaAsset).where(MediaAsset.site_visit_id == v.id)):
         photo.project_id = project_id
         photo.room_id = rooms.get(photo.visit_room_id)
+
+
+PER_FOOT = {"yd": 1 / 3, "m": 0.3048, "cm": 30.48, "in": 12}
+
+
+def room_size(m: SiteVisitMeasurement) -> str:
+    """The size in the unit it was measured in."""
+    if m.unit in PER_FOOT:
+        length, width = (round(float(x) * PER_FOOT[m.unit], 2) for x in
+                         (m.length_ft + m.length_in / 12, m.width_ft + m.width_in / 12))
+        return f"{length:g} x {width:g} {m.unit}"
+    return f"{_ft(m.length_ft, m.length_in)} x {_ft(m.width_ft, m.width_in)}"
 
 
 def _ft(ft, inches) -> str:

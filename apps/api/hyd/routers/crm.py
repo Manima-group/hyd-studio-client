@@ -13,8 +13,9 @@ from hyd.core.errors import Validation
 from hyd.core.serialize import dump
 from hyd.core.workflow import advance
 from hyd.db import get_db
-from hyd.models import Client, CommunicationLog, Enquiry, Project, ProjectMember, Property, SiteVisit
-from hyd.services.enquiry_flow import cancel_visit, carry_into_project, may_approve, notify_stage, open_visits, visit_out
+from hyd.models import Client, CommunicationLog, Enquiry, Project, Property, SiteVisit
+from hyd.services.enquiry_flow import cancel_visit, may_approve, notify_stage, open_visits, visit_out
+from hyd.services.lead_quotation import add_members, close_quoting, project_for_lead, quoting_project
 from hyd.services.site_location import SiteLocationIn, directions_url, set_location
 
 router = APIRouter(tags=["crm"])
@@ -127,8 +128,9 @@ class EnquiryIn(BaseModel):
 
 def _enquiry_out(db: Session, e: Enquiry) -> dict:
     c = db.get(Client, e.client_id)
+    quoting = quoting_project(db, e.id)
     return dump(e, client_name=c.name if c else None, client_phone=c.phone if c else None,
-                directions_url=directions_url(e))
+                directions_url=directions_url(e), quoting_project_id=quoting.id if quoting else None)
 
 
 @router.get("/enquiries")
@@ -223,6 +225,8 @@ def transition_enquiry(eid: uuid.UUID, body: TransitionIn, p: Principal = Depend
         raise Validation("Use the convert action to create a project")
     if body.to.startswith("site_visit_") or (e.status.startswith("site_visit_") and body.to == "contacted"):
         raise Validation("This stage is set by the site visit itself", code="stage_set_by_visit")
+    if body.to == "won" or body.to.startswith("quotation_"):
+        raise Validation("The lead is won when the client approves its quotation", code="stage_set_by_quotation")
     if body.to in ("lost", "cancelled") and not body.reason:
         raise Validation("A reason is required", {"reason": "required"})
     old = advance("enquiry", e, body.to)
@@ -231,6 +235,7 @@ def transition_enquiry(eid: uuid.UUID, body: TransitionIn, p: Principal = Depend
     if body.to in ("lost", "cancelled"):
         for v in open_visits(db, e.id):
             cancel_visit(db, v, p, body.reason)
+        close_quoting(db, e, p, body.reason)
     notify_stage(db, e, p, body.reason)
     audit(db, "enquiry.transition", "enquiry", e.id, actor=p, authority=authority, frm=old, to=body.to)
     db.commit()
@@ -250,22 +255,19 @@ def convert_enquiry(eid: uuid.UUID, body: ConvertIn, p: Principal = Depends(prin
     p.require("crm.manage")
     e = get_or_404(db, Enquiry, eid)
     advance("enquiry", e, "converted", "convert")
-    prop = db.get(Property, e.property_id) if e.property_id else None
-    visit = db.scalar(select(SiteVisit).where(SiteVisit.enquiry_id == e.id, SiteVisit.status == "completed")
-                      .order_by(SiteVisit.closed_at.desc()).limit(1))
-    proj = Project(code=next_number(db, "project"), title=body.title, client_id=e.client_id, property_id=e.property_id,
-                   enquiry_id=e.id, manager_user_id=body.manager_user_id or p.id,
-                   site_address=(body.site_address or e.site_address or (prop.address if prop else None)
-                                 or (visit.address if visit else None)),
-                   site_latitude=e.site_latitude, site_longitude=e.site_longitude, site_map_url=e.site_map_url,
-                   target_handover=body.target_handover)
-    db.add(proj)
-    db.flush()
+    code, manager_id = next_number(db, "project"), body.manager_user_id or p.id
+    proj = quoting_project(db, e.id)
+    if proj:  # priced and agreed already; from here on it is a project
+        advance("project", proj, "planned")
+        proj.code, proj.title, proj.manager_user_id = code, body.title, manager_id
+        proj.site_address = body.site_address or e.site_address or proj.site_address
+        proj.site_latitude, proj.site_longitude, proj.site_map_url = e.site_latitude, e.site_longitude, e.site_map_url
+        add_members(db, proj, p, {p.id, manager_id})
+    else:  # won before quotations came first
+        proj = project_for_lead(db, e, p, title=body.title, status="planned", code=code, manager_id=manager_id,
+                                site_address=body.site_address)
+    proj.target_handover = body.target_handover
     e.converted_project_id = proj.id
-    for uid in {p.id, proj.manager_user_id}:
-        db.add(ProjectMember(project_id=proj.id, user_id=uid, responsibility="management", added_by=p.id))
-    if visit:
-        carry_into_project(db, visit, proj.id)
     notify_stage(db, e, p, f"{proj.code} · {proj.title}", project_id=proj.id)
     audit(db, "enquiry.converted", "enquiry", e.id, actor=p, authority=authority, project_id=proj.id)
     db.commit()

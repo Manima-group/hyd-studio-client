@@ -55,6 +55,7 @@ from hyd.models import (
 from hyd.routers.finance import finance_summary
 from hyd.routers.quotes import client_requests
 from hyd.services.enquiry_flow import PRIORITY_RANK, TODO_VISIT, approvers, day_bounds, visit_client, visit_order, visit_out
+from hyd.services.lead_quotation import TO_QUOTE
 from hyd.services.material_requests import WAITING, request_approvers
 from hyd.services.site_location import directions_url
 
@@ -124,7 +125,7 @@ def _visits_overview(db: Session) -> dict:
 def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
     today = date.today()
     vis = visible_project_filter(db, p, Project.id)
-    projects = db.scalars(select(Project).where(vis, Project.status.not_in(["archived", "cancelled"]))
+    projects = db.scalars(select(Project).where(vis, Project.status.not_in(["archived", "cancelled", "quoting"]))
                           .order_by(Project.target_handover.nulls_last())).all()
     rows = []
     for pr in projects:
@@ -327,8 +328,8 @@ def approvals_sent(p: Principal = Depends(principal), db: Session = Depends(get_
 # Which tab of a project, and which menu item, a waiting record is found under.
 PENDING_AT: dict[str, tuple[str, str | None]] = {
     "work_update": ("planning", None), "task": ("planning", "tasks"), "survey": ("measurements", None),
-    "estimate": ("estimates", None), "design": ("design", None), "quotation": ("quotations", None),
-    "quotation_request": ("quotations", None), "change_order": ("change_orders", None),
+    "estimate": ("estimates", None), "design": ("design", None), "quotation": ("quotations", "quotations"),
+    "quotation_request": ("quotations", "quotations"), "change_order": ("change_orders", None),
     "material_request": ("materials", "materials"), "purchase_order": ("materials", "materials"),
     "bill": ("bills", "bills"), "payment": ("finance", "payments"), "payment_reversal": ("finance", "payments"),
     "attendance_exception": ("attendance", "attendance"), "publication": ("media", None),
@@ -350,6 +351,9 @@ def _own_work(db: Session, p: Principal) -> list[dict]:
               Task.assignee_id == p.id, Task.status.not_in(["verified", "submitted"])),
         *rows("material_request", MaterialRequest, lambda o: o.number, lambda o: f"/materials/requests/{o.id}",
               MaterialRequest.status == "approved", MaterialRequest.project_id.in_(held("procurement.manage"))),
+        *rows("quotation", QuotationVersion, lambda o: f"Quotation revision {o.revision}", lambda o: f"/quotations/{o.id}",
+              QuotationVersion.status == "draft", QuotationVersion.prepared_by == p.id,
+              QuotationVersion.project_id.in_(held("quote.manage"))),
         *rows("bill", ExpenseBill, _bill_label, lambda o: f"/bills/{o.id}", or_(
             and_(ExpenseBill.status == "returned", ExpenseBill.submitted_by == p.id),
             and_(ExpenseBill.status.in_(["approved", "partially_paid"]),
@@ -371,9 +375,13 @@ def _own_leads(db: Session, p: Principal) -> list[dict]:
                         .order_by(SiteVisit.scheduled_at)).all()
     out = [{"kind": "site_visit", "title": v["client_name"], "link": f"/visits/{v['id']}"}
            for v in (visit_out(db, x) for x in visits)]
-    if p.has("crm.manage"):  # new leads, visited leads to decide on, and follow-ups that are due
+    if p.has("quote.manage"):  # the visit is approved, so the quotation is next
+        out += [{"kind": "quotation_lead", "title": name, "link": f"/quotation-leads/{eid}"} for eid, name in db.execute(
+            select(Enquiry.id, Client.name).join(Client, Client.id == Enquiry.client_id)
+            .where(Enquiry.status.in_(TO_QUOTE)).order_by(Enquiry.created_at))]
+    if p.has("crm.manage"):  # new leads, won leads to start, and follow-ups that are due
         leads = db.execute(select(Enquiry.id, Client.name).join(Client, Client.id == Enquiry.client_id).where(or_(
-            Enquiry.status.in_(["new", "site_visit_completed", "won"]),
+            Enquiry.status.in_(["new", "won"]),
             and_(Enquiry.status.not_in(["converted", "lost", "cancelled"]),
                  Enquiry.next_followup_at < _today_bounds()[1]))).order_by(Enquiry.created_at))
         out += [{"kind": "enquiry", "title": name, "link": f"/enquiries/{eid}"} for eid, name in leads]
@@ -383,6 +391,7 @@ def _own_leads(db: Session, p: Principal) -> list[dict]:
 @router.get("/pending")
 def pending(p: Principal = Depends(principal), db: Session = Depends(get_db)):
     """What waits for this person, and how much of it is found under each menu item and each tab of a project.
+    ``lead`` marks what belongs to a quotation that is not a project yet.
 
     ``act`` is "check" for a decision on somebody else's work and "do" for the person's own next step. ``id`` is the
     record that carries the mark on the screens, which for a task update is its task."""
@@ -391,14 +400,15 @@ def pending(p: Principal = Depends(principal), db: Session = Depends(get_db)):
              + [i | {"act": "do"} for i in _own_work(db, p) + _own_leads(db, p)])
     menu: Counter = Counter(approvals=len(queue))
     projects: dict[str, Counter] = {}
+    quoting = {str(x) for x in db.scalars(select(Project.id).where(Project.status == "quoting"))}
     for i in items:
-        i["id"] = i["link"].rsplit("/", 1)[-1]
+        i["id"], i["lead"] = i["link"].rsplit("/", 1)[-1], str(i["project_id"]) in quoting
         if i["kind"] in PENDING_AT:
             tab, item = PENDING_AT[i["kind"]]
             projects.setdefault(str(i["project_id"]), Counter())[tab] += 1
-            menu["projects"] += 1
+            menu["projects"] += str(i["project_id"]) not in quoting
         else:
-            item = {"site_visit": "site_visits", "enquiry": "enquiries"}[i["kind"]]
+            item = {"site_visit": "site_visits", "enquiry": "enquiries", "quotation_lead": "quotations"}[i["kind"]]
         if item:
             menu[item] += 1
     return {"menu": {k: n for k, n in menu.items() if n}, "projects": projects, "items": _with_codes(db, items)}
@@ -426,7 +436,7 @@ def _period(start: date | None, end: date | None) -> tuple[date, date]:
 @report("project_status", "Project status and delay", "projects.view")
 def r_project_status(db, ids, start, end):
     today = date.today()
-    for pr in db.scalars(select(Project).where(Project.id.in_(ids)).order_by(Project.code)):
+    for pr in db.scalars(select(Project).where(Project.id.in_(ids), Project.status != "quoting").order_by(Project.code)):
         due = pr.revised_handover or pr.target_handover
         tasks = db.execute(select(func.count(), func.count().filter(Task.status == "verified"),
                                   func.count().filter(and_(Task.status != "verified",

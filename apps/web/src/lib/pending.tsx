@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { api, onChange } from "@/lib/api";
 
 export type PendingItem = {
-  id: string; act: "do" | "check"; kind: string; title: string; link: string; project_id: string | null; project_code: string | null;
+  id: string; act: "do" | "check"; kind: string; title: string; link: string; project_id: string | null; project_code: string | null; lead: boolean;
 };
 type Pending = { menu: Record<string, number>; projects: Record<string, Record<string, number>>; items: PendingItem[] };
 const NONE: Pending = { menu: {}, projects: {}, items: [] };
