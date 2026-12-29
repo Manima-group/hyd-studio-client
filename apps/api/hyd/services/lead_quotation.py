@@ -31,6 +31,7 @@ from hyd.models import (
 from hyd.services.enquiry_flow import carry_into_project, notify_stage, room_size
 
 TO_QUOTE = ("site_visit_completed", "requirements_captured", "estimate_requested")
+OPEN = ("new", "contacted", "site_visit_scheduled", "site_visit_in_progress", "site_visit_review", *TO_QUOTE)
 QUOTING = ("quotation_draft", "quotation_sent")
 WITH_CLIENT = ("issued", "correction_requested", "new_requested")
 
@@ -43,6 +44,53 @@ def quoting_project(db: Session, enquiry_id: uuid.UUID) -> Project | None:
 def last_visit(db: Session, enquiry_id: uuid.UUID) -> SiteVisit | None:
     return db.scalar(select(SiteVisit).where(SiteVisit.enquiry_id == enquiry_id, SiteVisit.status == "completed")
                      .order_by(SiteVisit.closed_at.desc()).limit(1))
+
+
+def latest_visit(db: Session, enquiry_id: uuid.UUID) -> SiteVisit | None:
+    """What is known of the site so far: the approved visit, or else the one that is planned or under way."""
+    return last_visit(db, enquiry_id) or db.scalar(
+        select(SiteVisit).where(SiteVisit.enquiry_id == enquiry_id, SiteVisit.status != "cancelled")
+        .order_by(SiteVisit.created_at.desc()).limit(1))
+
+
+def buyer_of(c: Client, address: str | None) -> dict:
+    return {"name": c.name, "address": c.billing_address or address, "gstin": c.gstin, "phone": c.phone,
+            "email": c.email}
+
+
+def follow_client(db: Session, c: Client, before: dict) -> None:
+    """Drafts keep up with the client's details. What was changed on the draft itself is left alone, and a quotation
+    that was sent stays as the client saw it."""
+    after = buyer_of(c, None)
+    for v in db.scalars(select(QuotationVersion).join(Project, Project.id == QuotationVersion.project_id)
+                        .where(Project.client_id == c.id, QuotationVersion.status == "draft")):
+        v.buyer = v.buyer | {k: after[k] for k in after if after[k] != before[k] and v.buyer.get(k) == before[k]}
+    for pr in db.scalars(select(Project).where(Project.client_id == c.id, Project.status == "quoting",
+                                               Project.title == before["name"])):
+        old, pr.title = site_label(pr), c.name
+        _relabel(db, pr, old)
+
+
+def follow_site(db: Session, e: Enquiry) -> None:
+    """The lead's quotation keeps up with the place of its site."""
+    pr = quoting_project(db, e.id)
+    if pr is None:
+        return
+    old = site_label(pr)
+    pr.site_address = e.site_address
+    pr.site_latitude, pr.site_longitude, pr.site_map_url = e.site_latitude, e.site_longitude, e.site_map_url
+    _relabel(db, pr, old)
+
+
+def site_label(pr: Project) -> str:
+    return pr.title + (f" · {pr.site_address}" if pr.site_address else "")
+
+
+def _relabel(db: Session, pr: Project, old: str) -> None:
+    for v in db.scalars(select(QuotationVersion).where(QuotationVersion.project_id == pr.id,
+                                                       QuotationVersion.status == "draft")):
+        if v.site_label == old:
+            v.site_label = site_label(pr)
 
 
 def tell_quoters(db: Session, e: Enquiry, visitor: str) -> set[uuid.UUID]:

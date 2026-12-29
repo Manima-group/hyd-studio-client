@@ -9870,6 +9870,48 @@
         ]
       }
     },
+    "/api/v1/enquiries/{eid}/quotation-details": {
+      "get": {
+        "description": "Everything recorded about a lead that its quotation is based on, read live from the enquiry and its visit.",
+        "operationId": "lead_details_api_v1_enquiries__eid__quotation_details_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lead Details",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
     "/api/v1/enquiries/{eid}/site-location": {
       "put": {
         "description": "The exact place of the lead's site. Everyone who carries out its visits gets directions to it.",
@@ -18113,7 +18155,7 @@
     },
     "/api/v1/quotations": {
       "get": {
-        "description": "Visited leads that need a quotation, and the latest revision of every quotation this person may see.",
+        "description": "Every lead that has no quotation yet, those ready for one first, and the latest revision of every quotation\nthis person may see.",
         "operationId": "all_quotations_api_v1_quotations_get",
         "responses": {
           "200": {

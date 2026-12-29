@@ -122,3 +122,44 @@ def test_a_lost_lead_takes_its_quotation_back(app, make_user):
 
 def _kinds(api):
     return [n["kind"] for n in ok(api.get("/notifications?limit=100"))["items"]]
+
+
+def test_every_enquiry_is_in_quotations_with_its_details(make_user, app):
+    from tests.test_enquiry_flow import _visited
+
+    owner, manager, visitor, accounts, designer = (make_user(r) for r in ("owner", "manager", "supervisor", "accounts", "designer"))
+    c = ok(manager.post("/clients", json={"name": "Fresh lead", "phone": "+91 00000 11111"}), 201)
+    e = ok(manager.post("/enquiries", json={"client_id": c["id"], "requirements": "2BHK", "budget_max": 900000}), 201)
+    lead = next(x for x in ok(accounts.get("/quotations"))["leads"] if x["enquiry_id"] == e["id"])
+    assert (lead["status"], lead["ready"], lead["rooms"]) == ("new", False, 0)
+    d = ok(accounts.get(f"/enquiries/{e['id']}/quotation-details"))
+    assert (d["client"]["phone"], d["requirements"], d["visit"], d["ready"]) == ("+91 00000 11111", "2BHK", None, False)
+    for who in (manager, visitor, designer):
+        assert who.get(f"/enquiries/{e['id']}/quotation-details").status_code == 403
+    assert not [i for i in ok(owner.get("/pending"))["items"] if i["id"] == e["id"] and i["kind"] == "quotation_lead"]
+
+    seen, _, _ = _visited(manager, visitor, owner)
+    d = ok(accounts.get(f"/enquiries/{seen['id']}/quotation-details"))
+    assert d["ready"] and d["visit"]["measurements"][0]["room_name"] == "Living room" and d["visit"]["photos"]
+    assert accounts.get(d["visit"]["photos"][0]["url"].removeprefix("/api/v1")).status_code == 200
+
+
+def test_a_draft_keeps_up_with_the_enquiry(make_user):
+    owner, manager, accounts, eid = _lead(make_user)
+    v = ok(owner.post(f"/enquiries/{eid}/quotation"), 201)
+    cid = ok(manager.get(f"/enquiries/{eid}"))["client_id"]
+    ok(owner.patch(f"/quotation-versions/{v['id']}", json={"buyer": v["buyer"] | {"email": "own@example.com"}}))
+    ok(manager.patch(f"/clients/{cid}", json={"name": "New name", "phone": "+91 00000 22222", "email": "c@example.com"}))
+    ok(manager.put(f"/enquiries/{eid}/site-location", json={"address": "Plot 99"}))
+    now = ok(owner.get(f"/quotation-versions/{v['id']}"))
+    assert (now["buyer"]["name"], now["buyer"]["phone"], now["buyer"]["email"]) == ("New name", "+91 00000 22222", "own@example.com")
+    assert now["site_label"] == "New name · Plot 99"
+
+    tax_id, _ = setup_tax_and_terms(owner)
+    lines = [{"group_name": "Living room", "description": d, "unit": "sq_ft", "quantity": 125, "rate": r, "tax_rate_id": tax_id}
+             for d, r in (("False ceiling", 90), ("Painting", 30))]
+    ok(owner.put(f"/quotation-versions/{v['id']}/lines", json={"lines": lines}))
+    ok(owner.post(f"/quotation-versions/{v['id']}/submit-review"))
+    sent = ok(owner.post(f"/quotation-versions/{v['id']}/issue"))
+    ok(manager.patch(f"/clients/{cid}", json={"name": "Later name"}))
+    assert ok(owner.get(f"/quotation-versions/{sent['id']}"))["buyer"]["name"] == "New name"  # as the client saw it

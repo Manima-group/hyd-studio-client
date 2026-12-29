@@ -49,17 +49,21 @@ from hyd.models import (
     TermsTemplate,
 )
 from hyd.routers.admin import org_dict
-from hyd.services.enquiry_flow import visit_counts
+from hyd.services.enquiry_flow import visit_counts, visit_out
 from hyd.services.lead_quotation import (
+    OPEN,
     TO_QUOTE,
+    buyer_of,
     follow_quotation,
-    last_visit,
+    latest_visit,
     open_quoting,
+    site_label,
     visited_rooms,
     win_lead,
 )
 from hyd.services.media import store_generated
 from hyd.services.pdf import render_quotation
+from hyd.services.site_location import directions_url
 from hyd.services.storage import get_storage
 
 router = APIRouter(tags=["quotations"])
@@ -196,8 +200,7 @@ def _seller(db: Session) -> dict:
 def _buyer(db: Session, pr: Project) -> dict:
     c = db.get(Client, pr.client_id)
     prop = db.get(Property, pr.property_id) if pr.property_id else None
-    return {"name": c.name, "address": c.billing_address or (prop.address if prop else None), "gstin": c.gstin,
-            "phone": c.phone, "email": c.email}
+    return buyer_of(c, prop.address if prop else None)
 
 
 @router.post("/projects/{pid}/quotations", status_code=201)
@@ -226,7 +229,7 @@ def _new_quotation(db: Session, pr: Project, body: QuotationIn, p: Principal, nu
         terms = t.body
     days = int(setting(db, "quote.default_validity_days") or 30)
     v = QuotationVersion(quotation_id=q.id, project_id=pr.id, revision=1, seller=_seller(db), buyer=_buyer(db, pr),
-                         site_label=pr.title + (f" · {pr.site_address}" if pr.site_address else ""),
+                         site_label=site_label(pr),
                          quote_date=date.today(), valid_until=date.today() + timedelta(days=days), terms=terms,
                          terms_template_id=body.terms_template_id, locale=body.locale, prepared_by=p.id)
     db.add(v)
@@ -254,15 +257,34 @@ def quote_lead(eid: uuid.UUID, p: Principal = Depends(principal), db: Session = 
     return version_out(db, v)
 
 
+@router.get("/enquiries/{eid}/quotation-details")
+def lead_details(eid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """Everything recorded about a lead that its quotation is based on, read live from the enquiry and its visit."""
+    p.require("quote.manage", "quote.issue")
+    e = get_or_404(db, Enquiry, eid)
+    c = db.get(Client, e.client_id)
+    v = latest_visit(db, e.id)
+    prop = db.get(Property, e.property_id) if e.property_id else None
+    return jsonable({"enquiry_id": e.id, "status": e.status, "ready": e.status in TO_QUOTE,
+                     "client": buyer_of(c, None) | {"alt_phone": c.alt_phone},
+                     "site_address": e.site_address or (prop.address if prop else None),
+                     "directions_url": directions_url(e), "requirements": e.requirements, "preferences": e.preferences,
+                     "budget_min": e.budget_min, "budget_max": e.budget_max, "source": e.source,
+                     "created_at": e.created_at, "visit": visit_out(db, v, detail=True) if v else None})
+
+
 @router.get("/quotations")
 def all_quotations(p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    """Visited leads that need a quotation, and the latest revision of every quotation this person may see."""
+    """Every lead that has no quotation yet, those ready for one first, and the latest revision of every quotation
+    this person may see."""
     p.require("quote.manage", "quote.issue")
     leads = [{"enquiry_id": e.id, "client_name": c.name, "requirements": e.requirements, "site_address": e.site_address,
-              "status": e.status, "visit_id": v.id if (v := last_visit(db, e.id)) else None,
-              "visited_at": v.closed_at if v else None, "rooms": visit_counts(db, v)[1] if v else 0}
+              "status": e.status, "ready": e.status in TO_QUOTE,
+              "rooms": visit_counts(db, v)[1] if (v := latest_visit(db, e.id)) else 0,
+              "photos": visit_counts(db, v)[0] if v else 0}
              for e, c in db.execute(select(Enquiry, Client).join(Client, Client.id == Enquiry.client_id)
-                                    .where(Enquiry.status.in_(TO_QUOTE)).order_by(Enquiry.updated_at))]
+                                    .where(Enquiry.status.in_(OPEN))
+                                    .order_by(Enquiry.status.in_(TO_QUOTE).desc(), Enquiry.created_at.desc()))]
     newest = (select(func.max(QuotationVersion.revision)).where(QuotationVersion.quotation_id == Quotation.id)
               .correlate(Quotation).scalar_subquery())
     rows = db.execute(select(QuotationVersion, Quotation, Project, Client)

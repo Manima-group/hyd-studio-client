@@ -1,9 +1,10 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, DataTable, MediaUploader, clean, useForm, type Media, type TabProps } from "@/components/project/common";
+import { LeadDetails } from "@/components/lead-details";
 import { PriceSummary, type Totals } from "@/components/price-summary";
 import { ViewButton } from "@/components/review-sheet";
 import {
@@ -44,7 +45,7 @@ type Survey = { id: string; revision: number; status: string };
 
 const toLine = (l: QLine): QLine => ({
   group_name: l.group_name ?? "General", description: l.description, specification: l.specification ?? null, brand: l.brand ?? null,
-  dimensions: l.dimensions ?? null, unit: l.unit, quantity: String(l.quantity), rate: String(l.rate), discount_percent: String(l.discount_percent ?? "0"),
+  dimensions: l.dimensions ?? null, unit: l.unit, quantity: String(Number(l.quantity)), rate: String(Number(l.rate)), discount_percent: String(Number(l.discount_percent ?? 0)),
   tax_rate_id: l.tax_rate_id ?? null, source_measurement_line_id: l.source_measurement_line_id ?? null,
   is_package: Boolean(l.is_package),
 });
@@ -99,14 +100,20 @@ function HeaderForm({ v, onDone }: { v: QVersion; onDone: () => void }) {
   );
 }
 
+/** The lines, room by room. A room can be split into as many separately priced parts as needed. */
 function LinesEditor({ v, onDone }: { v: QVersion; onDone: () => void }) {
   const { t } = useI18n();
   const taxes = useTaxRates();
   const { run, busy } = useAction();
   const [lines, setLines] = useState<QLine[]>(v.snapshot.lines.map(toLine));
-  const blank: QLine = { group_name: lines[lines.length - 1]?.group_name ?? "General", description: "", specification: null, brand: null, dimensions: null,
-    unit: "nos", quantity: "1", rate: "0", discount_percent: "0", tax_rate_id: taxes[0]?.id ?? null, source_measurement_line_id: null, is_package: false };
+  const names = useId();
+  const blank = (group: string, like?: QLine): QLine => ({ group_name: group, description: "", specification: null, brand: null, dimensions: like?.dimensions ?? null,
+    unit: like?.unit ?? "nos", quantity: like?.quantity ?? "1", rate: "0", discount_percent: "0", tax_rate_id: like ? like.tax_rate_id : (taxes[0]?.id ?? null),
+    source_measurement_line_id: null, is_package: false });
   const set = (i: number, k: keyof QLine, val: string | null) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: val } : l)));
+  // A room is a run of lines with one name.
+  const rooms: { name: string; at: number[] }[] = [];
+  lines.forEach((l, i) => { const last = rooms[rooms.length - 1]; if (last?.name === l.group_name) last.at.push(i); else rooms.push({ name: l.group_name, at: [i] }); });
   const move = (i: number, d: number) => {
     const j = i + d;
     if (j < 0 || j >= lines.length) return;
@@ -114,30 +121,48 @@ function LinesEditor({ v, onDone }: { v: QVersion; onDone: () => void }) {
     [next[i], next[j]] = [next[j], next[i]];
     setLines(next);
   };
+  const insert = (at: number, l: QLine) => setLines([...lines.slice(0, at), l, ...lines.slice(at)]);
+  const amount = (l: QLine) => Number(l.quantity) * Number(l.rate) * (1 - Number(l.discount_percent) / 100) || 0;
   return (
-    <div className="grid gap-3">
-      {lines.map((l, i) => (
-        <div key={i} className="grid grid-cols-2 gap-2 rounded-lg border border-line p-2 sm:grid-cols-6">
-          <TextField label={t("quote.group")} value={l.group_name} onChange={(e) => set(i, "group_name", e.target.value)} />
-          <TextField className="col-span-2 sm:col-span-3" label={t("common.description")} required value={l.description} onChange={(e) => set(i, "description", e.target.value)} />
-          <TextField label={t("quote.brand")} value={l.brand ?? ""} onChange={(e) => set(i, "brand", e.target.value || null)} />
-          <TextField label={t("quote.dimensions")} value={l.dimensions ?? ""} onChange={(e) => set(i, "dimensions", e.target.value || null)} />
-          <TextField label={t("common.unit")} required value={l.unit} onChange={(e) => set(i, "unit", e.target.value)} />
-          <TextField label={t("common.quantity")} type="number" min="0" step="any" required value={l.quantity} onChange={(e) => set(i, "quantity", e.target.value)} />
-          <TextField label={t("common.rate")} type="number" min="0" step="0.01" required value={l.rate} onChange={(e) => set(i, "rate", e.target.value)} />
-          <TextField label={t("quote.line_discount")} type="number" min="0" max="100" step="0.01" value={l.discount_percent} onChange={(e) => set(i, "discount_percent", e.target.value)} />
-          <SelectField label={t("common.tax")} value={l.tax_rate_id ?? ""} onChange={(e) => set(i, "tax_rate_id", e.target.value || null)} placeholder={t("common.none")}
-            options={taxes.map((x) => ({ value: x.id, label: x.name }))} />
-          <TextArea className="col-span-2 sm:col-span-4" rows={2} label={t("measure.specification")} value={l.specification ?? ""} onChange={(e) => set(i, "specification", e.target.value || null)} />
-          <div className="col-span-2 flex flex-wrap items-end gap-1.5">
-            <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => move(i, -1)} aria-label={t("common.move_up")}>↑</Button>
-            <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => move(i, 1)} aria-label={t("common.move_down")}>↓</Button>
-            <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => setLines(lines.filter((_, j) => j !== i))}>{t("common.remove")}</Button>
+    <div className="grid gap-4">
+      <p className="muted">{t("quote.parts_hint")}</p>
+      <datalist id={names}>{t("quote.part_names").split(", ").map((x) => <option key={x} value={x} />)}</datalist>
+      {rooms.map((room) => (
+        <section key={room.at[0]} aria-label={room.name} className="grid gap-2 rounded-lg border border-line p-2.5">
+          <TextField label={t("quote.group")} required value={room.name} onChange={(e) => setLines(lines.map((l, j) => (room.at.includes(j) ? { ...l, group_name: e.target.value } : l)))} />
+          {room.at.map((i) => { const l = lines[i]; return (
+            <div key={i} className="grid grid-cols-2 gap-2 border-t border-line pt-2 sm:grid-cols-6">
+              <TextField className="col-span-2 sm:col-span-3" label={t("quote.part")} list={names} required value={l.description} onChange={(e) => set(i, "description", e.target.value)} />
+              <TextField label={t("quote.dimensions")} value={l.dimensions ?? ""} onChange={(e) => set(i, "dimensions", e.target.value || null)} />
+              <TextField label={t("common.quantity")} type="number" min="0" step="any" required value={l.quantity} onChange={(e) => set(i, "quantity", e.target.value)} />
+              <TextField label={t("common.unit")} required value={l.unit} onChange={(e) => set(i, "unit", e.target.value)} />
+              <TextField label={t("common.rate")} type="number" min="0" step="0.01" required value={l.rate} onChange={(e) => set(i, "rate", e.target.value)} />
+              <TextField label={t("quote.line_discount")} type="number" min="0" max="100" step="0.01" value={l.discount_percent} onChange={(e) => set(i, "discount_percent", e.target.value)} />
+              <SelectField label={t("common.tax")} value={l.tax_rate_id ?? ""} onChange={(e) => set(i, "tax_rate_id", e.target.value || null)} placeholder={t("common.none")}
+                options={taxes.map((x) => ({ value: x.id, label: x.name }))} />
+              <TextField label={t("quote.brand")} value={l.brand ?? ""} onChange={(e) => set(i, "brand", e.target.value || null)} />
+              <TextField className="col-span-2" label={t("measure.specification")} value={l.specification ?? ""} onChange={(e) => set(i, "specification", e.target.value || null)} />
+              <div className="col-span-2 flex flex-wrap items-center gap-1.5 sm:col-span-6">
+                <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => move(i, -1)} aria-label={t("common.move_up")}>↑</Button>
+                <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => move(i, 1)} aria-label={t("common.move_down")}>↓</Button>
+                <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => setLines(lines.filter((_, j) => j !== i))}>{t("common.remove")}</Button>
+                <strong className="ml-auto text-[13px]">{inr(amount(l))}</strong>
+              </div>
+            </div>
+          ); })}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+            <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => insert(room.at[room.at.length - 1] + 1, blank(room.name, lines[room.at[0]]))}
+              aria-label={`${t("quote.add_part")}: ${room.name}`}>{t("quote.add_part")}</Button>
+            <span className="text-[13px]">{t("quote.section_total", { name: room.name })}: <strong>{inr(room.at.reduce((a, i) => a + amount(lines[i]), 0))}</strong></span>
           </div>
-        </div>
+        </section>
       ))}
       <div className={ACTIONS_ROW}>
-        <Button variant="secondary" onClick={() => setLines([...lines, blank])}>{t("common.add_line")}</Button>
+        <Button variant="secondary" onClick={() => {
+          let name = t("quote.new_room");
+          for (let n = 2; rooms.some((x) => x.name === name); n++) name = `${t("quote.new_room")} ${n}`;
+          setLines([...lines, blank(name)]);
+        }}>{t("quote.add_room")}</Button>
         <Button busy={busy} onClick={async () => {
           if (await run(() => api.put(`/quotation-versions/${v.id}/lines`, { lines, row_version: v.row_version }), t("common.saved"))) onDone();
         }}>{t("quote.save_lines")}</Button>
@@ -439,6 +464,9 @@ export function QuotationsTab({ project, reload }: TabProps) {
           </div>
         ))}
       </Panel>
+      {project.status === "quoting" && project.enquiry_id && staff ? (
+        <Panel><details open><summary className="cursor-pointer font-semibold">{t("quotations.details")}</summary><div className="mt-3"><LeadDetails enquiryId={project.enquiry_id} /></div></details></Panel>
+      ) : null}
       {current ? <VersionView key={current} vid={current} project={project} onChange={refresh} onRevised={setSel} /> : null}
       <Modal open={creating} onClose={() => setCreating(false)} title={t("quote.new")}>
         <form className="grid gap-3" onSubmit={async (e) => {

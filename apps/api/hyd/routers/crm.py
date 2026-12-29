@@ -15,7 +15,15 @@ from hyd.core.workflow import advance
 from hyd.db import get_db
 from hyd.models import Client, CommunicationLog, Enquiry, Project, Property, SiteVisit
 from hyd.services.enquiry_flow import cancel_visit, may_approve, notify_stage, open_visits, visit_out
-from hyd.services.lead_quotation import add_members, close_quoting, project_for_lead, quoting_project
+from hyd.services.lead_quotation import (
+    add_members,
+    buyer_of,
+    close_quoting,
+    follow_client,
+    follow_site,
+    project_for_lead,
+    quoting_project,
+)
 from hyd.services.site_location import SiteLocationIn, directions_url, set_location
 
 router = APIRouter(tags=["crm"])
@@ -70,8 +78,10 @@ def update_client(client_id: uuid.UUID, body: ClientIn, p: Principal = Depends(p
                   db: Session = Depends(get_db)):
     authority = p.require("crm.manage")
     c = get_or_404(db, Client, client_id)
+    before = buyer_of(c, None)
     for k, v in body.model_dump().items():
         setattr(c, k, v)
+    follow_client(db, c, before)
     audit(db, "client.updated", "client", c.id, actor=p, authority=authority)
     db.commit()
     return dump(c)
@@ -206,6 +216,7 @@ def set_enquiry_location(eid: uuid.UUID, body: SiteLocationIn, p: Principal = De
         if v.address in (None, e.site_address):  # an address typed for one visit is left alone
             v.address = body.address
     e.site_address = body.address
+    follow_site(db, e)
     audit(db, "enquiry.site_location_set", "enquiry", e.id, actor=p, authority=authority)
     db.commit()
     return _enquiry_out(db, e)

@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { LeadDetails } from "@/components/lead-details";
 import { PrepareQuotation } from "@/components/prepare-quotation";
 import { Empty, ErrorNote, Line, Loading, PageHead, Panel, SelectField, StatusTag, TextField, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -10,22 +12,25 @@ import { fmtDate, inr } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
-type Lead = { enquiry_id: string; client_name: string; requirements: string | null; site_address: string | null; visit_id: string | null; visited_at: string | null; rooms: number };
+type Lead = { enquiry_id: string; client_name: string; requirements: string | null; site_address: string | null; status: string; ready: boolean; rooms: number; photos: number };
 type Row = {
   id: string; number: string; title: string; revision: number; status: string; total: string | null; issued_at: string | null; valid_until: string | null;
   client_name: string; project_id: string; project_code: string; project_title: string; project_status: string;
 };
 
-/** Every quotation in one place: the leads whose visit is approved, then what was prepared, sent and approved. */
+/** Every enquiry with all its details, ready to be quoted once its visit is approved, then what was prepared, sent and approved. */
 export default function Quotations() {
   const { t, locale } = useI18n();
   const { can } = useSession();
+  const linked = useSearchParams().get("item"); // from a notification
+  const [picked, setPicked] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const res = useLoad((s) => api.get<{ leads: Lead[]; quotations: Row[] }>("/quotations", s), []);
   if (res.error) return <ErrorNote error={res.error} onRetry={res.reload} />;
   if (!res.data) return <Loading />;
   const { leads, quotations } = res.data;
+  const chosen = leads.find((e) => e.enquiry_id === (picked ?? linked));
   const statuses = Array.from(new Set(quotations.map((r) => r.status)));
   const shown = quotations.filter((r) => (!status || r.status === status)
     && `${r.number} ${r.title} ${r.client_name} ${r.project_title}`.toLowerCase().includes(q.trim().toLowerCase()));
@@ -33,13 +38,25 @@ export default function Quotations() {
     <>
       <PageHead title={t("nav.quotations")} subtitle={t("quotations.subtitle")} />
       {can("quote.manage") ? (
-        <Panel title={`${t("quotations.ready")} (${leads.length})`}>
-          {leads.length === 0 ? <Empty>{t("quotations.ready_none")}</Empty> : leads.map((e) => (
-            <Line key={e.enquiry_id} item={e.enquiry_id}
-              title={e.visit_id && (can("crm.manage") || can("visits.approve")) ? <Link className="hover:underline" href={`/visits/${e.visit_id}`}>{e.client_name}</Link> : e.client_name}
-              hint={[e.requirements, e.site_address, t("visits.rooms_n", { n: e.rooms }), fmtDate(e.visited_at, locale)].filter(Boolean).join(" · ")}
-              right={<PrepareQuotation enquiryId={e.enquiry_id} name={e.client_name} />} />
-          ))}
+        <Panel title={`${t("quotations.clients")} (${leads.length})`}>
+          <p className="muted mb-2">{t("quotations.clients_hint")}</p>
+          {leads.length === 0 ? <Empty>{t("quotations.no_clients")}</Empty> : <>
+            <SelectField label={t("quotations.choose_client")} value={chosen?.enquiry_id ?? ""} onChange={(e) => setPicked(e.target.value)} placeholder={t("common.choose")}
+              options={leads.map((e) => ({ value: e.enquiry_id, label: `${e.client_name} · ${e.ready ? t("quotations.ready") : t(`status.${e.status}`)}` }))} />
+            {chosen ? (
+              <section aria-label={t("quotations.details")} className="my-3 rounded-lg border border-line p-3">
+                <h3 className="mb-2 font-semibold">{chosen.client_name}</h3>
+                <LeadDetails key={chosen.enquiry_id} enquiryId={chosen.enquiry_id}
+                  action={(ready) => (ready ? <PrepareQuotation enquiryId={chosen.enquiry_id} /> : <p className="notice w-full">{t("quotations.after_visit")}</p>)} />
+              </section>
+            ) : null}
+            {leads.map((e) => (
+              <Line key={e.enquiry_id} item={e.enquiry_id}
+                title={<button type="button" className="text-left hover:underline" aria-expanded={chosen === e} onClick={() => { setPicked(chosen === e ? "" : e.enquiry_id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{e.client_name}</button>}
+                hint={[e.requirements, e.site_address, t("visits.rooms_n", { n: e.rooms }), t("visits.photos_n", { n: e.photos })].filter(Boolean).join(" · ")}
+                right={e.ready ? <PrepareQuotation enquiryId={e.enquiry_id} name={e.client_name} /> : <StatusTag status={e.status} />} />
+            ))}
+          </>}
         </Panel>
       ) : null}
       <Panel title={t("quotations.all")}>

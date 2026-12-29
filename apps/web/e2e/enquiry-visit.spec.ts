@@ -128,6 +128,10 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   const menu = page.getByRole("navigation", { name: "Main navigation" });
   await expect(menu.getByRole("link", { name: /^Quotations.*pending$/ })).toBeVisible();
   await expect(page.locator("[data-found]")).toContainText(lead);
+  const details = page.getByRole("region", { name: "Client and site details" });
+  await expect(details.getByText("Plot 7")).toBeVisible();
+  await expect(details.getByText("Living room").first()).toBeVisible();
+  await expect.poll(() => details.locator("img").first().evaluate((x: HTMLImageElement) => x.naturalWidth)).toBeGreaterThan(0);
   await shot(page, `${info.project.name}-6a-quotations`);
   await page.getByRole("button", { name: `Prepare quotation: ${lead}` }).click();
   await expect(page.getByText("This is not a project yet.")).toBeVisible();
@@ -138,9 +142,13 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await shot(page, `${info.project.name}-6b-prepared`);
   await page.getByRole("button", { name: "Edit lines" }).click();
   const box2 = page.getByRole("dialog");
+  await box2.getByRole("button", { name: "Add a part: Kitchen" }).click();
+  await box2.getByRole("region", { name: "Kitchen" }).getByLabel("Part of the work *").last().fill("False ceiling");
+  await shot(page, `${info.project.name}-6c-parts`);
   for (const rate of await box2.getByLabel(/^Rate/).all()) await rate.fill("1000");
   for (const tax of await box2.getByLabel("Tax").all()) await tax.selectOption({ index: 0 });
   await box2.getByRole("button", { name: "Save lines" }).click();
+  await expect(page.getByText("False ceiling")).toBeVisible();
   await page.getByRole("button", { name: "Submit for review" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Submit for review" }).click();
   page.on("dialog", (d) => void d.accept());
