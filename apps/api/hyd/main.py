@@ -85,9 +85,6 @@ def create_app() -> FastAPI:
             h["Cache-Control"] = "no-store"
         return response
 
-    # Added last, so it is outermost: a request waits here before it can take a thread or a connection.
-    app.add_middleware(ConcurrencyLimit, limit=settings.db_pool_size + settings.db_max_overflow)
-
     for r in (auth.router, auth.me_router, admin.router, crm.router, projects.router, surveys.router,
               estimates.router, quotes.router, finance.router, procurement.router, attendance.router, media.router,
               client_access.router, portal.router, quality.router, reports.router, public):
@@ -104,6 +101,9 @@ def create_app() -> FastAPI:
         except Exception:  # noqa: BLE001 - readiness must report, not raise
             return JSONResponse({"status": "unavailable"}, status_code=503)
         return {"status": "ready"}
+
+    # Added last, so it is outermost: a request waits here before it can take a thread or a connection.
+    app.add_middleware(ConcurrencyLimit, limit=settings.db_pool_size + settings.db_max_overflow)
 
     return app
 
