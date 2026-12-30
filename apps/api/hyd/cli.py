@@ -5,6 +5,8 @@
     hyd create-admin       create the first administrator; the operator types the password (never shipped)
     hyd dev-fixtures       synthetic, neutral sample data for development/test environments only
     hyd worker             run the background job worker
+    hyd backup-upload      store a pg_dump custom-format dump (stdin) in the backups bucket
+    hyd backup-download    write the newest backup, or --key, to stdout
 """
 
 from __future__ import annotations
@@ -205,6 +207,9 @@ def main(argv: list[str] | None = None) -> None:
     ca.add_argument("--name", required=True)
     sub.add_parser("dev-fixtures")
     sub.add_parser("worker")
+    sub.add_parser("backup-upload")
+    bd = sub.add_parser("backup-download")
+    bd.add_argument("--key", help="backup to fetch; the newest when omitted")
     args = parser.parse_args(argv)
     get_settings().require_secret()
 
@@ -220,6 +225,14 @@ def main(argv: list[str] | None = None) -> None:
         from hyd.services.jobs import run_worker
 
         run_worker()
+        return
+    if args.cmd in ("backup-upload", "backup-download"):
+        from hyd.services import backups
+
+        if args.cmd == "backup-upload":
+            print(backups.upload(sys.stdin.buffer))
+        else:
+            print(f"Restoring from {backups.download(sys.stdout.buffer, args.key)}", file=sys.stderr)
         return
     db = _db()
     try:

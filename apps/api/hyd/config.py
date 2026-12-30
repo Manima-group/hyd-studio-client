@@ -12,6 +12,9 @@ class Settings(BaseSettings):
 
     environment: Literal["development", "test", "staging", "production"] = "development"
     database_url: str = "postgresql+psycopg://hyd:hyd@localhost:5432/hyd"
+    # Connections per API process. Requests beyond pool_size + max_overflow wait their turn (see core/limits.py).
+    db_pool_size: int = Field(default=10, ge=1)
+    db_max_overflow: int = Field(default=50, ge=0)
     redis_url: str = "redis://localhost:6379/0"
     # Pepper used to HMAC session tokens, client access tokens and codes. Must be set outside source.
     secret_key: str = Field(default="", min_length=0)
@@ -38,6 +41,8 @@ class Settings(BaseSettings):
     s3_access_key: str | None = None
     s3_secret_key: str | None = None
     signed_url_seconds: int = 120
+    # Separate bucket for database backups (`hyd backup-upload`). Uses the same access key.
+    backup_bucket: str | None = None
 
     # Uploads
     upload_max_bytes: int = 15 * 1024 * 1024

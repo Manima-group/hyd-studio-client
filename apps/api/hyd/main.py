@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from hyd.config import get_settings
 from hyd.core import errors
 from hyd.core.errors import NotFound
+from hyd.core.limits import ConcurrencyLimit
 from hyd.db import get_db
 from hyd.models import MediaAsset, Organization
 from hyd.routers import (
@@ -83,6 +84,9 @@ def create_app() -> FastAPI:
         if request.url.path.startswith(f"{API_PREFIX}/") and "cache-control" not in h:
             h["Cache-Control"] = "no-store"
         return response
+
+    # Added last, so it is outermost: a request waits here before it can take a thread or a connection.
+    app.add_middleware(ConcurrencyLimit, limit=settings.db_pool_size + settings.db_max_overflow)
 
     for r in (auth.router, auth.me_router, admin.router, crm.router, projects.router, surveys.router,
               estimates.router, quotes.router, finance.router, procurement.router, attendance.router, media.router,
