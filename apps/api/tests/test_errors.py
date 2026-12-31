@@ -68,3 +68,37 @@ def test_answers_say_how_long_they_took_and_ignore_a_strange_reference(app, make
     assert "queries" in r.headers["server-timing"]
     assert r.headers["x-correlation-id"].isalnum()
     assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_several_devices_can_sign_in_at_the_same_moment(app, make_user, db):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from hyd.models import User
+
+    person = make_user("worker").user
+    with ThreadPoolExecutor(6) as pool:
+        right = list(pool.map(lambda _: Api(app).login(person.email).status_code, range(6)))
+        assert right == [200] * 6
+        wrong = list(pool.map(lambda _: Api(app).login(person.email, "wrong-password-1").status_code, range(4)))
+    assert wrong == [401] * 4
+    db.expire_all()
+    assert db.get(User, person.id).failed_logins == 4  # none was lost
+
+
+def test_a_screen_opened_after_a_pause_loads_all_its_parts(app, make_user, db):
+    """A screen asks for several things at once, and the first request after a minute also notes when the person was seen."""
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import timedelta
+
+    from sqlalchemy import update
+
+    from hyd.db import utcnow
+    from hyd.models import StaffSession
+
+    person = make_user("owner")
+    for _ in range(3):
+        db.execute(update(StaffSession).where(StaffSession.user_id == person.user.id)
+                   .values(last_seen_at=utcnow() - timedelta(minutes=5)))
+        db.commit()
+        with ThreadPoolExecutor(6) as pool:
+            assert list(pool.map(lambda _: person.get("/me").status_code, range(6))) == [200] * 6
