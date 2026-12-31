@@ -12,7 +12,7 @@ flock -n 9 || exit 0
 changed="$("$ROOT/infra/aws/configure.py")"
 if [ -n "$changed" ]; then
   echo "Settings changed; restarting with them"
-  compose up -d --no-build --wait --wait-timeout 180 api worker web caddy
+  start
 fi
 
 git -C "$ROOT" fetch -q origin "$HYD_BRANCH"
@@ -40,6 +40,6 @@ else
   echo "$new" > "$STATE/failed-release"
   echo "Update failed; going back to $old" >&2
   git -C "$ROOT" checkout -q --detach "$old"
-  HYD_RELEASE="$(git -C "$ROOT" rev-parse --short=12 HEAD)" compose up -d --no-build --wait --wait-timeout 180 api worker web caddy
+  HYD_RELEASE="$(git -C "$ROOT" rev-parse --short=12 HEAD)" start
   exit 1
 fi

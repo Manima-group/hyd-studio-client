@@ -8,7 +8,7 @@ fi
 # One image at a time, so a small server does not run out of memory.
 compose build api
 compose build web
-compose up -d --no-build --remove-orphans --wait --wait-timeout 180 postgres redis api worker web caddy
+start
 # Unused images from earlier versions, once they are a week old.
 docker image prune -af --filter until=168h > /dev/null
 compose ps
