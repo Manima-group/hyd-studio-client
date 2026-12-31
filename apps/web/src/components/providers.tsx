@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { ToastProvider } from "@/components/toast";
 import { I18nProvider } from "@/lib/i18n";
-import { isOldPage, reloadOldPage, reportError } from "@/lib/report-error";
+import { isFromApp, isOldPage, reloadOldPage, reportError } from "@/lib/report-error";
 
 export function Providers({ children }: { children: ReactNode }) {
   useEffect(() => {
@@ -13,7 +13,7 @@ export function Providers({ children }: { children: ReactNode }) {
     }
   }, []);
   useEffect(() => {
-    const failed = (e: unknown) => { if (!isOldPage(e) || !reloadOldPage()) reportError(e); };
+    const failed = (e: unknown) => { if (isOldPage(e) ? !reloadOldPage() : isFromApp(e)) reportError(e); };
     const onError = (e: ErrorEvent) => { if (e.error) failed(e.error); };
     const onRejection = (e: PromiseRejectionEvent) => failed(e.reason);
     window.addEventListener("error", onError);
