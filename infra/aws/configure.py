@@ -16,7 +16,6 @@ import boto3
 
 LAUNCH = Path(os.environ.get("HYD_LAUNCH_FILE", "/etc/hyd/launch.env"))
 TARGET = Path(os.environ.get("HYD_ENV_FILE", Path(__file__).resolve().parent / ".env"))
-SECRETS, DOMAIN = "/hyd-studio/secrets", "/hyd-studio/domain"
 
 
 def launch_settings() -> dict[str, str]:
@@ -24,12 +23,12 @@ def launch_settings() -> dict[str, str]:
     return {k: "".join(shlex.split(v)) if v.startswith('"') else v for k, v in pairs}
 
 
-def stored_secrets(ssm) -> dict[str, str]:
+def stored_secrets(ssm, name: str) -> dict[str, str]:
     try:
-        return json.loads(ssm.get_parameter(Name=SECRETS, WithDecryption=True)["Parameter"]["Value"])
+        return json.loads(ssm.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"])
     except ssm.exceptions.ParameterNotFound:
         new = {"HYD_SECRET_KEY": secrets.token_urlsafe(48), "POSTGRES_PASSWORD": secrets.token_hex(24)}
-        ssm.put_parameter(Name=SECRETS, Type="SecureString", Value=json.dumps(new), Overwrite=False)
+        ssm.put_parameter(Name=name, Type="SecureString", Value=json.dumps(new), Overwrite=False)
         return new
 
 
@@ -41,7 +40,7 @@ def shared_buffers() -> str:
 def main() -> None:
     launch = launch_settings()
     ssm = boto3.client("ssm", region_name=launch["AWS_DEFAULT_REGION"], endpoint_url=os.environ.get("HYD_SSM_ENDPOINT"))
-    domain = ssm.get_parameter(Name=DOMAIN)["Parameter"]["Value"].strip().lower()
+    domain = ssm.get_parameter(Name=launch["HYD_SETTINGS"] + "/domain")["Parameter"]["Value"].strip().lower()
     if domain == "auto":
         # sslip.io answers <address>.sslip.io with that address, which is enough for a real HTTPS certificate.
         domain = launch["HYD_PUBLIC_IP"].replace(".", "-") + ".sslip.io"
@@ -54,7 +53,7 @@ def main() -> None:
         "HYD_S3_BUCKET": launch["HYD_S3_BUCKET"],
         "HYD_BACKUP_BUCKET": launch["HYD_BACKUP_BUCKET"],
         "PG_SHARED_BUFFERS": shared_buffers(),
-        **stored_secrets(ssm),
+        **stored_secrets(ssm, launch["HYD_SETTINGS"] + "/secrets"),
     }
     # Optional extra settings, for example an error-tracking key: one NAME=value per line.
     extra = LAUNCH.with_name("extra.env")

@@ -47,6 +47,14 @@ Parameters:
     Type: String
     Default: https://github.com/Manima-group/hyd-studio-client.git
 
+Mappings:
+  # Ubuntu 24.04 for ARM, release 20261218, from Canonical's list:
+  # https://cloud-images.ubuntu.com/releases/streams/v1/com.ubuntu.cloud:released:aws.json
+  # A fixed image, because a changed one would replace the server, and its database, on a stack update. The server
+  # installs newer packages by itself. Never change this for a stack that is running.
+  Ubuntu:
+    ap-south-1: { Image: ami-0209a4f7d15e83b70 }
+
 Resources:
   Files:
     Type: AWS::S3::Bucket
@@ -97,7 +105,7 @@ Resources:
   DomainSetting:
     Type: AWS::SSM::Parameter
     Properties:
-      Name: /hyd-studio/domain
+      Name: !Sub "/${AWS::StackName}/domain"
       Type: String
       Value: !If [HasDomain, !Ref Domain, auto]
 
@@ -130,7 +138,7 @@ Resources:
                 Resource: [!GetAtt Files.Arn, !GetAtt Backups.Arn]
               - Effect: Allow
                 Action: [ssm:GetParameter, ssm:PutParameter]
-                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/hyd-studio/*"
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/*"
 
   ServerProfile:
     Type: AWS::IAM::InstanceProfile
@@ -152,55 +160,11 @@ Resources:
       Domain: vpc
       Tags: [{ Key: Project, Value: hyd-studio }]
 
-  # Looks up the newest Ubuntu image once, when the stack is created. Referring to "latest" directly would replace
-  # the server, and its database, on a later stack update.
-  ImageLookupRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal: { Service: lambda.amazonaws.com }
-            Action: sts:AssumeRole
-      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
-      Policies:
-        - PolicyName: read-image-id
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action: ssm:GetParameter
-                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/canonical/*"
-  ImageLookup:
-    Type: AWS::Lambda::Function
-    Properties:
-      Runtime: python3.13
-      Handler: index.handler
-      Timeout: 30
-      Role: !GetAtt ImageLookupRole.Arn
-      Code:
-        ZipFile: |
-          import boto3, cfnresponse
-          NAME = "/aws/service/canonical/ubuntu/server/noble/stable/current/arm64/hvm/ebs-gp3/ami-id"
-          def handler(event, context):
-              try:
-                  data = {}
-                  if event["RequestType"] != "Delete":
-                      data["ImageId"] = boto3.client("ssm").get_parameter(Name=NAME)["Parameter"]["Value"]
-                  cfnresponse.send(event, context, cfnresponse.SUCCESS, data, "ubuntu-image")
-              except Exception as e:
-                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, "ubuntu-image", reason=str(e))
-  Image:
-    Type: Custom::UbuntuImage
-    Properties:
-      ServiceToken: !GetAtt ImageLookup.Arn
-
   Server:
     Type: AWS::EC2::Instance
     DependsOn: DomainSetting
     Properties:
-      ImageId: !GetAtt Image.ImageId
+      ImageId: !FindInMap [Ubuntu, !Ref "AWS::Region", Image]
       InstanceType: !Ref InstanceType
       IamInstanceProfile: !Ref ServerProfile
       SecurityGroupIds: [!GetAtt Firewall.GroupId]
@@ -215,9 +179,11 @@ Resources:
         Fn::Base64: !Sub |
           #!/bin/bash
           exec > >(tee -a /var/log/hyd-launch.log) 2>&1
+          export HOME=/root
           mkdir -p /etc/hyd && chmod 700 /etc/hyd
           cat > /etc/hyd/launch.env <<'SETTINGS'
           AWS_DEFAULT_REGION=${AWS::Region}
+          HYD_SETTINGS=/${AWS::StackName}
           HYD_PUBLIC_IP=${Address}
           HYD_BRANCH=${Branch}
           HYD_REPOSITORY=${Repository}
