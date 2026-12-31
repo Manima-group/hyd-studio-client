@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 
 import type { Media } from "@/components/project/common";
 import { Button, ErrorNote, Loading, Modal, StatusTag, useLoad } from "@/components/ui";
+import { useCardLabels } from "@/components/ui/table";
 import { api } from "@/lib/api";
 import { fmtDate, fmtDateTime, inr, qty } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -59,6 +60,7 @@ function Attachment({ m }: { m: Media & { room_name?: string | null } }) {
 
 /** Everything that was sent, read-only. The API decides what this person may see. */
 export function ReviewSheet({ of }: { of: ReviewRef }) {
+  const table = useCardLabels();
   const { t, locale } = useI18n();
   const show = useShow();
   const res = useLoad((s) => api.get<Sheet>(`/review/${of.kind}/${of.id}`, s), [of.kind, of.id]);
@@ -81,7 +83,7 @@ export function ReviewSheet({ of }: { of: ReviewRef }) {
       </dl>
       {d.table ? (
         <div className="table-wrap">
-          <table className="data-table">
+          <table ref={table} className="data-table">
             <thead><tr>{d.table.columns.map((c) => <th key={c.key} className={NUMERIC.includes(c.type) ? "num" : ""}>{label(c.key)}</th>)}</tr></thead>
             <tbody>{d.table.rows.map((r, i) => (
               <tr key={i}>{r.map((v, j) => <td key={j} className={NUMERIC.includes(d.table!.columns[j].type) ? "num" : ""}>{show(d.table!.columns[j].type, v)}</td>)}</tr>

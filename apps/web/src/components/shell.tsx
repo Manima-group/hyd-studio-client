@@ -10,7 +10,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { usePageTitle } from "@/components/page-title";
 import { useToast } from "@/components/toast";
-import { Count, Loading } from "@/components/ui";
+import { Count, Loading, useCurrentInView } from "@/components/ui";
 import { api } from "@/lib/api";
 import { LOCALES, useI18n, type Locale } from "@/lib/i18n";
 import { flushDrafts, listDrafts } from "@/lib/offline";
@@ -97,8 +97,9 @@ function OfflineBar() {
 function Nav({ items, active }: { items: NavItem[]; active: (href: string) => boolean }) {
   const { t } = useI18n();
   const { menu } = usePending();
+  const strip = useCurrentInView<HTMLElement>("[aria-current=page]", items.find((i) => i.href !== "/" && active(i.href))?.href ?? "/");
   return (
-    <nav aria-label={t("nav.main")} className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:thin] md:grid md:gap-[3px] md:overflow-x-visible md:overflow-y-auto md:pb-0">
+    <nav ref={strip} aria-label={t("nav.main")} className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:thin] md:grid md:gap-[3px] md:overflow-x-visible md:overflow-y-auto md:pb-0">
       {items.map(({ href, key, module, icon: Icon }) => (
         <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
           className={`flex min-h-[38px] items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] whitespace-nowrap md:whitespace-normal ${active(href) ? "bg-brand font-semibold text-ink" : "text-[#d9dbd3] hover:bg-[#3d4138]"}`}>
@@ -143,7 +144,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
 
   return (
     <PendingProvider active={!me.mfa_pending}>
-    <div className="grid min-h-dvh grid-cols-1 md:grid-cols-[212px_minmax(0,1fr)]">
+    <div className="grid min-h-dvh grid-cols-1 content-start md:content-stretch md:grid-cols-[212px_minmax(0,1fr)]">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-2">{t("common.skip_to_content")}</a>
       <aside className="no-print flex min-w-0 flex-col gap-4 bg-sidebar p-3 text-[#f5f5f1] md:sticky md:top-0 md:h-dvh md:gap-5 md:px-3 md:py-5">
         <Brand />

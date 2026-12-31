@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { ReviewSheet, type ReviewRef } from "@/components/review-sheet";
 import { Button, Check, Modal, SelectField, TextArea, useAction } from "@/components/ui";
+import { useCardLabels } from "@/components/ui/table";
 import type { Project } from "@/app/(staff)/projects/page";
 import { api, uploadWithProgress } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -165,10 +166,11 @@ export function Grid({ children, cols = 2 }: { children: ReactNode; cols?: 2 | 3
 }
 
 export function DataTable({ head, rows, empty }: { head: ReactNode[]; rows: ReactNode[][]; empty?: ReactNode }) {
+  const table = useCardLabels();
   if (!rows.length && empty) return <>{empty}</>;
   return (
     <div className="table-wrap">
-      <table className="data-table">
+      <table ref={table} className="data-table">
         <thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
       </table>

@@ -20,7 +20,14 @@ Run on 2026-12-17 in the development container (Linux, Python 3.13 venv, Node 22
 | Compose file | `docker compose -f infra/docker-compose.yml --env-file <test env> config -q` | valid |
 | Backup/restore drill | see [runbooks/backup-restore.md](runbooks/backup-restore.md) | restored database matched source row counts and migration head |
 
+## Run on 2026-12-31, with the screens of the approved client demo
+
+Local run in the development container, against the production web build. Backend tests: 139 passed. Web unit tests: 24 passed. Browser tests: 40 passed, 2 skipped (desktop + Pixel 7). Lint, types, translations (1,976 keys in en, te and hi) and the sensitive-content scan passed.
+
 ## What the browser tests cover
+
+- For each of the seven roles: the menu holds exactly the pages that role should have, and each opens without an error, a refused request, untranslated text or sideways scrolling, on a desktop and a phone (`e2e/roles.spec.ts`).
+- The owner invites a person; they choose a password, a wrong one is refused, they sign in and see only their role; the link cannot be used twice; switching them off ends their access at once.
 
 - Unauthenticated visitors are redirected to sign-in.
 - Owner signs in, sees the dashboard and credit line, opens the sample project and switches workspace tabs (URL keeps the tab).

@@ -246,9 +246,21 @@ export function Count({ n, className = "" }: { n?: number; className?: string })
   );
 }
 
+/** For a strip that scrolls sideways: keeps its current item (marked by `selector`) on the screen. */
+export function useCurrentInView<T extends HTMLElement>(selector: string, current: string) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const strip = ref.current;
+    const item = strip?.querySelector<HTMLElement>(selector);
+    if (strip && item) strip.scrollLeft += item.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - item.offsetWidth) / 2;
+  }, [selector, current]);
+  return ref;
+}
+
 export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: string; count?: number }[]; active: string; onChange: (id: string) => void }) {
+  const strip = useCurrentInView<HTMLDivElement>("[aria-selected=true]", active);
   return (
-    <div role="tablist" className="no-print flex gap-0.5 overflow-x-auto border-b border-line [scrollbar-width:thin]">
+    <div ref={strip} role="tablist" className="no-print flex gap-0.5 overflow-x-auto border-b border-line [scrollbar-width:thin]">
       {tabs.map((tab) => (
         <button key={tab.id} role="tab" type="button" aria-selected={active === tab.id} onClick={() => onChange(tab.id)}
           className={`border-b-2 px-3 py-2.5 text-[12.5px] whitespace-nowrap ${active === tab.id ? "border-brand font-semibold text-ink" : "border-transparent text-muted hover:text-ink"}`}>

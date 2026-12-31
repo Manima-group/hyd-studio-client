@@ -10,7 +10,8 @@
 7. **Settings → General**: approval thresholds, quotation validity, attendance defaults, client upload limits.
 
 ## People and permissions
-- **People → Invite person**: enter email and name, choose roles, then share the one-time link shown (it is shown once). The person sets their own password.
+- **People → Invite person**: enter email and name, choose roles, then share the one-time link shown (it is shown once and works for 7 days). The person sets their own password.
+- Accounts and procurement people are put on every running project by themselves. Everyone else sees the projects you add them to.
 - One person can hold several roles. Their permissions add up. Use **Permission overrides** to grant or deny a single permission, for all projects or one project. A deny always wins.
 - Approvals that move money or verify work need a second person; nobody can approve what they recorded themselves.
 - **Sign out all devices** ends a person's sessions immediately. **Password reset link** creates a one-time link.
@@ -20,11 +21,11 @@
 1. **Enquiries → New enquiry**: add the client and what they need. The lead starts as *New*. Under **Site location**, save the exact place: paste the link from the maps app (Share, then copy link) or the coordinates, or use your phone's location when you are at the site. The visitor and, later, everyone on the project get a **Directions** button that opens the route in their maps app. Without an exact place, directions use the address. You can change it later on the enquiry or the project overview.
 2. **Schedule site visit**: choose the time, the person who will go (you, a manager, a designer or a site supervisor), the address and the priority. The visit appears on that person's dashboard and they are notified.
 3. The assigned person starts the visit, records whether the client approves measurements and photos, adds them, and submits the visit for approval. Only that person can record it. The stage moves by itself. If the client declines, the reason is recorded and the lead returns to *Contacted*, ready to reschedule or close.
-4. **Approve the visit**: you get a "Site visit to approve" notification, and it is listed under **Approvals**. Check who went, the photos, room sizes, start time and where their phone was when they pressed Start. Approve it, or send it back with what is missing. The visitor is told either way, and the lead cannot move on until you approve. Your own visit is approved by another administrator, or by a project manager if there is none. If nobody else can approve it, you can, and the audit trail records that.
-5. Choose **Mark lead as won**, or close the lead with a reason.
+4. **Approve the visit**: you get a "Site visit to approve" notification, and it is listed under **Approvals**. Check who went, the photos, room sizes, start time and where their phone was when they pressed Start. Approve it, or send it back with what is missing. The visitor is told either way, and the lead cannot move on until you approve. You can approve your own visit too, and the audit trail records that. Team members can never approve their own.
+5. **Quotations**: prepare the quotation from the approved visit and issue it. The lead is won by itself when the client approves it. You can close a lead with a reason at any stage.
 6. **Start the project**: the rooms and photos from the visit are copied into it.
 
-Administrators get a short notification at every stage, including for changes they make themselves. The person who owns the enquiry is notified too. A lead cannot be won before a site visit is approved.
+Administrators get a short notification at every stage, including for changes they make themselves. The person who owns the enquiry is notified too. A lead cannot be won before the client approves a quotation.
 
 ## Oversight
 - **Requests for materials or tools** come straight to you from the site supervisor, project manager or worker, on **Approvals** and **Materials**. Press **Check and approve**: you see the client, what it is needed for, the quantities, and how much of the same item the project already asked for. Confirm that the client's project needs it, then approve, or reject with a reason. The requester is told, and procurement is told when it is ready to order. Nothing can be ordered against a request before that.

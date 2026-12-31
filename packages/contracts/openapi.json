@@ -19423,7 +19423,7 @@
     },
     "/api/v1/site-visits": {
       "get": {
-        "description": "``status`` is one status, or ``open`` for everything still to do. Dates are days in the office time zone.",
+        "description": "``status`` is one status, ``open`` for everything not finished, or ``todo`` for what still has to be done on\nsite. Dates are days in the office time zone.",
         "operationId": "list_visits_api_v1_site_visits_get",
         "parameters": [
           {

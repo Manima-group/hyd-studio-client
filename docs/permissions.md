@@ -4,6 +4,8 @@ Generated from `apps/api/hyd/core/permissions.py` (`ROLE_PRESETS`). Roles are da
 
 Role presets are a starting point for a small team: one person can hold several roles and gets the union of their permissions in one sign-in.
 
+**The office team is on every project.** Whoever issues invoices (`invoices.manage`) or places orders (`procurement.manage`) is added as a member of each new project, and of every running project when they are given such a role, so that accounts and procurement can work without being added by hand. They are ordinary members: an administrator can remove them from a project, and they are not put back (`services/office_team.py`).
+
 | Permission | Meaning | Owner / Admin | Project Manager | Interior Designer | Site Supervisor | Worker / Contractor | Accounts | Procurement |
 |---|---|---|---|---|---|---|---|---|
 | `admin.users` | Manage people, roles, permission grants and project membership | ✓ |  |  |  |  |  |  |
@@ -23,12 +25,12 @@ Role presets are a starting point for a small team: one person can hold several 
 | `costing.view` | See internal costs, supplier rates and margins | ✓ |  |  |  |  |  |  |
 | `estimate.manage` | Prepare internal estimates | ✓ |  |  |  |  |  |  |
 | `estimate.approve` | Approve estimates and project budgets | ✓ |  |  |  |  |  |  |
-| `quote.manage` | Prepare quotation drafts and revisions | ✓ |  |  |  |  | ✓ |  |
-| `quote.issue` | Issue reviewed quotations and record offline acceptance | ✓ |  |  |  |  | ✓ |  |
+| `quote.manage` | Prepare quotation drafts and revisions | ✓ | ✓ |  |  |  | ✓ |  |
+| `quote.issue` | Issue reviewed quotations and record offline acceptance | ✓ | ✓ |  |  |  | ✓ |  |
 | `changeorder.request` | Raise change orders | ✓ | ✓ |  |  |  |  |  |
 | `changeorder.approve` | Owner approval of change orders | ✓ |  |  |  |  |  |  |
 | `tasks.manage` | Plan stages, tasks, dependencies and assignments | ✓ | ✓ |  |  |  |  |  |
-| `tasks.submit` | Submit updates on own assigned tasks | ✓ |  |  | ✓ | ✓ |  |  |
+| `tasks.submit` | Submit updates on own assigned tasks | ✓ |  | ✓ | ✓ | ✓ |  |  |
 | `tasks.verify` | Verify or return submitted task work | ✓ | ✓ |  | ✓ |  |  |  |
 | `milestones.verify` | Review milestones | ✓ | ✓ |  |  |  |  |  |
 | `reports.daily` | Submit daily site reports | ✓ | ✓ |  | ✓ |  |  |  |
@@ -42,11 +44,11 @@ Role presets are a starting point for a small team: one person can hold several 
 | `materials.approve` | Approve purchase orders; with owner approval, material requests | ✓ |  |  |  |  |  | ✓ |
 | `procurement.manage` | Manage vendors, purchase orders, deliveries and returns | ✓ |  |  |  |  |  | ✓ |
 | `stock.adjust` | Record documented stock adjustments | ✓ |  |  |  |  |  | ✓ |
-| `bills.submit` | Submit site bills | ✓ |  |  | ✓ | ✓ |  | ✓ |
+| `bills.submit` | Submit site bills | ✓ | ✓ |  | ✓ | ✓ |  | ✓ |
 | `bills.verify` | Project verification of bills (attribution) | ✓ | ✓ |  |  |  |  |  |
 | `bills.review` | Accounts review of bills | ✓ |  |  |  |  | ✓ |  |
-| `bills.approve` | Approve expenses | ✓ |  |  |  |  | ✓ |  |
-| `finance.view` | View budgets, collections and finance summaries | ✓ |  |  |  |  | ✓ |  |
+| `bills.approve` | Approve expenses | ✓ |  |  |  |  |  |  |
+| `finance.view` | View budgets, collections and finance summaries | ✓ | ✓ |  |  |  | ✓ |  |
 | `invoices.manage` | Prepare and issue client invoices | ✓ |  |  |  |  | ✓ |  |
 | `payments.record` | Record offline client payments | ✓ |  |  |  |  | ✓ |  |
 | `payments.verify` | Verify recorded payments and approve reversals | ✓ |  |  |  |  | ✓ |  |

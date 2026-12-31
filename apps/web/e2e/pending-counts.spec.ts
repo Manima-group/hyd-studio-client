@@ -24,7 +24,7 @@ test("the menu, the project and its tab show how much is pending, and follow eac
   await expect(menu.getByRole("link", { name: /^Projects.*\d+ pending$/ })).toBeVisible();
   await expect(menu.getByRole("link", { name: /^Approvals.*\d+ pending$/ })).toBeVisible();
   await expect(menu.getByRole("link", { name: "Reports" }).getByTestId("count")).toHaveCount(0);
-  const row = page.getByRole("link", { name: new RegExp(`Count flat ${tag}`) });
+  const row = page.getByRole("link", { name: new RegExp(`^Count flat ${tag}`) });
   await expect(row.getByTestId("count")).toContainText("2 pending");
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${info.project.name}-counts.png` });
 
@@ -45,7 +45,7 @@ test("the menu, the project and its tab show how much is pending, and follow eac
   const task = page.locator("[data-row]").filter({ hasText: `Fix hinges ${tag}` });
   await expect(task.getByText("To do", { exact: true })).toBeVisible();
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${info.project.name}-marked.png` });
-  await task.locator("span.muted").first().click();
+  await task.getByText("Assigned", { exact: true }).click();
   await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/);
 
   // The project says what waits in it, and each line leads to the exact record.

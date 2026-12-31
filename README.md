@@ -44,7 +44,7 @@ npm ci
 HYD_API_ORIGIN=http://localhost:8000 npm run dev
 ```
 
-`hyd dev-fixtures` creates one sample account per role (`<role>@example.com`, all with the password you supplied) and a sample project. It refuses to run unless `HYD_ENVIRONMENT` is `development` or `test`.
+`hyd dev-fixtures` creates one sample account per role (`<role>@example.com`, all with the password you supplied) and a sample project. It refuses to run unless `HYD_ENVIRONMENT` is `development` or `test`. For three full sample projects like those in the client demo, start the app and then run `python scripts/sample_data.py` with the same `HYD_DEV_PASSWORD`; it enters them through the API, and only on localhost.
 
 ## Tests and checks
 

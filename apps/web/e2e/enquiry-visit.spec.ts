@@ -25,7 +25,7 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await page.getByLabel("Phone").fill("+91 00000 33333");
   await page.getByLabel("Requirements").fill("2BHK full interiors");
   await page.getByLabel("Site address").fill("Plot 7, Sample City");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: lead });
   await expect(dialog.getByRole("button", { name: "Start the project" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Set exact location" }).click();

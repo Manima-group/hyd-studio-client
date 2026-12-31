@@ -24,7 +24,7 @@ test("a request from the project manager goes to the administrator, who checks t
   await form.getByLabel("What is it needed for?").fill("Kitchen shutters");
   await shot(site, `${info.project.name}-mat-1-request`);
   await form.getByRole("button", { name: "Submit request" }).click();
-  await expect(site.getByText("Waiting for approval").first()).toBeVisible();
+  await expect(site.getByRole("row").filter({ hasText: item }).getByText("Next: Owner / Admin")).toBeVisible();
   await expect(site.getByRole("button", { name: "Check and approve" })).toHaveCount(0);
 
   await signIn(page);
@@ -33,7 +33,7 @@ test("a request from the project manager goes to the administrator, who checks t
   await expect(page.locator("[data-found]")).toContainText(item);
   await expect(page.locator("[data-found]").getByRole("button", { name: "Check and approve" })).toBeInViewport();
   await page.goto("/materials");
-  const row = page.locator("div").filter({ hasText: item }).filter({ has: page.getByRole("button", { name: "Check and approve" }) }).last();
+  const row = page.getByRole("row").filter({ hasText: item });
   await shot(page, `${info.project.name}-mat-2-admin`);
   await row.getByRole("button", { name: "Check and approve" }).click();
   const sheet = page.getByRole("dialog");
@@ -44,7 +44,7 @@ test("a request from the project manager goes to the administrator, who checks t
   await shot(page, `${info.project.name}-mat-3-check`);
   await approve.click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.locator("div").filter({ hasText: item }).filter({ hasText: "Approved" }).first()).toBeVisible();
+  await expect(row.getByRole("link", { name: "Place order" })).toBeVisible();
 
   await site.goto("/notifications");
   await expect(site.getByText("Your request was approved").first()).toBeVisible();

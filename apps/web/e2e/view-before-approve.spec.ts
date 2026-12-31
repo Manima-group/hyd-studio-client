@@ -44,7 +44,7 @@ test("the sender and the approver both see everything before a bill or payment g
   await expect(check).toHaveCount(0);
   await site.goto("/approvals");
   await expect(site.getByRole("heading", { name: "Sent by you, waiting for a decision" })).toBeVisible();
-  await site.getByRole("button", { name: new RegExp(`^View: .*${vendor}`) }).click();
+  await site.getByRole("button", { name: new RegExp(`^View: B-${info.project.name} · Hinges`) }).click();
   await expect(check.getByText("₹4,350")).toBeVisible();
   await expect(check.getByRole("button", { name: /Approve|Verify/ })).toHaveCount(0);
   await shot(site, `${info.project.name}-view-2-sent`);
@@ -54,16 +54,16 @@ test("the sender and the approver both see everything before a bill or payment g
   await signIn(page);
   await page.goto("/approvals");
   const sheet = page.getByRole("dialog");
-  await expect(page.getByRole("button", { name: new RegExp(`^View: .*${vendor}`) })).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(`^View: B-${info.project.name} · Hinges`) })).toBeVisible();
   await shot(page, `${info.project.name}-view-3-approvals`);
-  await page.getByRole("button", { name: new RegExp(`^View: .*${vendor}`) }).click();
+  await page.getByRole("button", { name: new RegExp(`^View: B-${info.project.name} · Hinges`) }).click();
   await expect(sheet.getByText("₹4,350")).toBeVisible();
   await expect(sheet.getByRole("img")).toBeVisible();
   await expect(sheet.getByRole("link", { name: "Open to decide" })).toBeVisible();
   await shot(page, `${info.project.name}-view-4-approver`);
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
-  const payments = page.getByRole("button", { name: new RegExp(`^View: .*${paid.replace("7", "7,?")}`) });
+  const payments = page.getByRole("button", { name: `View: UPI-${info.project.name}` });
   await payments.click();
   await expect(sheet.getByRole("definition").filter({ hasText: `UPI-${info.project.name}` })).toBeVisible();
   await expect(sheet.getByText("No proof of payment is attached.")).toBeVisible();

@@ -1,17 +1,33 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { openRow, TodoTag } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 
 export type Column = string | { label: string; num: true };
 
-/** A bordered table that scrolls sideways on a phone. Rows are `Row` elements. A column marked `num` is aligned right. */
+/** Copies the column names onto the cells of a table, for the cards that rows become on a phone (see globals.css). */
+export function useCardLabels() {
+  const table = useRef<HTMLTableElement>(null);
+  useLayoutEffect(() => {
+    const names = Array.from(table.current?.tHead?.rows[0]?.cells ?? [], (c) => c.textContent ?? "");
+    for (const cell of table.current?.querySelectorAll<HTMLTableCellElement>("tbody td, tfoot td") ?? []) {
+      cell.dataset.label = cell.colSpan > 1 ? "" : names[cell.cellIndex] ?? "";
+    }
+  });
+  return table;
+}
+
+/**
+ * A bordered table. Rows are `Row` elements. A column marked `num` is aligned right. On a phone every row becomes a card with the
+ * column names beside the values, so that no button is ever off the edge of the screen.
+ */
 export function Table({ head, children, foot, label }: { head: Column[]; children: ReactNode; foot?: ReactNode; label?: string }) {
+  const table = useCardLabels();
   return (
     <div className="table-wrap" tabIndex={0} role="group" aria-label={label}>
-      <table className="data-table">
+      <table ref={table} className="data-table">
         <thead><tr>{head.map((h, i) => (typeof h === "string" ? <th key={i} scope="col">{h}</th> : <th key={i} scope="col" className="num">{h.label}</th>))}</tr></thead>
         <tbody>{children}</tbody>
         {foot ? <tfoot>{foot}</tfoot> : null}

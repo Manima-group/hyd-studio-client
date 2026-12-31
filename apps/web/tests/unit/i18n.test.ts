@@ -24,7 +24,7 @@ describe("dictionaries", () => {
 
 describe("translate", () => {
   it("fills placeholders and falls back to English", async () => {
-    expect(translate("en", "dashboard.title", { name: "Team" })).toBe("Welcome, Team");
+    expect(translate("en", "quote.revision", { n: 3 })).toBe("Revision 3");
     expect(translate("hi", "common.save")).toBe(en["common.save"]); // until it has been fetched
     await loadLocale("hi");
     expect(translate("hi", "common.save")).toBe(hi["common.save"]);
