@@ -60,7 +60,7 @@ class S3Storage:
             "s3", endpoint_url=s.s3_endpoint_url, region_name=s.s3_region,
             # Empty keys fall back to the server's own AWS role.
             aws_access_key_id=s.s3_access_key or None, aws_secret_access_key=s.s3_secret_key or None,
-            config=Config(signature_version="s3v4"),
+            config=Config(signature_version="s3v4", max_pool_connections=50),
         )
 
     def put(self, key: str, data: bytes, content_type: str) -> None:

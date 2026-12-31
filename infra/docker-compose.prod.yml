@@ -12,6 +12,7 @@ x-api: &api
   logging: *logging
   environment: &api-env
     HYD_ENVIRONMENT: production
+    HYD_RELEASE: ${HYD_RELEASE:-latest}
     HYD_SECRET_KEY: ${HYD_SECRET_KEY:?set HYD_SECRET_KEY}
     HYD_DATABASE_URL: postgresql+psycopg://hyd:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/hyd
     HYD_REDIS_URL: redis://redis:6379/0
@@ -37,7 +38,9 @@ services:
   postgres:
     image: postgres:16-alpine
     # max_connections must stay above API_PROCESSES x 60 (db_pool_size + db_max_overflow), plus the worker.
-    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=${PG_SHARED_BUFFERS:-256MB}"]
+    # Queries slower than half a second are logged, without the values in them (they can be personal data).
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=${PG_SHARED_BUFFERS:-256MB}",
+              "-c", "log_min_duration_statement=500", "-c", "log_parameter_max_length=0"]
     environment:
       POSTGRES_USER: hyd
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
