@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from hyd.core.bulk import group, load
 from hyd.core.common import (
     PageParams,
     idem_lookup,
@@ -151,14 +152,24 @@ def plan_invoice(db: Session, pr: Project, *, percent=None, amount=None, final=F
     return lines, net, tax
 
 
+def invoices_out(db: Session, rows: list[Invoice]) -> list[dict]:
+    ids = [i.id for i in rows]
+    lines = group(db, InvoiceLine.invoice_id, ids)
+    pending = dict(db.execute(select(PaymentAllocation.invoice_id, func.sum(PaymentAllocation.amount))
+                              .join(Payment, Payment.id == PaymentAllocation.payment_id)
+                              .where(PaymentAllocation.invoice_id.in_(ids), Payment.status == "pending")
+                              .group_by(PaymentAllocation.invoice_id)).all())
+    out = []
+    for inv in rows:
+        bal = inv.total - inv.paid
+        overdue = inv.status in ("issued", "partially_paid") and inv.due_date and inv.due_date < date.today() and bal > 0
+        out.append(dump(inv, lines=[dump(ln) for ln in lines[inv.id]], balance=bal, overdue=bool(overdue),
+                        pending_verification=pending.get(inv.id, Decimal(0))))
+    return out
+
+
 def invoice_out(db: Session, inv: Invoice) -> dict:
-    lines = [dump(ln) for ln in db.scalars(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id))]
-    bal = inv.total - inv.paid
-    overdue = inv.status in ("issued", "partially_paid") and inv.due_date and inv.due_date < date.today() and bal > 0
-    pending = db.scalar(select(func.coalesce(func.sum(PaymentAllocation.amount), 0))
-                        .join(Payment, Payment.id == PaymentAllocation.payment_id)
-                        .where(PaymentAllocation.invoice_id == inv.id, Payment.status == "pending"))
-    return dump(inv, lines=lines, balance=bal, overdue=bool(overdue), pending_verification=pending)
+    return invoices_out(db, [inv])[0]
 
 
 # ---------------------------------------------------------------- invoices
@@ -186,8 +197,7 @@ class InvoiceIn(BaseModel):
 @router.get("/projects/{pid}/invoices")
 def list_invoices(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     ensure_project(db, p, pid, "invoices.manage", "finance.view", "payments.record", "payments.verify")
-    return [invoice_out(db, i) for i in db.scalars(select(Invoice).where(Invoice.project_id == pid)
-                                                    .order_by(Invoice.created_at))]
+    return invoices_out(db, db.scalars(select(Invoice).where(Invoice.project_id == pid).order_by(Invoice.created_at)).all())
 
 
 @router.get("/invoices")
@@ -199,7 +209,7 @@ def all_invoices(status: str | None = None, overdue: bool = False, params: PageP
         stmt = stmt.where(Invoice.status.in_(status.split(",")))
     if overdue:
         stmt = stmt.where(Invoice.due_date < date.today(), Invoice.status.in_(["issued", "partially_paid"]))
-    return paginate(db, stmt, params, lambda i: invoice_out(db, i))
+    return paginate(db, stmt, params, bulk=lambda rows: invoices_out(db, rows))
 
 
 def _eligible(db: Session, pr: Project) -> QuotationVersion:
@@ -352,14 +362,22 @@ class PaymentIn(BaseModel):
     allocations: list[AllocationIn] = []
 
 
+def payments_out(db: Session, rows: list[Payment]) -> list[dict]:
+    ids = [x.id for x in rows]
+    allocations = group(db, PaymentAllocation.payment_id, ids)
+    invoices = load(db, Invoice, (a.invoice_id for xs in allocations.values() for a in xs))
+    receipts = group(db, Receipt.payment_id, ids)
+    out = []
+    for pay in rows:
+        allocs = [{"invoice_id": str(a.invoice_id), "invoice_number": invoices[a.invoice_id].number, "amount": str(a.amount)}
+                  for a in allocations[pay.id]]
+        out.append(dump(pay, allocations=allocs, receipt=dump(receipts[pay.id][0]) if receipts[pay.id] else None,
+                        unallocated=str(pay.amount - sum((a.amount for a in allocations[pay.id]), ZERO))))
+    return out
+
+
 def payment_out(db: Session, pay: Payment) -> dict:
-    allocs = []
-    for a in db.scalars(select(PaymentAllocation).where(PaymentAllocation.payment_id == pay.id)):
-        inv = db.get(Invoice, a.invoice_id)
-        allocs.append({"invoice_id": str(a.invoice_id), "invoice_number": inv.number, "amount": str(a.amount)})
-    receipt = db.scalar(select(Receipt).where(Receipt.payment_id == pay.id))
-    return dump(pay, allocations=allocs, receipt=dump(receipt) if receipt else None,
-                unallocated=str(pay.amount - sum((Decimal(a["amount"]) for a in allocs), ZERO)))
+    return payments_out(db, [pay])[0]
 
 
 @router.post("/projects/{pid}/payments", status_code=201)
@@ -406,8 +424,8 @@ def record_payment(pid: uuid.UUID, body: PaymentIn, p: Principal = Depends(princ
 @router.get("/projects/{pid}/payments")
 def list_payments(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     ensure_project(db, p, pid, "payments.record", "payments.verify", "finance.view")
-    return [payment_out(db, x) for x in db.scalars(select(Payment).where(Payment.project_id == pid)
-                                                    .order_by(Payment.created_at.desc()))]
+    return payments_out(db, db.scalars(select(Payment).where(Payment.project_id == pid)
+                                       .order_by(Payment.created_at.desc())).all())
 
 
 @router.get("/payments")
@@ -417,7 +435,7 @@ def all_payments(status: str | None = None, params: PageParams = Depends(page_pa
     stmt = select(Payment).where(visible_project_filter(db, p, Payment.project_id)).order_by(Payment.created_at.desc())
     if status:
         stmt = stmt.where(Payment.status.in_(status.split(",")))
-    return paginate(db, stmt, params, lambda x: payment_out(db, x))
+    return paginate(db, stmt, params, bulk=lambda rows: payments_out(db, rows))
 
 
 def _refresh_invoice(inv: Invoice) -> None:
@@ -617,10 +635,13 @@ class BillIn(BaseModel):
     notes: str | None = Field(default=None, max_length=4000)
 
 
+def bills_out(db: Session, rows: list[ExpenseBill]) -> list[dict]:
+    jobs = group(db, BillExtractionJob.bill_id, (b.id for b in rows), BillExtractionJob.created_at.desc())
+    return [dump(b, extraction=dump(jobs[b.id][0]) if jobs[b.id] else None) for b in rows]
+
+
 def bill_out(db: Session, b: ExpenseBill) -> dict:
-    job = db.scalar(select(BillExtractionJob).where(BillExtractionJob.bill_id == b.id)
-                    .order_by(BillExtractionJob.created_at.desc()))
-    return dump(b, extraction=dump(job) if job else None)
+    return bills_out(db, [b])[0]
 
 
 @router.get("/projects/{pid}/bills")
@@ -632,7 +653,7 @@ def list_bills(pid: uuid.UUID, status: str | None = None, p: Principal = Depends
         stmt = stmt.where(ExpenseBill.submitted_by == p.id)  # workers see only their own bills
     if status:
         stmt = stmt.where(ExpenseBill.status.in_(status.split(",")))
-    return [bill_out(db, b) for b in db.scalars(stmt)]
+    return bills_out(db, db.scalars(stmt).all())
 
 
 @router.get("/bills")
@@ -643,7 +664,7 @@ def bill_queue(status: str | None = None, params: PageParams = Depends(page_para
             .order_by(ExpenseBill.created_at.desc()))
     if status:
         stmt = stmt.where(ExpenseBill.status.in_(status.split(",")))
-    return paginate(db, stmt, params, lambda b: bill_out(db, b))
+    return paginate(db, stmt, params, bulk=lambda rows: bills_out(db, rows))
 
 
 def _apply_bill(db: Session, b: ExpenseBill, body: BillIn) -> None:
@@ -918,14 +939,15 @@ def finance_summary(db: Session, pid: uuid.UUID, costs: bool) -> dict:
                                                                      VendorPayment.status == "recorded"))
         # Committed = open PO value not yet covered by an approved bill linked to that PO (no double counting).
         committed = ZERO
-        for po in db.scalars(select(PurchaseOrder).where(PurchaseOrder.project_id == pid,
-                                                         PurchaseOrder.status.in_(["approved", "ordered",
-                                                                                   "partially_received", "received"]))):
-            po_value = sum((r2(ln.quantity * ln.rate) for ln in db.scalars(
-                select(PurchaseOrderLine).where(PurchaseOrderLine.po_id == po.id))), ZERO)
-            billed = s(select(func.sum(ExpenseBill.amount)).where(ExpenseBill.po_id == po.id,
-                                                                  ExpenseBill.status.in_(approved_statuses)))
-            committed += max(po_value - billed, ZERO)
+        orders = db.scalars(select(PurchaseOrder.id).where(
+            PurchaseOrder.project_id == pid,
+            PurchaseOrder.status.in_(["approved", "ordered", "partially_received", "received"]))).all()
+        po_lines = group(db, PurchaseOrderLine.po_id, orders)
+        billed = dict(db.execute(select(ExpenseBill.po_id, func.sum(ExpenseBill.amount)).where(
+            ExpenseBill.po_id.in_(orders), ExpenseBill.status.in_(approved_statuses)).group_by(ExpenseBill.po_id)).all())
+        for po_id in orders:
+            po_value = sum((r2(ln.quantity * ln.rate) for ln in po_lines[po_id]), ZERO)
+            committed += max(po_value - (billed.get(po_id) or ZERO), ZERO)
         budget = db.scalar(select(BudgetVersion).where(BudgetVersion.project_id == pid,
                                                        BudgetVersion.status == "approved"))
         budget_total = budget.total if budget else ZERO

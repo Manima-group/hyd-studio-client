@@ -1,7 +1,10 @@
 """Private media library, authorized streaming, the client publication gate and the document library."""
 
 import uuid
+from collections import OrderedDict
+from collections.abc import Callable
 from datetime import datetime
+from threading import Lock
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import Response
@@ -10,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from hyd.config import get_settings
+from hyd.core.bulk import load
 from hyd.core.common import PageParams, notify, page_params, paginate, users_with_permission
 from hyd.core.deps import Principal, audit, ensure_project, get_or_404, load_scoped, principal
 from hyd.core.errors import Forbidden, NotFound, Validation
@@ -56,26 +60,62 @@ def can_view_media(db: Session, p: Principal, m: MediaAsset) -> bool:
     return True
 
 
+def medias_out(db: Session, rows: list[MediaAsset]) -> list[dict]:
+    variants: dict[uuid.UUID, list[str]] = {m.id: [] for m in rows}
+    for mid, variant in db.execute(select(MediaDerivative.media_id, MediaDerivative.variant).where(
+            MediaDerivative.media_id.in_(variants)).order_by(MediaDerivative.variant)):
+        variants[mid].append(variant)
+    return [dump(m, variants=variants[m.id], url=f"/api/v1/media/{m.id}/file",
+                 thumb_url=f"/api/v1/media/{m.id}/file?variant=thumb" if "thumb" in variants[m.id] else None)
+            for m in rows]
+
+
 def media_out(db: Session, m: MediaAsset) -> dict:
-    variants = sorted(d.variant for d in db.scalars(select(MediaDerivative).where(MediaDerivative.media_id == m.id)))
-    return dump(m, variants=variants, url=f"/api/v1/media/{m.id}/file",
-                thumb_url=f"/api/v1/media/{m.id}/file?variant=thumb" if "thumb" in variants else None)
+    return medias_out(db, [m])[0]
+
+
+class SmallFiles:
+    """The thumbnails asked for last, kept in memory: a gallery needs dozens at once, each a trip to the file storage."""
+
+    def __init__(self, total: int = 24 * 1024 * 1024, each: int = 64 * 1024):
+        self.total, self.each, self.used = total, each, 0
+        self.files: OrderedDict[str, bytes] = OrderedDict()
+        self.lock = Lock()
+
+    def get(self, key: str, read: Callable[[], bytes]) -> bytes:
+        with self.lock:
+            if key in self.files:
+                self.files.move_to_end(key)
+                return self.files[key]
+        data = read()
+        if len(data) <= self.each:
+            with self.lock:
+                if key not in self.files:
+                    self.files[key] = data
+                    self.used += len(data)
+                while self.used > self.total:
+                    self.used -= len(self.files.popitem(last=False)[1])
+        return data
+
+
+_small_files = SmallFiles()
 
 
 def stream_media(db: Session, m: MediaAsset, variant: str | None, download: bool = False) -> Response:
     if m.status == "quarantined":
         raise Validation("This file is quarantined pending a security review", code="media_quarantined")
-    key, mime, name = m.storage_key, m.mime, m.original_name or f"{m.id}"
+    key, mime, name, keep = m.storage_key, m.mime, m.original_name or f"{m.id}", 300
     if variant in ("web", "thumb"):
         d = db.scalar(select(MediaDerivative).where(MediaDerivative.media_id == m.id,
                                                     MediaDerivative.variant == variant))
         if d is not None:
-            key, mime = d.storage_key, d.mime
-    data = get_storage().get(key)
+            key, mime, keep = d.storage_key, d.mime, 86_400  # a smaller copy never changes
+    db.close()  # reading the file can take a while; the connection is free for others in the meantime
+    data = _small_files.get(key, lambda: get_storage().get(key))
     disp = "attachment" if download else "inline"
     safe_name = "".join(c for c in name if c.isalnum() or c in "._- ")[:120] or "file"
     return Response(data, media_type=mime, headers={
-        "Content-Disposition": f'{disp}; filename="{safe_name}"', "Cache-Control": "private, max-age=300",
+        "Content-Disposition": f'{disp}; filename="{safe_name}"', "Cache-Control": f"private, max-age={keep}",
         "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox"})
 
 
@@ -123,9 +163,10 @@ def list_media(pid: uuid.UUID, kind: str | None = None, room_id: uuid.UUID | Non
         stmt = stmt.where(MediaAsset.room_id == room_id)
     if stage_id:
         stmt = stmt.where(MediaAsset.stage_id == stage_id)
-    out = paginate(db, stmt, params, lambda m: media_out(db, m))
+    out = paginate(db, stmt, params, bulk=lambda rows: medias_out(db, rows))
     published = set(db.scalars(select(Publication.media_id).where(Publication.project_id == pid,
-                                                                  Publication.status == "published")))
+                                                                  Publication.status == "published",
+                                                                  Publication.media_id.in_([i["id"] for i in out["items"]]))))
     for item in out["items"]:
         item["client_visible"] = uuid.UUID(item["id"]) in published
     return out
@@ -216,8 +257,9 @@ def list_publications(pid: uuid.UUID, status: str | None = None, p: Principal = 
     stmt = select(Publication).where(Publication.project_id == pid).order_by(Publication.created_at.desc())
     if status:
         stmt = stmt.where(Publication.status == status)
-    return [dump(x, media=media_out(db, db.get(MediaAsset, x.media_id)) if x.media_id else None)
-            for x in db.scalars(stmt)]
+    rows = db.scalars(stmt.limit(300)).all()
+    files = {m["id"]: m for m in medias_out(db, list(load(db, MediaAsset, (x.media_id for x in rows)).values()))}
+    return [dump(x, media=files.get(str(x.media_id))) for x in rows]
 
 
 class PublishDecision(BaseModel):
@@ -286,7 +328,8 @@ def list_documents(pid: uuid.UUID, include_history: bool = False, p: Principal =
     if not include_history:
         replaced = {d.previous_id for d in rows if d.previous_id}
         rows = [d for d in rows if d.id not in replaced]
-    return [dump(d, media=media_out(db, db.get(MediaAsset, d.media_id))) for d in rows]
+    files = {m["id"]: m for m in medias_out(db, list(load(db, MediaAsset, (d.media_id for d in rows)).values()))}
+    return [dump(d, media=files[str(d.media_id)]) for d in rows]
 
 
 @router.post("/projects/{pid}/documents", status_code=201)

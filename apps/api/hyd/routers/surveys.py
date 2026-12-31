@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from hyd.core.bulk import group
 from hyd.core.deps import Principal, audit, ensure_project, load_scoped, principal
 from hyd.core.errors import Validation
 from hyd.core.money import r2
@@ -73,19 +74,21 @@ def _compute(body: LineIn):
         raise Validation("Measurement is incomplete or invalid", {e.field: str(e)}, code="invalid_measurement") from e
 
 
+def lines_out(db: Session, lines: list[MeasurementLine], costs: bool) -> list[dict]:
+    segs = group(db, MeasurementSegment.line_id, (ln.id for ln in lines), MeasurementSegment.created_at)
+    return [dump(ln, include_costs=costs, segments=[dump(s) for s in segs[ln.id]],
+                 measured_area_sqm=str(sqft_to_sqm(ln.measured_area_sqft).quantize(Decimal("0.0001")))
+                 if ln.measured_area_sqft is not None else None) for ln in lines]
+
+
 def line_out(db: Session, ln: MeasurementLine, costs: bool) -> dict:
-    segs = [dump(s) for s in db.scalars(select(MeasurementSegment).where(MeasurementSegment.line_id == ln.id)
-                                         .order_by(MeasurementSegment.created_at))]
-    return dump(ln, include_costs=costs, segments=segs,
-                measured_area_sqm=str(sqft_to_sqm(ln.measured_area_sqft).quantize(Decimal("0.0001")))
-                if ln.measured_area_sqft is not None else None)
+    return lines_out(db, [ln], costs)[0]
 
 
 def survey_out(db: Session, s: SurveyRevision, p: Principal) -> dict:
     costs = p.has("costing.view", s.project_id)
-    lines = [line_out(db, ln, costs) for ln in db.scalars(
-        select(MeasurementLine).where(MeasurementLine.survey_id == s.id).order_by(MeasurementLine.sort,
-                                                                                  MeasurementLine.room_name))]
+    lines = lines_out(db, db.scalars(select(MeasurementLine).where(MeasurementLine.survey_id == s.id)
+                                     .order_by(MeasurementLine.sort, MeasurementLine.room_name)).all(), costs)
     visitor = db.get(User, s.site_visitor_id) if s.site_visitor_id else None
     return dump(s, lines=lines, summary=summarize(lines), site_visitor_name=visitor.display_name if visitor else None)
 

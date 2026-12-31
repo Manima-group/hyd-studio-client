@@ -9,8 +9,9 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from hyd.core.common import DEFAULT_SETTINGS, PageParams, page_params, paginate
-from hyd.core.deps import Principal, audit, effective_permissions, get_or_404, principal
+from hyd.core.bulk import names_of
+from hyd.core.common import DEFAULT_SETTINGS, PageParams, like, page_params, paginate
+from hyd.core.deps import Principal, audit, effective_permissions, get_or_404, permissions_of, principal
 from hyd.core.errors import Conflict, Forbidden, Validation
 from hyd.core.permissions import MODULES, PERMISSIONS
 from hyd.core.security import new_token, token_hash
@@ -46,10 +47,14 @@ def _bump(user: User) -> None:
     user.permission_version += 1
 
 
+def _users_out(db: Session, users: list[User]) -> list[dict]:
+    held = permissions_of(db, users)
+    return [dump(u, exclude={"failed_logins"}, roles=held[u.id][1], permissions=sorted(held[u.id][0]),
+                 has_password=bool(u.password_hash), invite_pending=bool(u.invite_token_hash)) for u in users]
+
+
 def _user_out(db: Session, u: User) -> dict:
-    perms, grants, denies, roles = effective_permissions(db, u)
-    return dump(u, exclude={"failed_logins"}, roles=roles, permissions=sorted(perms),
-                has_password=bool(u.password_hash), invite_pending=bool(u.invite_token_hash))
+    return _users_out(db, [u])[0]
 
 
 # ---------------------------------------------------------------- users
@@ -60,13 +65,13 @@ def list_users(q: str | None = None, active: bool | None = None, params: PagePar
         raise Forbidden()
     stmt = select(User).order_by(User.display_name)
     if q:
-        stmt = stmt.where(or_(User.display_name.ilike(f"%{q}%"), User.email.ilike(f"%{q}%")))
+        stmt = stmt.where(or_(User.display_name.ilike(like(q)), User.email.ilike(like(q))))
     if active is not None:
         stmt = stmt.where(User.is_active.is_(active))
     if not p.has("admin.users"):  # planners see a minimal directory for assignment
         return paginate(db, stmt.where(User.is_active.is_(True)), params,
                         lambda u: {"id": str(u.id), "display_name": u.display_name, "trade": u.trade})
-    return paginate(db, stmt, params, lambda u: _user_out(db, u))
+    return paginate(db, stmt, params, bulk=lambda rows: _users_out(db, rows))
 
 
 class UserIn(BaseModel):
@@ -695,8 +700,12 @@ def audit_log(resource_type: str | None = None, project_id: uuid.UUID | None = N
         stmt = stmt.where(AuditEvent.project_id == project_id)
     if action:
         stmt = stmt.where(AuditEvent.action.ilike(f"{action}%"))
-    names = {u.id: u.display_name for u in db.scalars(select(User))}
-    return paginate(db, stmt, params, lambda e: dump(e, actor_name=names.get(e.actor_user_id)))
+
+    def out(rows):
+        names = names_of(db, (e.actor_user_id for e in rows))
+        return [dump(e, actor_name=names.get(e.actor_user_id)) for e in rows]
+
+    return paginate(db, stmt, params, bulk=out)
 
 
 @router.get("/notifications")

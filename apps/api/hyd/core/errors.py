@@ -4,8 +4,6 @@ The web client renders the localized message from ``message_key``; raw exception
 """
 
 import logging
-import uuid
-from contextvars import ContextVar
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,8 +11,9 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 
+from hyd.core.observe import correlation_id
+
 log = logging.getLogger("hyd")
-correlation_id: ContextVar[str] = ContextVar("correlation_id", default="-")
 
 
 class AppError(Exception):
@@ -84,19 +83,6 @@ def _body(code: str, message: str, fields: dict | None = None) -> dict:
 
 
 def install(app: FastAPI) -> None:
-    @app.middleware("http")
-    async def _correlation(request: Request, call_next):
-        cid = request.headers.get("x-correlation-id")
-        if not cid or len(cid) > 64 or not all(c.isalnum() or c == "-" for c in cid):
-            cid = uuid.uuid4().hex
-        token = correlation_id.set(cid)
-        try:
-            response = await call_next(request)
-        finally:
-            correlation_id.reset(token)
-        response.headers["x-correlation-id"] = cid
-        return response
-
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError):
         return JSONResponse(_body(exc.code, exc.message, exc.fields), status_code=exc.status)
@@ -118,7 +104,7 @@ def install(app: FastAPI) -> None:
         log.warning("integrity_error", extra={"constraint": getattr(exc.orig, "diag", None) and exc.orig.diag.constraint_name})
         return JSONResponse(_body("integrity_conflict", "This change conflicts with an existing record"), status_code=409)
 
-    @app.exception_handler(Exception)
-    async def _unhandled(_: Request, exc: Exception):
-        log.exception("unhandled_error", exc_info=exc)
-        return JSONResponse(_body("internal_error", "Something went wrong. Try again."), status_code=500)
+
+def internal_error() -> JSONResponse:
+    """What a person gets for an unexpected error. The details are in the log and in the list of errors."""
+    return JSONResponse(_body("internal_error", "Something went wrong. Try again."), status_code=500)

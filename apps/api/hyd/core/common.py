@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from hyd.config import get_settings
+from hyd.core.bulk import memo_active, once
 from hyd.db import utcnow
 from hyd.models import DocumentSequence, IdempotencyRecord, Notification, Setting
 
@@ -75,26 +76,38 @@ def notify(db: Session, user_ids, kind: str, title: str, *, body: str | None = N
 
 
 def users_with_permission(db: Session, perm: str, project_id: uuid.UUID | None = None) -> list[uuid.UUID]:
-    from hyd.models import PermissionOverride, ProjectMember, RolePermission, User, UserRole
+    from hyd.models import PermissionOverride, RolePermission, User, UserRole
 
-    q = (
-        select(User.id).join(UserRole, UserRole.user_id == User.id)
-        .join(RolePermission, RolePermission.role_id == UserRole.role_id)
-        .where(UserRole.revoked_at.is_(None), RolePermission.permission == perm, User.is_active.is_(True))
-    )
-    ids = set(db.scalars(q))
-    ids |= set(db.scalars(select(PermissionOverride.user_id).where(
-        PermissionOverride.permission == perm, PermissionOverride.effect == "grant",
-        PermissionOverride.revoked_at.is_(None))))
+    def by_role(key: str, *where) -> set[uuid.UUID]:
+        return set(db.scalars(select(User.id).join(UserRole, UserRole.user_id == User.id)
+                              .join(RolePermission, RolePermission.role_id == UserRole.role_id)
+                              .where(UserRole.revoked_at.is_(None), RolePermission.permission == key, *where)))
+
+    def holders() -> set[uuid.UUID]:
+        return by_role(perm, User.is_active.is_(True)) | set(db.scalars(select(PermissionOverride.user_id).where(
+            PermissionOverride.permission == perm, PermissionOverride.effect == "grant",
+            PermissionOverride.revoked_at.is_(None))))
+
+    ids = once(db, ("holders", perm), holders)
     if project_id is not None:
-        all_ids = set(db.scalars(
-            select(User.id).join(UserRole, UserRole.user_id == User.id)
-            .join(RolePermission, RolePermission.role_id == UserRole.role_id)
-            .where(UserRole.revoked_at.is_(None), RolePermission.permission == "projects.all")))
-        members = set(db.scalars(select(ProjectMember.user_id).where(
-            ProjectMember.project_id == project_id, ProjectMember.removed_at.is_(None))))
-        ids &= all_ids | members
+        ids = ids & (once(db, "sees_all", lambda: by_role("projects.all")) | _members(db, project_id))
     return sorted(ids)
+
+
+def _members(db: Session, project_id: uuid.UUID) -> set[uuid.UUID]:
+    from hyd.models import ProjectMember
+
+    stmt = select(ProjectMember.project_id, ProjectMember.user_id).where(ProjectMember.removed_at.is_(None))
+    if not memo_active(db):
+        return {u for _, u in db.execute(stmt.where(ProjectMember.project_id == project_id))}
+
+    def everyone() -> dict[uuid.UUID, set[uuid.UUID]]:
+        out: dict[uuid.UUID, set[uuid.UUID]] = {}
+        for pid, uid in db.execute(stmt):
+            out.setdefault(pid, set()).add(uid)
+        return out
+
+    return once(db, "members", everyone).get(project_id, set())
 
 
 class PageParams(BaseModel):
@@ -106,7 +119,15 @@ def page_params(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=
     return PageParams(limit=limit, offset=offset)
 
 
-def paginate(db: Session, stmt, params: PageParams, serialize) -> dict:
-    total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery()))
+def like(text: str) -> str:
+    """A "contains" pattern for ILIKE in which the person's own % and _ are ordinary characters."""
+    return "%" + text.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def paginate(db: Session, stmt, params: PageParams, serialize=None, *, bulk=None) -> dict:
+    """One page of ``stmt`` and the total. ``bulk`` turns the list of rows into the list of items, so that it can read
+    what belongs to them in one query; ``serialize`` is for rows that need nothing else."""
+    total = db.scalar(stmt.with_only_columns(func.count(), maintain_column_froms=True).order_by(None))
     rows = db.scalars(stmt.limit(params.limit).offset(params.offset)).all()
-    return {"items": [serialize(r) for r in rows], "total": total, "limit": params.limit, "offset": params.offset}
+    return {"items": bulk(rows) if bulk else [serialize(r) for r in rows], "total": total, "limit": params.limit,
+            "offset": params.offset}

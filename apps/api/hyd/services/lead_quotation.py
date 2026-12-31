@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import case, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from hyd.core.common import next_number, notify, users_with_permission
@@ -51,6 +52,17 @@ def latest_visit(db: Session, enquiry_id: uuid.UUID) -> SiteVisit | None:
     return last_visit(db, enquiry_id) or db.scalar(
         select(SiteVisit).where(SiteVisit.enquiry_id == enquiry_id, SiteVisit.status != "cancelled")
         .order_by(SiteVisit.created_at.desc()).limit(1))
+
+
+def latest_visits(db: Session, enquiry_ids: list[uuid.UUID]) -> dict[uuid.UUID, SiteVisit]:
+    """``latest_visit`` for many leads in one query. Leads without a visit are left out."""
+    rows = db.scalars(
+        select(SiteVisit).where(SiteVisit.enquiry_id.in_(enquiry_ids), SiteVisit.status != "cancelled")
+        .ext(distinct_on(SiteVisit.enquiry_id))
+        .order_by(SiteVisit.enquiry_id, (SiteVisit.status == "completed").desc(),
+                  case((SiteVisit.status == "completed", SiteVisit.closed_at)).desc().nulls_last(),
+                  SiteVisit.created_at.desc()))
+    return {v.enquiry_id: v for v in rows}
 
 
 def buyer_of(c: Client, address: str | None) -> dict:

@@ -9,8 +9,18 @@ from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_val
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from hyd.core.common import notify
-from hyd.core.deps import Principal, audit, effective_permissions, ensure_project, get_or_404, member_project_ids, principal
+from hyd.core.bulk import read_memo
+from hyd.core.common import PageParams, notify, page_params, paginate
+from hyd.core.deps import (
+    Principal,
+    audit,
+    effective_permissions,
+    ensure_project,
+    get_or_404,
+    member_project_ids,
+    permissions_of,
+    principal,
+)
 from hyd.core.errors import Conflict, Forbidden, NotFound, Validation
 from hyd.core.units import FT_PER_M, Segment, measure
 from hyd.core.workflow import advance
@@ -33,6 +43,7 @@ from hyd.services.enquiry_flow import (
     visit_counts,
     visit_order,
     visit_out,
+    visits_out,
     when_text,
 )
 from hyd.services.lead_quotation import tell_quoters
@@ -103,12 +114,10 @@ def list_assignees(day: date | None = None, p: Principal = Depends(principal), d
     busy = dict(db.execute(select(SiteVisit.assigned_user_id, func.count()).where(
         SiteVisit.status.in_(OPEN_VISIT), SiteVisit.scheduled_at >= start, SiteVisit.scheduled_at < end)
         .group_by(SiteVisit.assigned_user_id)).all())
-    out = []
-    for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.display_name)):
-        perms, _, _, roles = effective_permissions(db, u)
-        if perms & VISITOR_PERMISSIONS:
-            out.append({"id": str(u.id), "display_name": u.display_name, "roles": roles, "visits_that_day": busy.get(u.id, 0)})
-    return out
+    users = db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.display_name)).all()
+    held = permissions_of(db, users)
+    return [{"id": str(u.id), "display_name": u.display_name, "roles": held[u.id][1], "visits_that_day": busy.get(u.id, 0)}
+            for u in users if held[u.id][0] & VISITOR_PERMISSIONS]
 
 
 @router.post("/site-visits", status_code=201)
@@ -146,7 +155,7 @@ def schedule_visit(body: VisitIn, p: Principal = Depends(principal), db: Session
 
 @router.get("/site-visits")
 def list_visits(start: date | None = None, end: date | None = None, status: str | None = None, mine: bool = False,
-                p: Principal = Depends(principal), db: Session = Depends(get_db)):
+                params: PageParams = Depends(page_params), p: Principal = Depends(principal), db: Session = Depends(get_db)):
     """``status`` is one status, or ``open`` for everything still to do. Dates are days in the office time zone."""
     stmt = select(SiteVisit)
     visible = [SiteVisit.assigned_user_id == p.id]
@@ -167,8 +176,13 @@ def list_visits(start: date | None = None, end: date | None = None, status: str 
         stmt = stmt.where(SiteVisit.status == status)
     day = func.date(func.timezone(str(day_bounds()[0].tzinfo), SiteVisit.scheduled_at))
     past = status not in (None, "open", *OPEN_VISIT)
-    stmt = stmt.order_by(day.desc() if past else day, *visit_order())
-    return [visit_out(db, v) | {"can_approve": may_approve(db, p.id, v)} for v in db.scalars(stmt.limit(300))]
+    stmt = stmt.order_by(day.desc() if past else day, *visit_order(), SiteVisit.id)
+
+    def out(rows):
+        with read_memo(db):
+            return [o | {"can_approve": may_approve(db, p.id, v)} for v, o in zip(rows, visits_out(db, rows), strict=True)]
+
+    return paginate(db, stmt, params, bulk=out)
 
 
 @router.get("/site-visits/{vid}")
@@ -417,7 +431,7 @@ class SubmitIn(BaseModel):
 def submit_visit(vid: uuid.UUID, body: SubmitIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     """The visitor reports the visit as done. It counts, and the lead moves on, only once it is approved."""
     v = _load_on_site(db, p, vid)
-    photos, rooms = visit_counts(db, v)
+    photos, rooms = visit_counts(db, [v])[v.id]
     if not photos or not rooms:
         raise Validation("Add at least one photo and one room measurement before submitting the visit",
                          code="visit_incomplete")

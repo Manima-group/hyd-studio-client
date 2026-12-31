@@ -11,7 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from hyd.config import get_settings
-from hyd.core.errors import Forbidden, NotFound, Unauthenticated, correlation_id
+from hyd.core.errors import Forbidden, NotFound, Unauthenticated
+from hyd.core.observe import correlation_id, current
 from hyd.core.security import constant_eq, token_hash
 from hyd.db import get_db, utcnow
 from hyd.models import (
@@ -87,6 +88,27 @@ def effective_permissions(db: Session, user: User) -> tuple[set[str], dict, dict
     return perms, grants, denies, roles
 
 
+def permissions_of(db: Session, users: list[User]) -> dict[uuid.UUID, tuple[set[str], list[str]]]:
+    """Permissions that hold everywhere, and roles, for a list of people: as ``effective_permissions``, in two queries."""
+    ids = [u.id for u in users]
+    perms: dict[uuid.UUID, set[str]] = {i: set() for i in ids}
+    roles: dict[uuid.UUID, set[str]] = {i: set() for i in ids}
+    for uid, key, perm in db.execute(
+        select(UserRole.user_id, Role.key, RolePermission.permission).join(Role, Role.id == UserRole.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id, isouter=True)
+        .where(UserRole.user_id.in_(ids), UserRole.revoked_at.is_(None))
+    ):
+        roles[uid].add(key)
+        if perm:
+            perms[uid].add(perm)
+    overrides = db.scalars(select(PermissionOverride).where(
+        PermissionOverride.user_id.in_(ids), PermissionOverride.revoked_at.is_(None),
+        PermissionOverride.project_id.is_(None)).order_by(PermissionOverride.effect.desc()))
+    for o in overrides:  # grants before denies, because a deny wins
+        (perms[o.user_id].add if o.effect == "grant" else perms[o.user_id].discard)(o.permission)
+    return {i: (perms[i], sorted(roles[i])) for i in ids}
+
+
 def support_window_ok(db: Session, user: User) -> bool:
     rows = db.scalars(select(SupportAccess).where(SupportAccess.user_id == user.id)).all()
     if not rows:
@@ -110,6 +132,8 @@ def _load_session(request: Request, db: Session) -> tuple[StaffSession, User]:
     user = db.get(User, sess.user_id)
     if user is None or not user.is_active or not support_window_ok(db, user):
         raise Unauthenticated()
+    if (trace := current.get()) is not None:
+        trace.user_id = user.id
     if request.method not in SAFE_METHODS:
         header = request.headers.get("x-csrf-token", "")
         if not constant_eq(header, sess.csrf_token):

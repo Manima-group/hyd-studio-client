@@ -7,14 +7,15 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from hyd.core.common import PageParams, next_number, page_params, paginate
+from hyd.core.bulk import load, read_memo
+from hyd.core.common import PageParams, like, next_number, page_params, paginate
 from hyd.core.deps import Principal, audit, get_or_404, principal
 from hyd.core.errors import Validation
 from hyd.core.serialize import dump
 from hyd.core.workflow import advance
 from hyd.db import get_db
 from hyd.models import Client, CommunicationLog, Enquiry, Project, Property, SiteVisit
-from hyd.services.enquiry_flow import cancel_visit, may_approve, notify_stage, open_visits, visit_out
+from hyd.services.enquiry_flow import cancel_visit, may_approve, notify_stage, open_visits, visits_out
 from hyd.services.lead_quotation import (
     add_members,
     buyer_of,
@@ -46,7 +47,7 @@ def list_clients(q: str | None = None, params: PageParams = Depends(page_params)
     p.require("crm.manage")
     stmt = select(Client).order_by(Client.name)
     if q:
-        stmt = stmt.where(or_(Client.name.ilike(f"%{q}%"), Client.phone.ilike(f"%{q}%"), Client.email.ilike(f"%{q}%")))
+        stmt = stmt.where(or_(Client.name.ilike(like(q)), Client.phone.ilike(like(q)), Client.email.ilike(like(q))))
     return paginate(db, stmt, params, dump)
 
 
@@ -136,11 +137,18 @@ class EnquiryIn(BaseModel):
     site_location: str | None = Field(default=None, max_length=2000)
 
 
+def _enquiries_out(db: Session, rows: list[Enquiry]) -> list[dict]:
+    clients = load(db, Client, (e.client_id for e in rows))
+    quoting = {}
+    for pr in db.scalars(select(Project).where(Project.enquiry_id.in_([e.id for e in rows]), Project.status == "quoting")
+                         .order_by(Project.created_at)):  # the newest one wins
+        quoting[pr.enquiry_id] = pr.id
+    return [dump(e, client_name=clients[e.client_id].name, client_phone=clients[e.client_id].phone,
+                 directions_url=directions_url(e), quoting_project_id=quoting.get(e.id)) for e in rows]
+
+
 def _enquiry_out(db: Session, e: Enquiry) -> dict:
-    c = db.get(Client, e.client_id)
-    quoting = quoting_project(db, e.id)
-    return dump(e, client_name=c.name if c else None, client_phone=c.phone if c else None,
-                directions_url=directions_url(e), quoting_project_id=quoting.id if quoting else None)
+    return _enquiries_out(db, [e])[0]
 
 
 @router.get("/enquiries")
@@ -151,8 +159,8 @@ def list_enquiries(status: str | None = None, q: str | None = None, params: Page
     if status:
         stmt = stmt.where(Enquiry.status == status)
     if q:
-        stmt = stmt.where(or_(Client.name.ilike(f"%{q}%"), Enquiry.requirements.ilike(f"%{q}%")))
-    return paginate(db, stmt, params, lambda e: _enquiry_out(db, e))
+        stmt = stmt.where(or_(Client.name.ilike(like(q)), Client.phone.ilike(like(q)), Enquiry.requirements.ilike(like(q))))
+    return paginate(db, stmt, params, bulk=lambda rows: _enquiries_out(db, rows))
 
 
 @router.post("/enquiries", status_code=201)
@@ -177,8 +185,10 @@ def get_enquiry(eid: uuid.UUID, p: Principal = Depends(principal), db: Session =
     e = get_or_404(db, Enquiry, eid)
     logs = [dump(x) for x in db.scalars(select(CommunicationLog).where(CommunicationLog.enquiry_id == e.id)
                                          .order_by(CommunicationLog.created_at.desc()))]
-    visits = [visit_out(db, x, detail=True) | {"can_approve": may_approve(db, p.id, x)} for x in db.scalars(
-        select(SiteVisit).where(SiteVisit.enquiry_id == e.id).order_by(SiteVisit.scheduled_at.desc()))]
+    rows = db.scalars(select(SiteVisit).where(SiteVisit.enquiry_id == e.id).order_by(SiteVisit.scheduled_at.desc())).all()
+    with read_memo(db):
+        visits = [out | {"can_approve": may_approve(db, p.id, x)} for x, out in
+                  zip(rows, visits_out(db, rows, detail=True), strict=True)]
     return _enquiry_out(db, e) | {"communications": logs, "site_visits": visits}
 
 
@@ -341,5 +351,5 @@ def due_followups(p: Principal = Depends(principal), db: Session = Depends(get_d
 
     stmt = (select(Enquiry).where(Enquiry.next_followup_at.is_not(None), Enquiry.next_followup_at <= utcnow(),
                                   Enquiry.status.not_in(["converted", "lost", "cancelled"]))
-            .order_by(Enquiry.next_followup_at))
-    return [_enquiry_out(db, e) for e in db.scalars(stmt)]
+            .order_by(Enquiry.next_followup_at).limit(200))
+    return _enquiries_out(db, db.scalars(stmt).all())

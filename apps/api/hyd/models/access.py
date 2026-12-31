@@ -16,6 +16,7 @@ from hyd.models._types import (
     mapped_column,
     string,
     text,
+    trgm,
     ts,
     user_fk,
     uuid,
@@ -161,6 +162,9 @@ class AuditEvent(Base):
     project_id: Mapped[uuid.UUID | None] = fk("projects.id")
     summary: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
     correlation_id: Mapped[str | None] = string(64)
+    __table_args__ = (
+        trgm("ix_audit_events_action_trgm", "action"),
+    )
 
 
 class Notification(Entity, Base):
@@ -172,6 +176,10 @@ class Notification(Entity, Base):
     body: Mapped[str | None] = text()
     link: Mapped[str | None] = string(300)
     read_at: Mapped[datetime | None] = ts()
+    __table_args__ = (
+        Index("ix_notifications_user_created", "user_id", "created_at"),
+        Index("ix_notifications_unread", "user_id", postgresql_where=sql_text("read_at IS NULL")),
+    )
 
 
 class IdempotencyRecord(Entity, Base):
@@ -193,3 +201,23 @@ class SupportAccess(Entity, Base):
     ends_on: Mapped[date] = mapped_column(Date, nullable=False)
     approved_by: Mapped[uuid.UUID] = fk("users.id", nullable=False)
     revoked_at: Mapped[datetime | None] = ts()
+
+
+class ErrorEvent(Entity, Base):
+    """An unexpected error, one row per cause. Written by ``core/observe.py``, read by developers at /errors."""
+
+    __tablename__ = "error_events"
+    fingerprint: Mapped[str] = string(64, nullable=False, unique=True)
+    source: Mapped[str] = string(10, nullable=False)  # api|job|browser
+    kind: Mapped[str] = string(120, nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    place: Mapped[str] = string(300, nullable=False)  # file, line and function
+    trace: Mapped[str] = mapped_column(Text, nullable=False)
+    path: Mapped[str | None] = string(300)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    last_seen_at: Mapped[datetime] = ts(nullable=False)
+    last_reference: Mapped[str | None] = string(64)
+    last_user_id: Mapped[uuid.UUID | None] = user_fk()
+    release: Mapped[str | None] = string(64)
+    resolved_at: Mapped[datetime | None] = ts()
+    __table_args__ = (Index("ix_error_events_last_seen_at", "last_seen_at"),)

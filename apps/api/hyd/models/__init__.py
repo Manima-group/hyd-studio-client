@@ -1,6 +1,7 @@
 from hyd.models.access import (  # noqa: F401
     AuditEvent,
     DocumentSequence,
+    ErrorEvent,
     IdempotencyRecord,
     Notification,
     Organization,

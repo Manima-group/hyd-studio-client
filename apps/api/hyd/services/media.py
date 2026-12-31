@@ -185,10 +185,10 @@ def make_derivatives(media_id: str) -> None:
             im = src.copy()
             im.thumbnail((size, size))
             buf = io.BytesIO()
-            im.save(buf, format="JPEG", quality=82, optimize=True)
-            key = f"{asset.storage_key}.{variant}.jpg"
-            storage.put(key, buf.getvalue(), "image/jpeg")
-            db.add(MediaDerivative(media_id=asset.id, variant=variant, storage_key=key, mime="image/jpeg",
+            im.save(buf, format="WEBP", quality=80, method=4)  # about half the size of a JPEG that looks the same
+            key = f"{asset.storage_key}.{variant}.webp"
+            storage.put(key, buf.getvalue(), "image/webp")
+            db.add(MediaDerivative(media_id=asset.id, variant=variant, storage_key=key, mime="image/webp",
                                    width=im.width, height=im.height))
         db.commit()
     finally:
