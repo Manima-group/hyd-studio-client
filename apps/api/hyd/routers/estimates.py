@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from hyd.core.bulk import group
 from hyd.core.common import next_number, notify, users_with_permission
 from hyd.core.deps import Principal, audit, ensure_independent, ensure_project, get_or_404, load_scoped, principal
 from hyd.core.errors import Validation
@@ -33,6 +34,7 @@ from hyd.models import (
     SurveyRevision,
     TaxRate,
 )
+from hyd.services import invoicing
 
 router = APIRouter(tags=["estimates", "design", "change-orders"])
 
@@ -66,9 +68,13 @@ def estimate_totals(est: EstimateVersion, lines: list[EstimateLine]) -> dict:
     }
 
 
+def ests_out(db: Session, rows: list[EstimateVersion]) -> list[dict]:
+    lines = group(db, EstimateLine.estimate_id, (e.id for e in rows), EstimateLine.sort)
+    return [dump(e, lines=[dump(ln) for ln in lines[e.id]], computed=estimate_totals(e, lines[e.id])) for e in rows]
+
+
 def est_out(db: Session, e: EstimateVersion) -> dict:
-    lines = db.scalars(select(EstimateLine).where(EstimateLine.estimate_id == e.id).order_by(EstimateLine.sort)).all()
-    return dump(e, lines=[dump(ln) for ln in lines], computed=estimate_totals(e, lines))
+    return ests_out(db, [e])[0]
 
 
 def _est_access(db, p, pid):
@@ -80,8 +86,8 @@ def _est_access(db, p, pid):
 @router.get("/projects/{pid}/estimates")
 def list_estimates(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     _est_access(db, p, pid)
-    return [est_out(db, e) for e in db.scalars(select(EstimateVersion).where(EstimateVersion.project_id == pid)
-                                                .order_by(EstimateVersion.version.desc()))]
+    return ests_out(db, db.scalars(select(EstimateVersion).where(EstimateVersion.project_id == pid)
+                                 .order_by(EstimateVersion.version.desc())).all())
 
 
 class EstimateIn(BaseModel):
@@ -201,7 +207,7 @@ def submit_estimate(eid: uuid.UUID, p: Principal = Depends(principal), db: Sessi
     advance("estimate", e, "submitted", "submit")
     e.submitted_by = p.id
     notify(db, users_with_permission(db, "estimate.approve", e.project_id), "estimate.submitted",
-           f"Estimate v{e.version} awaiting approval", link=f"/projects/{e.project_id}/estimates",
+           f"Estimate v{e.version} awaiting approval", link=f"/estimates/{e.id}",
            project_id=e.project_id, exclude=p.id)
     audit(db, "estimate.submitted", "estimate", e.id, actor=p, authority=authority, project_id=e.project_id)
     db.commit()
@@ -298,17 +304,21 @@ def _approve_budget(db, p, b: BudgetVersion):
     b.status, b.approved_by, b.approved_at = "approved", p.id, utcnow()
 
 
-def budget_out(db, b):
-    allocs = [dump(a) for a in db.scalars(select(BudgetAllocation).where(BudgetAllocation.budget_id == b.id))]
-    return dump(b, allocations=allocs)
+def budgets_out(db: Session, rows: list[BudgetVersion]) -> list[dict]:
+    allocs = group(db, BudgetAllocation.budget_id, (b.id for b in rows))
+    return [dump(b, allocations=[dump(a) for a in allocs[b.id]]) for b in rows]
+
+
+def budget_out(db: Session, b: BudgetVersion) -> dict:
+    return budgets_out(db, [b])[0]
 
 
 @router.get("/projects/{pid}/budgets")
 def list_budgets(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     ensure_project(db, p, pid, "finance.view", "estimate.approve")
     p.require("costing.view", project_id=pid)
-    return [budget_out(db, b) for b in db.scalars(select(BudgetVersion).where(BudgetVersion.project_id == pid)
-                                                   .order_by(BudgetVersion.version.desc()))]
+    return budgets_out(db, db.scalars(select(BudgetVersion).where(BudgetVersion.project_id == pid)
+                                 .order_by(BudgetVersion.version.desc())).all())
 
 
 class BudgetIn(BaseModel):
@@ -323,7 +333,7 @@ def propose_budget(pid: uuid.UUID, body: BudgetIn, p: Principal = Depends(princi
     p.require("costing.view", project_id=pid)
     b = _create_budget(db, p, pid, body.total, body.allocations, kind="revised", reason=body.reason)
     notify(db, users_with_permission(db, "estimate.approve", pid), "budget.proposed", "Revised budget proposed",
-           link=f"/projects/{pid}/finance", project_id=pid, exclude=p.id)
+           link=f"/budgets/{b.id}", project_id=pid, exclude=p.id)
     audit(db, "budget.proposed", "budget", b.id, actor=p, authority=authority, project_id=pid, total=body.total)
     db.commit()
     return budget_out(db, b)
@@ -351,12 +361,9 @@ class DesignIn(BaseModel):
 @router.get("/projects/{pid}/designs")
 def list_designs(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     ensure_project(db, p, pid)
-    out = []
-    for d in db.scalars(select(Design).where(Design.project_id == pid).order_by(Design.created_at)):
-        versions = [dump(v) for v in db.scalars(select(DesignVersion).where(DesignVersion.design_id == d.id)
-                                                .order_by(DesignVersion.version.desc()))]
-        out.append(dump(d, versions=versions))
-    return out
+    rows = db.scalars(select(Design).where(Design.project_id == pid).order_by(Design.created_at)).all()
+    versions = group(db, DesignVersion.design_id, (d.id for d in rows), DesignVersion.version.desc())
+    return [dump(d, versions=[dump(v) for v in versions[d.id]]) for d in rows]
 
 
 @router.post("/projects/{pid}/designs", status_code=201)
@@ -467,18 +474,25 @@ def _co_amounts(db: Session, co: ChangeOrder) -> None:
     co.net_impact, co.tax_impact, co.cost_impact = sign * net, sign * tax, sign * cost
 
 
+def cos_out(db: Session, rows: list[ChangeOrder], p: Principal) -> list[dict]:
+    lines = group(db, ChangeOrderLine.change_order_id, (co.id for co in rows))
+    out = []
+    for co in rows:
+        costs = p.has("costing.view", co.project_id)
+        out.append(dump(co, include_costs=costs, lines=[dump(ln, include_costs=costs) for ln in lines[co.id]],
+                        total_impact=str(co.net_impact + co.tax_impact)))
+    return out
+
+
 def co_out(db: Session, co: ChangeOrder, p: Principal) -> dict:
-    costs = p.has("costing.view", co.project_id)
-    lines = [dump(ln, include_costs=costs) for ln in
-             db.scalars(select(ChangeOrderLine).where(ChangeOrderLine.change_order_id == co.id))]
-    return dump(co, include_costs=costs, lines=lines, total_impact=str(co.net_impact + co.tax_impact))
+    return cos_out(db, [co], p)[0]
 
 
 @router.get("/projects/{pid}/change-orders")
 def list_cos(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    ensure_project(db, p, pid, "changeorder.request", "changeorder.approve", "finance.view")
-    return [co_out(db, c, p) for c in db.scalars(select(ChangeOrder).where(ChangeOrder.project_id == pid)
-                                                  .order_by(ChangeOrder.created_at.desc()))]
+    ensure_project(db, p, pid, "changeorder.request", "changeorder.approve", "finance.view", "tasks.verify")
+    return cos_out(db, db.scalars(select(ChangeOrder).where(ChangeOrder.project_id == pid)
+                                  .order_by(ChangeOrder.created_at.desc())).all(), p)
 
 
 def _replace_lines(db, co, lines: list[COLineIn]):
@@ -522,7 +536,7 @@ def estimate_co(cid: uuid.UUID, body: ChangeOrderIn, p: Principal = Depends(prin
     advance("change_order", co, "impact_estimated", "estimate")
     co.estimated_by = p.id
     notify(db, users_with_permission(db, "changeorder.approve", co.project_id), "change_order.review",
-           f"{co.number} awaiting owner review", link=f"/projects/{co.project_id}/change-orders",
+           f"{co.number} awaiting owner review", link=f"/change-orders/{co.id}",
            project_id=co.project_id, exclude=p.id)
     audit(db, "change_order.estimated", "change_order", co.id, actor=p, authority=authority, project_id=co.project_id,
           net=co.net_impact, days=co.schedule_impact_days)
@@ -589,7 +603,7 @@ def apply_co(cid: uuid.UUID, p: Principal = Depends(principal), db: Session = De
     co, authority = load_scoped(db, p, ChangeOrder, cid, "changeorder.approve")
     advance("change_order", co, "applied", "apply")
     co.applied_at = utcnow()
-    pr = db.get(Project, co.project_id)
+    pr = db.scalar(select(Project).where(Project.id == co.project_id).with_for_update())
     pr.contract_net += co.net_impact
     pr.contract_tax += co.tax_impact
     pr.contract_value = pr.contract_net + pr.contract_tax
@@ -609,6 +623,8 @@ def apply_co(cid: uuid.UUID, p: Principal = Depends(principal), db: Session = De
                     budget_total=new_budget_total if budget else None,
                     target_handover=pr.revised_handover or pr.target_handover, source_type="change_order",
                     source_id=co.id, created_by=p.id))
+    db.flush()
+    invoicing.follow_contract(db, pr, f"Change order {co.number}")
     audit(db, "change_order.applied", "change_order", co.id, actor=p, authority=authority, project_id=pr.id,
           contract_value=pr.contract_value)
     db.commit()

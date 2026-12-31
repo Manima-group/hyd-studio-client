@@ -1,24 +1,31 @@
 "use client";
 
+import { Building2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { TodoPanel } from "@/components/todo-panel";
 import {
-  Button, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, Progress, SelectField, StatusTag, TextField, useAction, useLoad,
+  Button, Count, Empty, ErrorNote, Loading, Modal, PageHead, Pager, Panel, Progress, SelectField, StatusTag, TextField, useAction, useLoad,
 } from "@/components/ui";
+import { Num, Row, Table } from "@/components/ui/table";
 import { api, items, qs, type Page } from "@/lib/api";
-import { fmtDate } from "@/lib/format";
+import { inr } from "@/lib/format";
 import { useUsers } from "@/lib/hooks";
+import { useDebounced } from "@/lib/hooks";
+import { usePaged } from "@/lib/paged";
 import { useI18n } from "@/lib/i18n";
+import { pendingIn, usePending } from "@/lib/pending";
 import { useSession } from "@/lib/session";
 
 export type Project = {
   id: string; code: string; title: string; status: string; client_id: string; client_name: string; property_id: string | null;
-  manager_user_id: string | null; manager_name: string | null; site_address: string | null; start_date: string | null;
+  manager_user_id: string | null; manager_name: string | null; site_address: string | null; site_latitude: number | null; site_longitude: number | null; site_map_url: string | null;
+  directions_url: string | null; start_date: string | null;
   target_handover: string | null; revised_handover: string | null; published_progress: string; published_progress_at: string | null;
   contract_value?: string; contract_net?: string; contract_tax?: string; manager_contact_phone: string | null; notes: string | null;
-  accepted_quotation_version_id: string | null; row_version: number;
+  verified_progress?: string; accepted_quotation_version_id: string | null; enquiry_id: string | null; row_version: number;
 };
 const STATUSES = ["planned", "mobilizing", "active", "on_hold", "quality_inspection", "handover_ready", "handed_over", "cancelled", "archived"];
 
@@ -27,7 +34,8 @@ function NewProject({ onDone }: { onDone: (id: string) => void }) {
   const users = useUsers();
   const { run, busy, fieldErrors } = useAction();
   const [q, setQ] = useState("");
-  const clients = useLoad((s) => api.get<Page<{ id: string; name: string }>>(`/clients${qs({ q, limit: 20 })}`, s).then(items), [q]);
+  const search = useDebounced(q);
+  const clients = useLoad((s) => api.get<Page<{ id: string; name: string }>>(`/clients${qs({ q: search, limit: 20 })}`, s).then(items), [search]);
   const [f, setF] = useState({ title: "", client_id: "", manager_user_id: "", site_address: "", start_date: "", target_handover: "", manager_contact_phone: "" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async (e: FormEvent) => {
@@ -54,33 +62,47 @@ function NewProject({ onDone }: { onDone: (id: string) => void }) {
 }
 
 export default function Projects() {
-  const { t, locale } = useI18n();
+  const pending = usePending();
+  const { t } = useI18n();
   const router = useRouter();
   const { can } = useSession();
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
-  const list = useLoad((s) => api.get<Page<Project>>(`/projects${qs({ status, q, limit: 200 })}`, s), [status, q]);
+  const money = can("finance.view");
+  const list = usePaged<Project>("/projects", { status, q });
   return (
     <>
-      <PageHead title={t("projects.title")} subtitle={t("projects.subtitle")}
-        actions={can("projects.manage") ? <Button onClick={() => setCreating(true)}>{t("projects.new")}</Button> : null} />
-      <Panel>
+      <PageHead title={t("projects.title")} />
+      {/* together, so that what waits does not push the list down once it arrives */}
+      {!pending.ready ? <Loading /> : <>
+      <TodoPanel />
+      <Panel title={t("projects.title")} icon={Building2} actions={can("projects.manage") ? <Button onClick={() => setCreating(true)}>{t("projects.new")}</Button> : null}>
         <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_220px]">
           <TextField label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
           <SelectField label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
             options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} />
         </div>
-        {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Loading /> :
-          items(list.data).length === 0 ? <Empty>{t("projects.none")}</Empty> : items(list.data).map((p) => (
-            <Line key={p.id} title={<Link href={`/projects/${p.id}`} className="hover:underline">{p.code} · {p.title}</Link>}
-              hint={<>
-                {p.client_name} · {t("projects.handover")}: {fmtDate(p.revised_handover ?? p.target_handover, locale)}
-                <Progress value={p.published_progress} label={t("projects.progress")} />
-              </>}
-              right={<StatusTag status={p.status} />} />
-          ))}
+        {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : !list.data ? <Loading /> :
+          list.data.items.length === 0 ? <Empty>{t("projects.none")}</Empty> : (
+            <Table label={t("projects.title")} head={[t("projects.project"), t("clients.client"), t("attendance.site"), t("projects.progress"),
+              ...(money ? [{ label: t("finance.contract_value"), num: true as const }] : []), t("common.status"), ""]}>
+              {list.data.items.map((p) => (
+                <Row key={p.id} title={<Link href={`/projects/${p.id}`} className="hover:underline">{p.title}<Count n={pendingIn(pending, p.id)} className="ml-2" /></Link>} hint={p.code}>
+                  <td>{p.client_name}</td>
+                  <td className="max-w-56">{p.site_address ?? "—"}</td>
+                  <td className="min-w-32"><Progress value={p.verified_progress ?? 0} label={t("projects.progress")} />
+                    <span className="text-[11.5px] text-muted">{Math.round(Number(p.verified_progress ?? 0))}%</span></td>
+                  {money ? <Num>{Number(p.contract_value) ? inr(p.contract_value) : <span className="text-muted">{t("projects.not_approved_yet")}</span>}</Num> : null}
+                  <td><StatusTag status={p.status} /></td>
+                  <td><Link href={`/projects/${p.id}`} className="btn-primary min-h-8 px-2.5 text-xs" aria-label={`${t("portal.open")}: ${p.title}`}>{t("portal.open")}</Link></td>
+                </Row>
+              ))}
+            </Table>
+          )}
+        <Pager page={list.data} onChange={list.setOffset} />
       </Panel>
+      </>}
       <Modal open={creating} onClose={() => setCreating(false)} title={t("projects.new")} wide>
         <NewProject onDone={(id) => router.push(`/projects/${id}`)} />
       </Modal>

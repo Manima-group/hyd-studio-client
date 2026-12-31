@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
-import { ActionButton, ACTIONS_ROW, DataTable, MediaUploader, clean, useForm, type Media, type TabProps } from "@/components/project/common";
+import { ActionButton, ACTIONS_ROW, MediaUploader, clean, useForm, type Media, type TabProps } from "@/components/project/common";
+import { EditInvoice, SplitRest } from "@/components/invoice-edit";
 import type { QVersion } from "@/components/project/quotations";
+import { ViewButton } from "@/components/review-sheet";
 import {
-  Button, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Empty, ErrorNote, Line, Loading, Metric, Metrics, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
+import { Num, Row, Table } from "@/components/ui/table";
 import { api, newIdempotencyKey } from "@/lib/api";
 import { addDaysISO, fmtDate, inr, todayISO } from "@/lib/format";
 import { LOCALES, useI18n } from "@/lib/i18n";
@@ -14,10 +17,11 @@ import { useSession } from "@/lib/session";
 
 export const METHODS = ["cash", "upi", "bank_transfer", "cheque", "other"];
 type Invoice = {
-  id: string; number: string | null; kind: string; label: string; status: string; invoice_date: string; due_date: string; net: string; tax: string;
+  id: string; number: string | null; kind: string; label: string; status: string; invoice_date: string | null; due_date: string | null; net: string; tax: string;
   total: string; paid: string; balance: string; overdue: boolean; pending_verification: string; cancel_reason: string | null; has_pdf?: boolean;
-  document_media_id: string | null;
+  document_media_id: string | null; auto: boolean; ready: boolean; credited: string; credit_notes: CreditNote[];
 };
+type CreditNote = { id: string; number: string | null; status: string; reason: string; total: string; note_date: string | null };
 type Payment = {
   id: string; kind: string; amount: string; method: string; reference: string | null; paid_on: string; status: string; notes: string | null;
   duplicate_warning: boolean; rejection_reason: string | null; reversal_reason: string | null; recorded_by: string; proof_media_id: string | null;
@@ -152,46 +156,98 @@ function Breakdown({ project }: TabProps) {
     <Panel title={t("finance.expense_breakdown")} actions={<SelectField label={t("finance.group_by")} className="w-40" value={by} onChange={(e) => setBy(e.target.value)}
       options={["category", "vendor", "month"].map((k) => ({ value: k, label: t(`finance.by_${k}`) }))} />}>
       {res.error ? <ErrorNote error={res.error} /> : !res.data ? <Loading /> : res.data.length === 0 ? <Empty>{t("finance.no_expenses")}</Empty> :
-        res.data.map((r) => <Line key={r.key} title={by === "category" ? t(`work_type.${r.key}`) : r.key} right={inr(r.amount)} />)}
+        res.data.map((r) => <Line key={r.key} title={by === "category" ? t(`bill_cat.${r.key}`) : r.key} right={inr(r.amount)} />)}
     </Panel>
+  );
+}
+
+const DETAIL = ["outstanding_invoiced", "pending_verification", "overdue", "budget", "approved_expenses", "committed_po", "vendor_outstanding", "projected_final_cost", "projected_margin"];
+
+/** What the project is worth, what came in and what went out. The API leaves out costs and margins the person may not see. */
+function Figures({ project }: { project: TabProps["project"] }) {
+  const { t } = useI18n();
+  const res = useLoad((s) => api.get<Record<string, string | boolean>>(`/projects/${project.id}/finance-summary`, s), [project.id]);
+  if (res.error) return <ErrorNote error={res.error} onRetry={res.reload} />;
+  const f = res.data;
+  if (!f) return <Loading />;
+  const money = (k: string) => (f[k] === undefined || f[k] === null ? "—" : inr(f[k] as string));
+  const more = DETAIL.filter((k) => f[k] !== undefined && f[k] !== null);
+  return (
+    <>
+      <Metrics>
+        <Metric label={t("finance.contract_value")} value={money("contract_value")} />
+        <Metric label={t("portal.invoiced")} value={money("invoiced")} />
+        <Metric label={t("finance.received")} value={money("verified_collections")} strong />
+        {f.vendor_paid === undefined ? null : <Metric label={t("finance.vendor_paid")} value={money("vendor_paid")} />}
+      </Metrics>
+      {more.length ? <Panel title={t("finance.summary")}>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          {more.map((k) => <div key={k}><dt className="muted">{t(`finance.${k}`)}</dt><dd className="font-semibold tabular-nums">{money(k)}</dd></div>)}
+        </dl>
+        {f.overrun ? <p className="notice mt-3">{t("finance.overrun_warning")}</p> : null}
+      </Panel> : null}
+    </>
   );
 }
 
 export function FinanceTab({ project, reload }: TabProps) {
   const { t, locale } = useI18n();
-  const { can } = useSession();
+  const { can, me } = useSession();
   const invoices = useLoad((s) => api.get<Invoice[]>(`/projects/${project.id}/invoices`, s), [project.id]);
   const payments = useLoad((s) => api.get<Payment[]>(`/projects/${project.id}/payments`, s), [project.id]);
-  const [dialog, setDialog] = useState<"invoice" | "payment" | Payment | null>(null);
+  const [dialog, setDialog] = useState<"invoice" | "payment" | "split" | { edit: string } | Payment | null>(null);
   const done = () => { setDialog(null); invoices.reload(); payments.reload(); reload(); };
   const manageInv = can("invoices.manage", project.id);
+  const agreed = Boolean(project.accepted_quotation_version_id);
+  const drafts = (invoices.data ?? []).filter((i) => i.auto && i.status === "draft");
+  // What is not invoiced yet. While automatic drafts exist they are all of it.
+  const rest = drafts.reduce((a, i) => a + Number(i.total), 0);
   const verify = can("payments.verify", project.id);
   return (
-    <div className="grid gap-4">
-      <Panel title={t("finance.invoices")} actions={manageInv && project.accepted_quotation_version_id ? <Button onClick={() => setDialog("invoice")}>{t("finance.new_invoice")}</Button> : null}>
-        {!project.accepted_quotation_version_id ? <p className="notice mb-2">{t("finance.no_contract")}</p> : null}
+    <div className="grid gap-[18px]">
+      <Figures project={project} />
+      <Panel title={t("finance.invoices")} sub={drafts.length ? t(agreed ? "invoice.auto_agreed" : "invoice.auto_waiting") : undefined}
+        actions={manageInv && agreed && invoices.data ? (rest > 0 ? <Button variant="secondary" onClick={() => setDialog("split")}>{t("billing.change_split")}</Button>
+          : invoices.data.some((i) => i.auto) ? null : <Button onClick={() => setDialog("invoice")}>{t("finance.new_invoice")}</Button>) : null}>
+        {!agreed && !drafts.length ? <p className="notice mb-2">{t("finance.no_contract")}</p> : null}
         {invoices.error ? <ErrorNote error={invoices.error} /> : !invoices.data ? <Loading /> : (
-          <DataTable empty={<Empty>{t("finance.no_invoices")}</Empty>}
-            head={[t("finance.invoice"), t("finance.invoice_date"), t("common.due_date"), t("common.total"), t("finance.paid"), t("finance.balance"), ""]}
-            rows={invoices.data.map((i) => [
-              <>{i.number ?? t("status.draft")} · {i.label}<span className="muted block">{t(`invoice_kind.${i.kind}`)}</span></>,
-              fmtDate(i.invoice_date, locale), <>{fmtDate(i.due_date, locale)}{i.overdue ? <span className="tag-bad ml-1">{t("status.overdue")}</span> : null}</>,
-              inr(i.total), inr(i.paid), inr(i.balance),
-              <div key="a" className={ACTIONS_ROW}>
-                <StatusTag status={i.status} />
-                {i.status === "draft" && manageInv ? <ActionButton path={`/invoices/${i.id}/issue`} label={t("finance.issue")} variant="primary" confirm={t("finance.issue_confirm")} onDone={done} /> : null}
-                {["draft", "issued"].includes(i.status) && manageInv && Number(i.paid) === 0 ?
-                  <ActionButton path={`/invoices/${i.id}/cancel`} label={t("common.cancel")} reason={t("common.reason")} variant="ghost" onDone={done} /> : null}
-                {i.document_media_id || i.status === "draft" ? <a className="btn-ghost min-h-8 px-2 text-xs" href={`/api/v1/invoices/${i.id}/pdf?inline=true`} target="_blank" rel="noreferrer">{t("common.pdf")}</a> : null}
-              </div>,
-            ])} />
+          invoices.data.length === 0 ? <Empty>{t("finance.no_invoices")}</Empty> : (
+            <Table label={t("finance.invoices")} head={[t("finance.invoice"), t("common.due_date"), { label: t("common.total"), num: true }, { label: t("finance.paid"), num: true }, { label: t("finance.balance"), num: true }, ""]}>
+              {invoices.data.map((i) => (
+                <Fragment key={i.id}>
+                  <Row item={i.id} title={i.number ? `${i.number} · ${i.label}` : i.label}
+                    hint={[i.invoice_date ? fmtDate(i.invoice_date, locale) : null, Number(i.tax) ? t("billing.with_gst", { amount: inr(i.tax) }) : t("billing.without_gst")].filter(Boolean).join(" · ")}>
+                    <td>{i.due_date ? fmtDate(i.due_date, locale) : t("invoice.due_on_send")}{i.overdue ? <span className="tag-bad ml-1">{t("status.overdue")}</span> : null}</td>
+                    <Num>{inr(i.total)}{Number(i.credited) ? <span className="muted block">−{inr(i.credited)} {t("invoice.credited")}</span> : null}</Num><Num>{inr(i.paid)}</Num><Num>{inr(i.balance)}</Num>
+                    <td><div className={ACTIONS_ROW}>
+                      <StatusTag status={i.status} />
+                      <ViewButton of={{ kind: "invoice", id: i.id }} name={i.label} />
+                      {i.status === "draft" && manageInv ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs" aria-label={`${t("common.edit")}: ${i.label}`} onClick={() => setDialog({ edit: i.id })}>{t("common.edit")}</Button> : null}
+                      {i.status === "draft" && i.ready && manageInv ? <ActionButton path={`/invoices/${i.id}/issue`} check={{ kind: "invoice", id: i.id }} label={t("finance.issue")} variant="primary" confirm={t("finance.issue_confirm")} onDone={done} /> : null}
+                      {(i.status === "issued" || (i.status === "draft" && !i.auto)) && manageInv && Number(i.paid) === 0 && Number(i.credited) === 0 ?
+                        <ActionButton path={`/invoices/${i.id}/cancel`} label={t("common.cancel")} reason={t("common.reason")} variant="ghost" onDone={done} /> : null}
+                      {i.document_media_id || i.status === "draft" ? <a className="btn-ghost min-h-8 px-2 text-xs" href={`/api/v1/invoices/${i.id}/pdf?inline=true`} target="_blank" rel="noreferrer">{t("common.pdf")}</a> : null}
+                    </div></td>
+                  </Row>
+                  {i.credit_notes.map((c) => (
+                    <Row key={c.id} item={c.id} title={`↳ ${t("approval_kind.credit_note")}${c.number ? ` ${c.number}` : ""}`} hint={`${i.number} · ${c.reason}`}>
+                      <td>{c.note_date ? fmtDate(c.note_date, locale) : "—"}</td><Num>−{inr(c.total)}</Num><Num>—</Num><Num>—</Num>
+                      <td><div className={ACTIONS_ROW}><StatusTag status={c.status} /><ViewButton of={{ kind: "credit_note", id: c.id }} />
+                        {c.status === "draft" && manageInv ? <ActionButton path={`/credit-notes/${c.id}/issue`} check={{ kind: "credit_note", id: c.id }} label={t("invoice.issue_credit")} variant="primary" confirm={t("invoice.issue_credit_confirm")} onDone={done} /> : null}
+                        <a className="btn-ghost min-h-8 px-2 text-xs" href={`/api/v1/credit-notes/${c.id}/pdf?inline=true`} target="_blank" rel="noreferrer">{t("common.pdf")}</a></div></td>
+                    </Row>
+                  ))}
+                </Fragment>
+              ))}
+            </Table>
+          )
         )}
       </Panel>
 
       <Panel title={t("finance.payments")} actions={can("payments.record", project.id) ? <Button onClick={() => setDialog("payment")}>{t("finance.record_payment")}</Button> : null}>
         {payments.error ? <ErrorNote error={payments.error} /> : !payments.data ? <Loading /> : payments.data.length === 0 ? <Empty>{t("finance.no_payments")}</Empty> :
           payments.data.map((p) => (
-            <Line key={p.id} title={<>{p.kind === "refund" ? `${t("finance.refund")} · ` : ""}{inr(p.amount)} · {t(`method.${p.method}`)} · {fmtDate(p.paid_on, locale)}</>}
+            <Line key={p.id} item={p.id} title={<>{p.kind === "refund" ? `${t("finance.refund")} · ` : ""}{inr(p.amount)} · {t(`method.${p.method}`)} · {fmtDate(p.paid_on, locale)}</>}
               hint={<>
                 {p.reference ?? t("finance.no_reference")}{p.allocations.length ? ` · ${p.allocations.map((a) => `${a.invoice_number}: ${inr(a.amount)}`).join(", ")}` : ""}
                 {Number(p.unallocated) > 0 ? ` · ${t("finance.unallocated")}: ${inr(p.unallocated)}` : ""}
@@ -202,8 +258,9 @@ export function FinanceTab({ project, reload }: TabProps) {
               </>}
               right={<div className={ACTIONS_ROW}>
                 <StatusTag status={p.status} />
-                {p.status === "pending" && verify ? <>
-                  <ActionButton path={`/payments/${p.id}/verify`} label={t("common.verify")} variant="primary" onDone={done} />
+                <ViewButton of={{ kind: "payment", id: p.id }} />
+                {p.status === "pending" && verify && p.recorded_by !== me?.id ? <>
+                  <ActionButton path={`/payments/${p.id}/verify`} check={{ kind: "payment", id: p.id }} label={t("common.verify")} variant="primary" onDone={done} />
                   <ActionButton path={`/payments/${p.id}/reject`} label={t("common.reject")} reason={t("common.reason")} variant="ghost" onDone={done} />
                 </> : null}
                 {p.status === "verified" && p.kind === "payment" && can("payments.record", project.id) ? <>
@@ -211,7 +268,7 @@ export function FinanceTab({ project, reload }: TabProps) {
                   <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => setDialog(p)}>{t("finance.refund")}</Button>
                 </> : null}
                 {p.status === "reversal_pending" && verify ? <>
-                  <ActionButton path={`/payments/${p.id}/decide-reversal`} body={{ approve: true }} label={t("finance.approve_reversal")} variant="danger" onDone={done} />
+                  <ActionButton path={`/payments/${p.id}/decide-reversal`} body={{ approve: true }} check={{ kind: "payment_reversal", id: p.id }} label={t("finance.approve_reversal")} variant="danger" onDone={done} />
                   <ActionButton path={`/payments/${p.id}/decide-reversal`} body={{ approve: false }} label={t("finance.keep_payment")} onDone={done} />
                 </> : null}
                 {p.receipt ? <a className="btn-ghost min-h-8 px-2 text-xs" href={`/api/v1/receipts/${p.receipt.id}/pdf`} target="_blank" rel="noreferrer">
@@ -226,10 +283,12 @@ export function FinanceTab({ project, reload }: TabProps) {
       </div>
 
       <Modal open={dialog !== null} onClose={() => setDialog(null)} wide
-        title={dialog === "invoice" ? t("finance.new_invoice") : dialog === "payment" ? t("finance.record_payment") : t("finance.refund")}>
+        title={dialog === "invoice" ? t("finance.new_invoice") : dialog === "split" ? t("billing.change_split") : dialog && typeof dialog === "object" && "edit" in dialog ? t("invoice.edit") : dialog === "payment" ? t("finance.record_payment") : t("finance.refund")}>
         {dialog === "invoice" ? <NewInvoice project={project} onDone={done} /> : null}
         {dialog === "payment" ? <RecordPayment project={project} invoices={invoices.data ?? []} onDone={done} /> : null}
-        {dialog && typeof dialog === "object" ? <Refund project={project} payment={dialog} onDone={done} /> : null}
+        {dialog === "split" ? <SplitRest projectId={project.id} drafts={drafts} rest={rest} onDone={done} /> : null}
+        {dialog && typeof dialog === "object" && "edit" in dialog ? <EditInvoice id={dialog.edit} onDone={done} /> : null}
+        {dialog && typeof dialog === "object" && !("edit" in dialog) ? <Refund project={project} payment={dialog} onDone={done} /> : null}
       </Modal>
     </div>
   );

@@ -14,6 +14,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy import text as sql_text
+from sqlalchemy.ext.hybrid import hybrid_property
 
 from hyd.db import Base, Entity
 from hyd.models._types import (
@@ -70,6 +71,8 @@ class AttendanceSession(Entity, Base):
     adjusted_start: Mapped[datetime | None] = ts()
     adjusted_end: Mapped[datetime | None] = ts()
     __table_args__ = (
+        Index("ix_attendance_sessions_user_started", "user_id", "started_at"),
+        Index("ix_attendance_sessions_project_started", "project_id", "started_at"),
         Index("uq_one_open_session_per_user", "user_id", unique=True, postgresql_where=sql_text("status = 'open'")),
     )
 
@@ -282,7 +285,11 @@ class ExpenseBill(Entity, Base):
     paid_amount: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"), nullable=False)
     reversal_reason: Mapped[str | None] = text()
     reversed_by: Mapped[uuid.UUID | None] = user_fk()
-    __table_args__ = (CheckConstraint("amount IS NULL OR amount > 0", name="amount_pos"),)
+    __table_args__ = (
+        CheckConstraint("amount IS NULL OR amount > 0", name="amount_pos"),
+        Index("ix_expense_bills_created_at", "created_at"),
+        Index("ix_expense_bills_po_id", "po_id"),
+    )
 
 
 class BillExtractionJob(Entity, Base):
@@ -333,9 +340,17 @@ class Invoice(Entity, Base):
     tax: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
     total: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
     paid: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"), nullable=False)
+    credited: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"), nullable=False)  # by issued credit notes
+    # An automatic draft follows the quotation (services/invoicing.py). ``part`` is its place in the payment split, which
+    # it takes as ``percent`` or as ``fixed_amount``; ``own_fields`` are those a person set, which no longer follow.
+    auto: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    part: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    fixed_amount: Mapped[Decimal | None] = mapped_column(MONEY)
+    own_fields: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
     seller: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
     buyer: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
     tax_snapshot: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
+    terms_list: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)  # ticked terms: [{id, title, body}]
     notes: Mapped[str | None] = text()
     payment_instructions: Mapped[str | None] = text()
     locale: Mapped[str] = string(5, nullable=False, default="en")
@@ -347,9 +362,15 @@ class Invoice(Entity, Base):
     cancelled_by: Mapped[uuid.UUID | None] = user_fk()
     cancel_reason: Mapped[str | None] = text()
     __table_args__ = (
+        Index("ix_invoices_created_at", "created_at"),
         CheckConstraint("net >= 0 AND tax >= 0 AND total = net + tax", name="amounts"),
-        CheckConstraint("paid >= 0 AND paid <= total", name="paid"),
+        CheckConstraint("paid >= 0 AND credited >= 0 AND paid + credited <= total", name="paid"),
     )
+
+    @hybrid_property
+    def payable(self):
+        """What the client owes on it in all: the total less what was credited."""
+        return self.total - self.credited
 
 
 class InvoiceLine(Entity, Base):
@@ -359,6 +380,27 @@ class InvoiceLine(Entity, Base):
     net: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
     tax_rate: Mapped[Decimal] = mapped_column(Numeric(7, 4), nullable=False, default=Decimal("0"))
     tax: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+
+
+class CreditNote(Entity, Base):
+    """Takes back part of an invoice the client already has, which is itself never changed."""
+
+    __tablename__ = "credit_notes"
+    project_id: Mapped[uuid.UUID] = project_fk()
+    invoice_id: Mapped[uuid.UUID] = fk("invoices.id", nullable=False)
+    number: Mapped[str | None] = string(40, unique=True)  # assigned at issue
+    status: Mapped[str] = status_col("draft")  # draft|issued
+    reason: Mapped[str] = req_text()
+    note_date: Mapped[date | None] = mapped_column(Date)
+    net: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    tax: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    total: Mapped[Decimal] = mapped_column(MONEY, nullable=False)
+    lines: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)  # [{tax_rate, net, tax}]
+    document_media_id: Mapped[uuid.UUID | None] = fk("media_assets.id", index=False)
+    document_sha256: Mapped[str | None] = string(64)
+    issued_by: Mapped[uuid.UUID | None] = user_fk()
+    issued_at: Mapped[datetime | None] = ts()
+    __table_args__ = (CheckConstraint("total > 0 AND total = net + tax", name="amounts"),)
 
 
 class Payment(Entity, Base):
@@ -385,6 +427,7 @@ class Payment(Entity, Base):
     original_payment_id: Mapped[uuid.UUID | None] = fk("payments.id", index=False)
     duplicate_warning: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     __table_args__ = (
+        Index("ix_payments_created_at", "created_at"),
         CheckConstraint("amount > 0", name="amount_pos"),
         CheckConstraint("method in ('cash','upi','bank_transfer','cheque','other')", name="method"),
     )

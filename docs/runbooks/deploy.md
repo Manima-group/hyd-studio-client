@@ -2,6 +2,8 @@
 
 > **Production deployment needs the owner's separate written approval.** Nothing in this repository deploys automatically.
 
+On AWS, follow [aws.md](aws.md) instead: one file sets up the server, HTTPS, storage and backups. The steps below are for any other host.
+
 ## Prerequisites
 
 - A Linux host or container platform with Docker Compose v2 (or equivalent), a TLS-terminating reverse proxy, and a managed or self-hosted PostgreSQL 16, Redis 7 and S3-compatible private bucket.

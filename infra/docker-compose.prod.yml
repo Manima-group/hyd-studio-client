@@ -1,0 +1,120 @@
+# Production stack for one AWS server: Caddy (HTTPS) -> web -> API, with PostgreSQL, Redis and the worker.
+# Files and backups go to private S3 buckets. Setup steps: docs/runbooks/aws.md. Run it with infra/aws/deploy.sh.
+name: hyd-prod
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-api: &api
+  image: hyd-api:${HYD_RELEASE:-latest}
+  build: { context: .., dockerfile: infra/docker/api.Dockerfile }
+  logging: *logging
+  environment: &api-env
+    HYD_ENVIRONMENT: production
+    HYD_RELEASE: ${HYD_RELEASE:-latest}
+    HYD_SECRET_KEY: ${HYD_SECRET_KEY:?set HYD_SECRET_KEY}
+    HYD_DATABASE_URL: postgresql+psycopg://hyd:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/hyd
+    HYD_REDIS_URL: redis://redis:6379/0
+    HYD_COOKIE_SECURE: "true"
+    HYD_ALLOWED_ORIGINS: '["https://${HYD_DOMAIN:?set HYD_DOMAIN}"]'
+    HYD_PORTAL_BASE_URL: https://${HYD_DOMAIN}/p
+    HYD_STORAGE_BACKEND: s3
+    # The regional address: the global one can redirect new buckets.
+    HYD_S3_ENDPOINT_URL: ${HYD_S3_ENDPOINT_URL:-https://s3.ap-south-1.amazonaws.com}
+    HYD_S3_REGION: ${HYD_S3_REGION:-ap-south-1}
+    HYD_S3_BUCKET: ${HYD_S3_BUCKET:?set HYD_S3_BUCKET}
+    HYD_BACKUP_BUCKET: ${HYD_BACKUP_BUCKET:?set HYD_BACKUP_BUCKET}
+    # Empty on AWS: the server's own role gives short-lived access, so no key is stored anywhere.
+    HYD_S3_ACCESS_KEY: ${HYD_S3_ACCESS_KEY:-}
+    HYD_S3_SECRET_KEY: ${HYD_S3_SECRET_KEY:-}
+    HYD_OCR_MODE: ${HYD_OCR_MODE:-off}
+    HYD_TIMEZONE: ${HYD_TIMEZONE:-Asia/Kolkata}
+    # Only the web container can reach the API, and Caddy replaces any forwarded address a visitor sends.
+    FORWARDED_ALLOW_IPS: "*"
+    WEB_CONCURRENCY: ${API_PROCESSES:-2}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    # max_connections must stay above API_PROCESSES x 60 (db_pool_size + db_max_overflow), plus the worker.
+    # Queries slower than half a second are logged, without the values in them (they can be personal data).
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=${PG_SHARED_BUFFERS:-256MB}",
+              "-c", "log_min_duration_statement=500", "-c", "log_parameter_max_length=0"]
+    environment:
+      POSTGRES_USER: hyd
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: hyd
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hyd -d hyd"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    <<: *api
+    command: ["hyd", "migrate"]
+    depends_on: { postgres: { condition: service_healthy } }
+    healthcheck: { disable: true }
+    restart: "no"
+
+  api:
+    <<: *api
+    # The image's own check, asked every 2 seconds while starting, so an update interrupts people as briefly as possible.
+    healthcheck: &quick-start { start_period: 60s, start_interval: 2s }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  worker:
+    <<: *api
+    command: ["hyd", "worker"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck: { disable: true }
+    restart: unless-stopped
+
+  web:
+    image: hyd-web:${HYD_RELEASE:-latest}
+    build: { context: .., dockerfile: infra/docker/web.Dockerfile }
+    environment:
+      HYD_API_ORIGIN: http://api:8000
+    healthcheck: *quick-start
+    depends_on: { api: { condition: service_healthy } }
+    restart: unless-stopped
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      HYD_DOMAIN: ${HYD_DOMAIN}
+      HYD_CONTACT_EMAIL: ${HYD_CONTACT_EMAIL:?set HYD_CONTACT_EMAIL}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./aws/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on: { web: { condition: service_healthy } }
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pgdata:
+  redisdata:
+  caddydata:
+  caddyconfig:

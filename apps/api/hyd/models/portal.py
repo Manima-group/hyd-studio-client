@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, Integer, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, Index, Integer, UniqueConstraint
 
 from hyd.db import Base, Entity
 from hyd.models._types import (
@@ -44,11 +44,16 @@ class MediaAsset(Entity, Base):
     room_id: Mapped[uuid.UUID | None] = fk("rooms.id", index=False)
     stage_id: Mapped[uuid.UUID | None] = fk("stages.id", index=False)
     task_id: Mapped[uuid.UUID | None] = fk("tasks.id", index=False)
+    site_visit_id: Mapped[uuid.UUID | None] = fk("site_visits.id")  # taken on an enquiry visit, before a project exists
+    visit_room_id: Mapped[uuid.UUID | None] = fk("site_visit_measurements.id", ondelete="SET NULL")  # the room it shows
     tags: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
     taken_at: Mapped[datetime | None] = ts()
     uploaded_by: Mapped[uuid.UUID | None] = user_fk()
     uploaded_by_grant: Mapped[uuid.UUID | None] = fk("access_grants.id", index=False)
     superseded_by: Mapped[uuid.UUID | None] = fk("media_assets.id", index=False)
+    __table_args__ = (
+        Index("ix_media_assets_project_created", "project_id", "created_at"),
+    )
 
 
 class MediaDerivative(Entity, Base):
@@ -212,6 +217,9 @@ class Snag(Entity, Base):
     corrected_by: Mapped[uuid.UUID | None] = user_fk()
     verified_by: Mapped[uuid.UUID | None] = user_fk()
     created_by: Mapped[uuid.UUID | None] = user_fk()
+    __table_args__ = (
+        Index("ix_snags_assignee_id", "assignee_id"),
+    )
 
 
 class HandoverChecklist(Entity, Base):
@@ -285,3 +293,6 @@ class ServiceTicket(Entity, Base):
     raised_by_user: Mapped[uuid.UUID | None] = user_fk()
     raised_by_grant: Mapped[uuid.UUID | None] = fk("access_grants.id", index=False)
     verified_by: Mapped[uuid.UUID | None] = user_fk()
+    __table_args__ = (
+        Index("ix_service_tickets_assignee_id", "assignee_id"),
+    )

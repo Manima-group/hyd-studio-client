@@ -10,7 +10,8 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from hyd.core.common import next_number, notify, setting, users_with_permission
+from hyd.core.bulk import group, load, names_of, read_memo
+from hyd.core.common import PageParams, next_number, notify, page_params, paginate, setting, users_with_permission
 from hyd.core.deps import (
     Principal,
     audit,
@@ -21,7 +22,7 @@ from hyd.core.deps import (
     principal,
     visible_project_filter,
 )
-from hyd.core.errors import Validation
+from hyd.core.errors import Forbidden, Validation
 from hyd.core.money import ZERO, r2
 from hyd.core.serialize import dump
 from hyd.core.workflow import advance
@@ -32,12 +33,14 @@ from hyd.models import (
     Material,
     MaterialRequest,
     MaterialRequestLine,
+    Project,
     PurchaseOrder,
     PurchaseOrderLine,
     StockMovement,
     Vendor,
     VendorRate,
 )
+from hyd.services.material_requests import WAITING, request_approvers
 
 router = APIRouter(tags=["procurement"])
 
@@ -166,14 +169,32 @@ class MRIn(BaseModel):
     task_id: uuid.UUID | None = None
     urgency: str = Field(default="normal", pattern="^(low|normal|high|urgent)$")
     need_by: date | None = None
-    reason: str | None = Field(default=None, max_length=2000)
+    reason: str = Field(min_length=3, max_length=2000)  # what the client's project needs it for
     estimated_value: Decimal = Field(default=Decimal("0"), ge=0)
     lines: list[MRLineIn] = Field(min_length=1)
 
 
-def mr_out(db: Session, mr: MaterialRequest) -> dict:
-    lines = [dump(ln) for ln in db.scalars(select(MaterialRequestLine).where(MaterialRequestLine.request_id == mr.id))]
-    return dump(mr, lines=lines)
+def _mr_summary(db: Session, mr: MaterialRequest) -> str:
+    lines = db.scalars(select(MaterialRequestLine).where(MaterialRequestLine.request_id == mr.id))
+    return ", ".join(f"{ln.description} {float(ln.approved_quantity or ln.quantity):g} {ln.unit}" for ln in lines)[:300]
+
+
+def mrs_out(db: Session, rows: list[MaterialRequest], p: Principal | None = None) -> list[dict]:
+    lines = group(db, MaterialRequestLine.request_id, (mr.id for mr in rows))
+    projects = load(db, Project, (mr.project_id for mr in rows))
+    names = names_of(db, (mr.requested_by for mr in rows))
+    out = []
+    for mr in rows:
+        can_approve = bool(p and mr.status in WAITING and p.has("materials.approve", mr.project_id)
+                           and p.id in request_approvers(db, mr))
+        project = projects[mr.project_id]
+        out.append(dump(mr, lines=[dump(ln) for ln in lines[mr.id]], can_approve=can_approve, project_code=project.code,
+                        project_title=project.title, requester_name=names[mr.requested_by]))
+    return out
+
+
+def mr_out(db: Session, mr: MaterialRequest, p: Principal | None = None) -> dict:
+    return mrs_out(db, [mr], p)[0]
 
 
 @router.get("/projects/{pid}/material-requests")
@@ -185,17 +206,22 @@ def list_mrs(pid: uuid.UUID, status: str | None = None, p: Principal = Depends(p
         stmt = stmt.where(MaterialRequest.requested_by == p.id)
     if status:
         stmt = stmt.where(MaterialRequest.status.in_(status.split(",")))
-    return [mr_out(db, m) for m in db.scalars(stmt)]
+    with read_memo(db):
+        return mrs_out(db, db.scalars(stmt).all(), p)
 
 
 @router.get("/material-requests")
-def mr_queue(status: str | None = None, p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    p.require("materials.validate", "materials.approve", "procurement.manage")
+def mr_queue(status: str | None = None, params: PageParams = Depends(page_params), p: Principal = Depends(principal),
+             db: Session = Depends(get_db)):
+    p.require("materials.request", "materials.validate", "materials.approve", "procurement.manage")
     stmt = (select(MaterialRequest).where(visible_project_filter(db, p, MaterialRequest.project_id))
-            .order_by(MaterialRequest.need_by.nulls_last()))
+            .order_by(MaterialRequest.need_by.nulls_last(), MaterialRequest.created_at.desc()))
+    if not any(p.has(x) for x in ("materials.validate", "materials.approve", "procurement.manage")):
+        stmt = stmt.where(MaterialRequest.requested_by == p.id)
     if status:
         stmt = stmt.where(MaterialRequest.status.in_(status.split(",")))
-    return [mr_out(db, m) for m in db.scalars(stmt.limit(300))]
+    with read_memo(db):
+        return paginate(db, stmt, params, bulk=lambda rows: mrs_out(db, rows, p))
 
 
 @router.post("/projects/{pid}/material-requests", status_code=201)
@@ -207,16 +233,19 @@ def create_mr(pid: uuid.UUID, body: MRIn, p: Principal = Depends(principal), db:
     db.flush()
     for ln in body.lines:
         db.add(MaterialRequestLine(request_id=mr.id, **ln.model_dump()))
-    notify(db, users_with_permission(db, "materials.validate", pid), "material_request.created",
-           f"Material request {mr.number}", link=f"/projects/{pid}/materials", project_id=pid, exclude=p.id)
+    db.flush()
+    notify(db, request_approvers(db, mr), "material_request.created",
+           f"Request to approve: {mr.number}", body=f"{p.user.display_name} · {_mr_summary(db, mr)}",
+           link=f"/materials/requests/{mr.id}", project_id=pid, exclude=p.id)
     audit(db, "material_request.created", "material_request", mr.id, actor=p, authority=authority, project_id=pid)
     db.commit()
-    return mr_out(db, mr)
+    return mr_out(db, mr, p)
 
 
 class MRDecision(BaseModel):
-    decision: str = Field(pattern="^(validate|approve|reject|cancel)$")
+    decision: str = Field(pattern="^(approve|reject|cancel)$")
     note: str | None = Field(default=None, max_length=2000)
+    need_verified: bool = False  # the approver confirms having checked that the client's project needs this
     approved_quantities: dict[uuid.UUID, Decimal] = {}
 
 
@@ -224,19 +253,14 @@ class MRDecision(BaseModel):
 def decide_mr(mid: uuid.UUID, body: MRDecision, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     mr, _ = load_scoped(db, p, MaterialRequest, mid)
     pid = mr.project_id
-    if body.decision == "validate":
-        authority = p.require("materials.validate", project_id=pid)
-        ensure_independent(p, mr.requested_by, what="this material request")
-        advance("material_request", mr, "validated", "validate")
-        mr.validated_by = p.id
-        notify(db, users_with_permission(db, "materials.approve", pid), "material_request.validated",
-               f"{mr.number} awaiting approval", link=f"/projects/{pid}/materials", project_id=pid, exclude=p.id)
-    elif body.decision == "approve":
+    if body.decision == "approve":
         authority = p.require("materials.approve", project_id=pid)
-        ensure_independent(p, mr.requested_by, what="this material request")
-        threshold = Decimal(str(setting(db, "approval.material_request_threshold") or "0"))
-        if mr.estimated_value > threshold:
-            authority = p.require("estimate.approve", project_id=pid)  # owner approval above threshold
+        deciders = request_approvers(db, mr)
+        if p.id not in deciders:
+            ensure_independent(p, mr.requested_by, what="this material request")
+            raise Forbidden("An administrator approves material requests")
+        if not body.need_verified:
+            raise Validation("Confirm that the client's project needs this", {"need_verified": "required"})
         advance("material_request", mr, "approved", "approve")
         mr.approved_by = p.id
         for ln in db.scalars(select(MaterialRequestLine).where(MaterialRequestLine.request_id == mr.id)):
@@ -244,6 +268,9 @@ def decide_mr(mid: uuid.UUID, body: MRDecision, p: Principal = Depends(principal
             if q <= 0 or q > ln.quantity:
                 raise Validation("Approved quantity must be positive and not exceed the request")
             ln.approved_quantity = q
+        notify(db, users_with_permission(db, "procurement.manage", pid), "material_request.to_order",
+               f"Approved, ready to order: {mr.number}", body=f"{mr.number} · {_mr_summary(db, mr)}",
+               link=f"/materials/requests/{mr.id}", project_id=pid, exclude=p.id)
     elif body.decision == "reject":
         authority = p.require("materials.validate", "materials.approve", project_id=pid)
         if not body.note:
@@ -253,12 +280,13 @@ def decide_mr(mid: uuid.UUID, body: MRDecision, p: Principal = Depends(principal
         authority = "requester" if mr.requested_by == p.id else p.require("materials.validate", project_id=pid)
         advance("material_request", mr, "cancelled", "cancel")
     mr.decision_note = body.note
-    notify(db, [mr.requested_by], "material_request.decision", f"{mr.number}: {mr.status}",
-           link=f"/projects/{pid}/materials", project_id=pid, exclude=p.id)
+    notify(db, [mr.requested_by], f"material_request.{mr.status}", f"Request {mr.status}: {mr.number}",
+           body=" · ".join(x for x in (mr.number, _mr_summary(db, mr), body.note) if x),
+           link=f"/materials/requests/{mr.id}", project_id=pid, exclude=p.id)
     audit(db, f"material_request.{body.decision}", "material_request", mr.id, actor=p, authority=authority,
-          project_id=pid)
+          project_id=pid, **({"need_verified": True} if body.decision == "approve" else {}))
     db.commit()
-    return mr_out(db, mr)
+    return mr_out(db, mr, p)
 
 
 # ---------------------------------------------------------------- purchase orders
@@ -278,19 +306,26 @@ class POIn(BaseModel):
     lines: list[POLineIn] = Field(min_length=1)
 
 
+def pos_out(db: Session, rows: list[PurchaseOrder], p: Principal) -> list[dict]:
+    lines = group(db, PurchaseOrderLine.po_id, (po.id for po in rows))
+    vendors = load(db, Vendor, (po.vendor_id for po in rows))
+    out = []
+    for po in rows:
+        costs = p.has("costing.view", po.project_id) or p.has("procurement.manage", po.project_id)
+        out.append(dump(po, exclude=set() if costs else {"total"}, vendor_name=vendors[po.vendor_id].name,
+                        lines=[dump(ln, exclude=set() if costs else {"rate"}) for ln in lines[po.id]]))
+    return out
+
+
 def po_out(db: Session, po: PurchaseOrder, p: Principal) -> dict:
-    costs = p.has("costing.view", po.project_id) or p.has("procurement.manage", po.project_id)
-    lines = [dump(ln, exclude=set() if costs else {"rate"}) for ln in
-             db.scalars(select(PurchaseOrderLine).where(PurchaseOrderLine.po_id == po.id))]
-    v = db.get(Vendor, po.vendor_id)
-    return dump(po, exclude=set() if costs else {"total"}, lines=lines, vendor_name=v.name if v else None)
+    return pos_out(db, [po], p)[0]
 
 
 @router.get("/projects/{pid}/purchase-orders")
 def list_pos(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     ensure_project(db, p, pid, "procurement.manage", "materials.validate", "finance.view")
-    return [po_out(db, po, p) for po in db.scalars(select(PurchaseOrder).where(PurchaseOrder.project_id == pid)
-                                                    .order_by(PurchaseOrder.created_at.desc()))]
+    return pos_out(db, db.scalars(select(PurchaseOrder).where(PurchaseOrder.project_id == pid)
+                                  .order_by(PurchaseOrder.created_at.desc())).all(), p)
 
 
 @router.post("/projects/{pid}/purchase-orders", status_code=201)

@@ -1,6 +1,7 @@
 from hyd.models.access import (  # noqa: F401
     AuditEvent,
     DocumentSequence,
+    ErrorEvent,
     IdempotencyRecord,
     Notification,
     Organization,
@@ -34,14 +35,23 @@ from hyd.models.commercial import (  # noqa: F401
     SurveyPublication,
     SurveyRevision,
     TaxRate,
+    TermsItem,
     TermsTemplate,
 )
-from hyd.models.crm import Client, CommunicationLog, Enquiry, Property, SiteVisit  # noqa: F401
+from hyd.models.crm import (  # noqa: F401
+    Client,
+    CommunicationLog,
+    Enquiry,
+    Property,
+    SiteVisit,
+    SiteVisitMeasurement,
+)
 from hyd.models.operations import (  # noqa: F401
     AttendanceEvent,
     AttendanceException,
     AttendanceSession,
     BillExtractionJob,
+    CreditNote,
     Delivery,
     DeliveryLine,
     ExpenseBill,

@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import Boolean, CheckConstraint, Date, Integer, Numeric, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, Index, Integer, Numeric, UniqueConstraint
 
 from hyd.db import Base, Entity
 from hyd.models._types import (
@@ -8,6 +8,7 @@ from hyd.models._types import (
     Decimal,
     JSONType,
     Mapped,
+    SiteLocated,
     datetime,
     fk,
     mapped_column,
@@ -16,13 +17,14 @@ from hyd.models._types import (
     status_col,
     string,
     text,
+    trgm,
     ts,
     user_fk,
     uuid,
 )
 
 
-class Project(Entity, Base):
+class Project(SiteLocated, Entity, Base):
     __tablename__ = "projects"
     code: Mapped[str] = string(30, nullable=False, unique=True)
     title: Mapped[str] = string(200, nullable=False)
@@ -31,7 +33,6 @@ class Project(Entity, Base):
     enquiry_id: Mapped[uuid.UUID | None] = fk("enquiries.id")
     status: Mapped[str] = status_col("planned")
     manager_user_id: Mapped[uuid.UUID | None] = user_fk(index=True)
-    site_address: Mapped[str | None] = text()
     start_date: Mapped[date | None] = mapped_column(Date)
     target_handover: Mapped[date | None] = mapped_column(Date)
     revised_handover: Mapped[date | None] = mapped_column(Date)
@@ -44,6 +45,11 @@ class Project(Entity, Base):
     manager_contact_phone: Mapped[str | None] = string(30)
     notes: Mapped[str | None] = text()
     closed_reason: Mapped[str | None] = text()
+    __table_args__ = (
+        Index("ix_projects_created_at", "created_at"),
+        trgm("ix_projects_title_trgm", "title"),
+        trgm("ix_projects_code_trgm", "code"),
+    )
 
 
 class Room(Entity, Base):

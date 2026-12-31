@@ -1,59 +1,89 @@
 "use client";
 
+import type { LucideIcon } from "lucide-react";
+import Link from "next/link";
 import {
   useCallback, useEffect, useId, useRef, useState,
-  type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
+  type ButtonHTMLAttributes, type InputHTMLAttributes, type MouseEvent, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
 
+import { useSetPageTitle } from "@/components/page-title";
 import { useToast } from "@/components/toast";
-import { ApiError } from "@/lib/api";
+import { ApiError, type Page } from "@/lib/api";
 import { errorText, useI18n } from "@/lib/i18n";
+import { usePending } from "@/lib/pending";
 
 // ---------------------------------------------------------------- layout
-export function PageHead({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+/** Names the page in the header, and puts what it is for and its main actions at the top of the content. */
+export function PageHead({ title, crumb, subtitle, actions }: { title: string; crumb?: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  useSetPageTitle(title, crumb);
+  if (!subtitle && !actions) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-2xl leading-tight font-bold tracking-tight">{title}</h1>
-        {subtitle ? <p className="muted mt-1">{subtitle}</p> : null}
-      </div>
-      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+      {subtitle ? <p className="min-w-0 flex-1 basis-60 text-[12.5px] text-muted">{subtitle}</p> : <span />}
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }
 
-export function Panel({ title, actions, children, className = "" }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+export function Panel({ title, icon: Icon, sub, actions, children, className = "" }: {
+  title?: ReactNode; icon?: LucideIcon; sub?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string;
+}) {
   return (
     <section className={`panel ${className}`}>
       {title || actions ? (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          {title ? <h2 className="text-[15px] font-semibold">{title}</h2> : <span />}
-          {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+        <div className={`${sub ? "mb-1" : "mb-2.5"} flex flex-wrap items-center justify-between gap-2`}>
+          {title ? <h2 className="flex items-center gap-2 text-[15px] font-bold tracking-[-0.01em]">{Icon ? <Icon size={16} aria-hidden className="shrink-0" /> : null}<span>{title}</span></h2> : <span />}
+          {actions ? <div className="flex flex-wrap items-end gap-2">{actions}</div> : null}
         </div>
       ) : null}
+      {sub ? <p className="mb-3 text-[12.5px] text-muted">{sub}</p> : null}
       {children}
     </section>
   );
 }
 
-export function Metric({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
-  return (
-    <div className="panel">
-      <span className="muted">{label}</span>
-      <strong className="mt-1.5 mb-0.5 block text-[23px] leading-tight font-bold tracking-tight">{value}</strong>
-      {hint ? <span className="muted">{hint}</span> : null}
-    </div>
+/** One figure. `strong` marks the figure that matters most in its row. */
+export function Metric({ label, value, hint, href, strong }: { label: string; value: ReactNode; hint?: ReactNode; href?: string; strong?: boolean }) {
+  const soft = strong ? "text-[#c0c3b8]" : "text-muted";
+  const box = `block rounded-xl border px-4 py-3.5 ${strong ? "border-sidebar bg-sidebar" : "border-line bg-white"}`;
+  const body = (
+    <>
+      <span className={`block text-xs ${soft}`}>{label}</span>
+      <strong className={`mt-1 block text-[19px] leading-snug font-bold tracking-[-0.03em] break-words sm:text-[23px] ${strong ? "text-brand" : ""}`}>{value}</strong>
+      {hint ? <span className={`mt-0.5 block text-[11.5px] ${soft}`}>{hint}</span> : null}
+    </>
   );
+  return href ? <Link href={href} className={`${box} hover:border-brand-deep`}>{body}</Link> : <div className={box}>{body}</div>;
 }
 
-export function Line({ title, hint, right }: { title: ReactNode; hint?: ReactNode; right?: ReactNode }) {
+export function Metrics({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">{children}</div>;
+}
+
+/** Says that this record waits for the signed-in person: something to do, or something of somebody else's to check. */
+export function TodoTag({ id }: { id?: string }) {
+  const { t } = useI18n();
+  const found = usePending().items.find((x) => x.id === id);
+  return found ? <span data-todo={found.act} className="mr-1.5 inline-block rounded bg-bad px-1.5 py-0.5 align-middle text-[10px] leading-none font-bold text-white">{t(`pending.${found.act}`)}</span> : null;
+}
+
+const CONTROLS = "a, button, input, select, textarea, label, summary, dialog";
+/** A press anywhere on a row does the same as its title, or its View button when the title leads nowhere. */
+export function openRow(e: MouseEvent<HTMLElement>) {
+  if ((e.target as HTMLElement).closest(CONTROLS) || window.getSelection()?.toString()) return;
+  e.currentTarget.querySelector<HTMLElement>("[data-title] a, [data-title] button, [data-view]")?.click();
+}
+
+/** `item` is the id of the record in this row: a notification about it can lead here, and it is marked while it waits for the person. */
+export function Line({ title, hint, right, item }: { title: ReactNode; hint?: ReactNode; right?: ReactNode; item?: string }) {
   return (
-    <div className="flex items-center justify-between gap-2.5 border-b border-line py-2.5 last:border-b-0">
-      <div className="min-w-0">
-        <strong className="block text-[13px] font-semibold break-words">{title}</strong>
+    <div data-row data-item={item} onClick={openRow} className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line py-2.5 last:border-b-0">
+      <div className="min-w-0 flex-1 basis-40">
+        <strong data-title className="block text-[13px] font-semibold break-words"><TodoTag id={item} />{title}</strong>
         {hint ? <span className="muted">{hint}</span> : null}
       </div>
-      {right ? <div className="shrink-0 text-right">{right}</div> : null}
+      {right ? <div className="max-w-full shrink-0 text-right">{right}</div> : null}
     </div>
   );
 }
@@ -69,6 +99,20 @@ export function Progress({ value, label }: { value: number | string; label: stri
 
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="rounded-lg bg-[#f6f6f1] px-3 py-4 text-center text-xs text-muted">{children}</p>;
+}
+
+/** Under a list: which rows these are, and the way to the others. Nothing when they all fit on one page. */
+export function Pager({ page, onChange }: { page?: Pick<Page<unknown>, "total" | "limit" | "offset">; onChange: (offset: number) => void }) {
+  const { t } = useI18n();
+  if (!page || (page.total <= page.limit && page.offset === 0)) return null;
+  const { total, limit, offset } = page;
+  return (
+    <nav aria-label={t("common.pages")} className="no-print mt-3 flex flex-wrap items-center gap-2">
+      <Button variant="secondary" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>{t("common.previous")}</Button>
+      <span className="muted" role="status">{t("common.showing", { from: Math.min(offset + 1, total), to: Math.min(offset + limit, total), total })}</span>
+      <Button variant="secondary" disabled={offset + limit >= total} onClick={() => onChange(offset + limit)}>{t("common.next")}</Button>
+    </nav>
+  );
 }
 
 export function Loading() {
@@ -90,6 +134,7 @@ const STATUS_TONE: Record<string, string> = {
   verified: "ok", approved: "ok", accepted: "ok", paid: "ok", done: "ok", published: "ok", closed: "ok", active: "ok",
   issued: "info", submitted: "info", review: "info", awaiting_client: "info", in_progress: "info", ordered: "info",
   received: "ok", completed: "ok", finalized: "ok", handed_over: "ok", converted: "ok", applied: "ok", pass: "ok",
+  won: "ok", quotation_draft: "info", quotation_sent: "warn", quoting: "info", site_visit_completed: "ok", site_visit_in_progress: "info", site_visit_review: "warn", site_visit_scheduled: "info", contacted: "info", new: "warn",
   client_approved: "ok", valid: "ok", clean: "ok",
   pending: "warn", draft: "gray", assigned: "warn", partially_paid: "warn", partially_received: "warn", returned: "warn",
   correction_requested: "warn", new_requested: "warn", changes_requested: "warn", blocked: "bad", rework: "warn",
@@ -97,7 +142,7 @@ const STATUS_TONE: Record<string, string> = {
   reversal_pending: "warn", owner_approved: "info", impact_estimated: "info", corrected: "info", scheduled: "info",
   resolved: "info", reopened: "warn", locked: "bad", on_hold: "warn", quality_inspection: "info", handover_ready: "info",
   rejected: "bad", cancelled: "gray", revoked: "gray", expired: "gray", withdrawn: "gray", superseded: "gray",
-  reversed: "gray", lost: "gray", fail: "bad", failed: "bad", overdue: "bad", client_declined: "gray", archived: "gray",
+  reversed: "gray", lost: "gray", fail: "bad", failed: "bad", overdue: "bad", client_declined: "gray", declined: "bad", archived: "gray",
 };
 
 export function StatusTag({ status, label }: { status: string; label?: string }) {
@@ -156,7 +201,7 @@ export function Check({ label, ...rest }: { label: ReactNode } & InputHTMLAttrib
 }
 
 export function Button({ busy, variant = "primary", children, className = "", disabled, ...rest }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean; variant?: "primary" | "secondary" | "danger" | "ghost" }) {
+  ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean; variant?: "primary" | "secondary" | "danger" | "ghost" | "dark" }) {
   return (
     <button type="button" {...rest} className={`btn-${variant} ${className}`} disabled={busy || disabled} aria-busy={busy || undefined}>
       {children}
@@ -176,7 +221,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   }, [open]);
   return (
     <dialog ref={ref} onClose={onClose} aria-label={title}
-      className={`m-auto w-[calc(100vw-24px)] ${wide ? "max-w-3xl" : "max-w-lg"} rounded-xl border border-line bg-white p-0 text-ink shadow-2xl backdrop:bg-black/40`}>
+      className={`m-auto w-[calc(100vw-24px)] ${wide ? "max-w-3xl" : "max-w-lg"} rounded-xl border border-line bg-white p-0 text-left text-ink shadow-2xl backdrop:bg-black/40`}>
       {open ? (
         <div className="max-h-[85vh] overflow-auto p-5">
           <div className="mb-4 flex items-start justify-between gap-3">
@@ -190,13 +235,36 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   );
 }
 
-export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: string }[]; active: string; onChange: (id: string) => void }) {
+/** How many things wait for the person here. Nothing is shown at zero. */
+export function Count({ n, className = "" }: { n?: number; className?: string }) {
+  const { t } = useI18n();
+  if (!n) return null;
   return (
-    <div role="tablist" className="no-print flex gap-1 overflow-x-auto rounded-[10px] bg-[#e5e6df] p-1">
+    <span data-testid="count" className={`relative inline-grid min-w-5 place-items-center rounded-full bg-bad px-1.5 text-[10px] leading-5 font-bold text-white ${className}`}>
+      <span aria-hidden>{n > 99 ? "99+" : n}</span><span className="sr-only">{t("nav.pending_n", { n })}</span>
+    </span>
+  );
+}
+
+/** For a strip that scrolls sideways: keeps its current item (marked by `selector`) on the screen. */
+export function useCurrentInView<T extends HTMLElement>(selector: string, current: string) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const strip = ref.current;
+    const item = strip?.querySelector<HTMLElement>(selector);
+    if (strip && item) strip.scrollLeft += item.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - item.offsetWidth) / 2;
+  }, [selector, current]);
+  return ref;
+}
+
+export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: string; count?: number }[]; active: string; onChange: (id: string) => void }) {
+  const strip = useCurrentInView<HTMLDivElement>("[aria-selected=true]", active);
+  return (
+    <div ref={strip} role="tablist" className="no-print flex gap-0.5 overflow-x-auto border-b border-line [scrollbar-width:thin]">
       {tabs.map((tab) => (
         <button key={tab.id} role="tab" type="button" aria-selected={active === tab.id} onClick={() => onChange(tab.id)}
-          className={`rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap ${active === tab.id ? "bg-sidebar text-white" : "text-[#55584e] hover:bg-white/60"}`}>
-          {tab.label}
+          className={`border-b-2 px-3 py-2.5 text-[12.5px] whitespace-nowrap ${active === tab.id ? "border-brand font-semibold text-ink" : "border-transparent text-muted hover:text-ink"}`}>
+          {tab.label}<Count n={tab.count} className="ml-1.5" />
         </button>
       ))}
     </div>

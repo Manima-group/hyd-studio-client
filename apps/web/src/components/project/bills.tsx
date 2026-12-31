@@ -1,16 +1,22 @@
 "use client";
 
+import { Plus, Receipt } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, clean, useForm, type Room, type TabProps } from "@/components/project/common";
 import { METHODS } from "@/components/project/finance";
 import type { Vendor } from "@/components/project/materials";
+import { useMyProjects } from "@/components/project/my-projects";
+import { ViewButton } from "@/components/review-sheet";
 import {
-  Button, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Empty, ErrorNote, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
+import { Chain, Num, Row, Table } from "@/components/ui/table";
 import { api, uploadWithProgress } from "@/lib/api";
 import { fmtDate, inr, todayISO } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { resolveLink } from "@/lib/links";
 import { useSession } from "@/lib/session";
 
 export const BILL_CATEGORIES = ["material", "labour", "transport", "equipment", "consumables", "services", "other"];
@@ -20,7 +26,7 @@ export type Bill = {
   id: string; project_id: string; vendor_id: string | null; vendor_name: string | null; bill_number: string | null; bill_date: string | null;
   subtotal: string | null; tax_amount: string | null; amount: string | null; paid_amount: string; category: string | null; room_id: string | null;
   po_id: string | null; notes: string | null; status: string; original_media_id: string | null; duplicate_flags: string[];
-  return_reason: string | null; reversal_reason: string | null; submitted_by: string | null; extraction: Extraction | null; row_version: number;
+  return_reason: string | null; reversal_reason: string | null; submitted_by: string | null; extraction: Extraction | null; row_version: number; project_code?: string; project_title?: string; submitter_name?: string | null;
 };
 type Job = { id: string; status: string; fields: Extraction; error: string | null };
 
@@ -145,67 +151,141 @@ function PayBill({ bill, onDone }: { bill: Bill; onDone: () => void }) {
   );
 }
 
-export function BillsTab({ project, reload }: TabProps) {
-  const { t, locale } = useI18n();
+const BILL_STEPS = ["submitted", "project_verified", "accounts_reviewed", "approved", "paid"];
+/** Whose turn it is on a bill that the signed-in person cannot move on. */
+const BILL_NEXT: Record<string, string> = { submitted: "manager", project_verified: "accounts", accounts_reviewed: "owner_or_admin", approved: "accounts", partially_paid: "accounts" };
+
+function BillActions({ b, onDone, onEdit, onPay }: { b: Bill; onDone: () => void; onEdit: () => void; onPay: () => void }) {
+  const { t } = useI18n();
   const { can, me } = useSession();
-  const { run, busy } = useAction();
-  const [status, setStatus] = useState("");
-  const list = useLoad((s) => api.get<Bill[]>(`/projects/${project.id}/bills${status ? `?status=${status}` : ""}`, s), [project.id, status]);
-  const vendors = useLoad((s) => api.get<Vendor[]>("/vendors", s).catch(() => []), []);
-  const rooms = useLoad((s) => api.get<Room[]>(`/projects/${project.id}/rooms`, s).catch(() => []), [project.id]);
+  const mine = b.submitted_by === me?.id;
+  const may = (perm: string) => can(perm, b.project_id);
+  const sheet = { kind: "bill", id: b.id };
+  const step = (path: string, label: string) => <ActionButton path={`/bills/${b.id}/${path}`} check={sheet} label={label} variant="primary" onDone={onDone} />;
+  const forward = mine ? null : b.status === "submitted" && may("bills.verify") ? step("verify", t("bills.verify_site"))
+    : b.status === "project_verified" && may("bills.review") ? step("review", t("bills.review_accounts"))
+      : b.status === "accounts_reviewed" && may("bills.approve") ? step("approve", t("common.approve")) : null;
+  const pay = ["approved", "partially_paid"].includes(b.status) && may("vendorpayments.manage");
+  return (
+    <div className={ACTIONS_ROW}>
+      <ViewButton of={sheet} name={b.bill_number ?? b.vendor_name ?? undefined} />
+      {["draft", "returned"].includes(b.status) && (mine || may("bills.review")) ?
+        <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={onEdit}>{t("common.edit")}</Button> : null}
+      {["draft", "returned"].includes(b.status) && mine ? step("submit", t("common.submit")) : null}
+      {forward}
+      {forward && b.status === "accounts_reviewed" ? <ActionButton path={`/bills/${b.id}/reject`} label={t("common.reject")} reason={t("common.reason")} variant="ghost" onDone={onDone} /> : null}
+      {forward ? <ActionButton path={`/bills/${b.id}/return`} label={t("common.return")} reason={t("common.reason")} variant="secondary" onDone={onDone} /> : null}
+      {pay ? <Button className="min-h-8 px-2.5 text-xs" onClick={onPay}>{t("bills.pay")}</Button> : null}
+      {["approved", "partially_paid", "paid"].includes(b.status) && may("bills.approve") ?
+        <ActionButton path={`/bills/${b.id}/reverse`} label={t("finance.reverse")} reason={t("common.reason")} variant="ghost" onDone={onDone} /> : null}
+      {!forward && !pay && BILL_NEXT[b.status] ? <span className="muted">{t("common.next_role", { role: t(`role.${BILL_NEXT[b.status]}`) })}</span> : null}
+    </div>
+  );
+}
+
+/** Bills with the checks behind and ahead of them. Editing and paying open here, wherever the table is shown. */
+export function BillsTable({ bills, onDone, showProject }: { bills: Bill[]; onDone: () => void; showProject?: boolean }) {
+  const { t, locale } = useI18n();
   const [editing, setEditing] = useState<Bill | null>(null);
   const [paying, setPaying] = useState<Bill | null>(null);
+  return (
+    <>
+      <Table label={t("bills.title")} head={[t("bills.bill"), t("materials.vendor"), { label: t("common.amount"), num: true }, t("projects.progress"), ""]}>
+        {bills.map((b) => (
+          <Row key={b.id} item={b.id}
+            title={showProject ? <Link className="hover:underline" href={resolveLink(`/bills/${b.id}`, b.project_id)}>{b.bill_number ?? t("bills.no_number")}</Link> : b.bill_number ?? t("bills.no_number")}
+            hint={<>{[b.notes ?? (b.category ? t(`bill_cat.${b.category}`) : null), showProject ? b.project_title : null, b.bill_date ? fmtDate(b.bill_date, locale) : null].filter(Boolean).join(" · ")}
+              {b.duplicate_flags?.length ? <span className="tag-warn ml-1 whitespace-normal">{t("bills.possible_duplicate")}</span> : null}
+              {b.return_reason && b.status === "returned" ? <span className="block text-bad">{b.return_reason}</span> : null}
+              {b.reversal_reason ? <span className="block">{b.reversal_reason}</span> : null}</>}>
+            <td>{b.vendor_name ?? t("bills.unnamed_vendor")}</td>
+            <Num>{b.amount ? inr(b.amount) : "—"}{Number(b.paid_amount) ? <span className="block text-[11.5px] text-muted">{t("finance.paid")} {inr(b.paid_amount)}</span> : null}</Num>
+            <td>{b.status === "partially_paid" ? <Chain steps={BILL_STEPS} at="approved" /> : BILL_STEPS.includes(b.status) ? <Chain steps={BILL_STEPS} at={b.status} /> : <StatusTag status={b.status} />}</td>
+            <td><BillActions b={b} onDone={onDone} onEdit={() => setEditing(b)} onPay={() => setPaying(b)} /></td>
+          </Row>
+        ))}
+      </Table>
+      <BillDialog bill={editing} onClose={() => { setEditing(null); onDone(); }} />
+      <Modal open={paying !== null} onClose={() => setPaying(null)} title={t("bills.pay")}>
+        {paying ? <PayBill bill={paying} onDone={() => { setPaying(null); onDone(); }} /> : null}
+      </Modal>
+    </>
+  );
+}
+
+/** The photo of the bill beside its fields. The person who made the bill can send it from here. */
+function BillDialog({ bill: opened, onClose }: { bill: Bill | null; onClose: () => void }) {
+  const { t } = useI18n();
+  const { me } = useSession();
+  const pid = opened?.project_id;
+  const vendors = useLoad((s) => (pid ? api.get<Vendor[]>("/vendors", s).catch(() => []) : Promise.resolve([])), [pid]);
+  const rooms = useLoad((s) => (pid ? api.get<Room[]>(`/projects/${pid}/rooms`, s).catch(() => []) : Promise.resolve([])), [pid]);
+  const fresh = useLoad((s) => (opened ? api.get<Bill[]>(`/projects/${opened.project_id}/bills`, s).then((l) => l.find((x) => x.id === opened.id) ?? opened) : Promise.resolve(null)), [opened?.id]);
+  const bill = fresh.data?.id === opened?.id ? fresh.data : null;
+  return (
+    <Modal open={opened !== null} onClose={onClose} title={t("bills.edit")} wide>
+      {!bill ? <Loading /> : <>
+        <BillEditor key={bill.id + bill.row_version} bill={bill} vendors={vendors.data ?? []} rooms={rooms.data ?? []} onDone={fresh.reload} />
+        {bill.submitted_by === me?.id && ["draft", "returned"].includes(bill.status) ? (
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+            <ActionButton path={`/bills/${bill.id}/submit`} check={{ kind: "bill", id: bill.id }} label={t("bills.send")} variant="primary" onDone={onClose} />
+            <span className="muted">{t("bills.send_hint")}</span>
+          </div>
+        ) : null}
+      </>}
+    </Modal>
+  );
+}
+
+/** Starts a bill with what is known at the counter, then opens it so that its photo can be added before it is sent. */
+export function SubmitBill({ projectId, onDone }: { projectId?: string; onDone: () => void }) {
+  const { t } = useI18n();
+  const { run, busy, fieldErrors } = useAction();
+  const projects = useMyProjects("bills.submit");
+  const blank = { project: "", vendor_name: "", notes: "", amount: "" };
+  const [f, set, setF] = useForm(blank);
+  const [bill, setBill] = useState<Bill | null>(null);
+  const pid = projectId ?? (f.project || projects[0]?.id);
+  if (!pid) return <Empty>{t("projects.none")}</Empty>;
+  return (
+    <>
+      <form className="grid items-end gap-2.5 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]" onSubmit={async (e) => {
+        e.preventDefault();
+        const b = await run(() => api.post<Bill>(`/projects/${pid}/bills`, clean({ vendor_name: f.vendor_name, notes: f.notes, amount: f.amount })));
+        if (b) { setF({ ...blank, project: f.project }); setBill(b); onDone(); }
+      }}>
+        {projectId ? null : <SelectField label={t("reports.project")} value={pid} onChange={set("project")} options={projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.title}` }))} />}
+        <TextField label={t("materials.vendor")} required value={f.vendor_name} onChange={set("vendor_name")} error={fieldErrors.vendor_name} />
+        <TextField label={t("bills.what_for")} value={f.notes} onChange={set("notes")} />
+        <TextField label={`${t("common.amount")} (₹)`} type="number" min="0.01" step="0.01" required value={f.amount} onChange={set("amount")} error={fieldErrors.amount} />
+        <Button type="submit" busy={busy}>{t("bills.continue")}</Button>
+      </form>
+      <p className="muted mt-2">{t("bills.photo_next")}</p>
+      <BillDialog bill={bill} onClose={() => { setBill(null); onDone(); }} />
+    </>
+  );
+}
+
+const BILL_STATUSES = ["submitted", "project_verified", "accounts_reviewed", "approved", "partially_paid", "paid", "returned", "rejected", "reversed", "draft"];
+export function BillStatusFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { t } = useI18n();
+  return <SelectField className="w-44" label={t("common.status")} value={value} onChange={(e) => onChange(e.target.value)} placeholder={t("common.all")}
+    options={BILL_STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} />;
+}
+
+export function BillsTab({ project, reload }: TabProps) {
+  const { t } = useI18n();
+  const { can } = useSession();
+  const [status, setStatus] = useState("");
+  const list = useLoad((s) => api.get<Bill[]>(`/projects/${project.id}/bills${status ? `?status=${status}` : ""}`, s), [project.id, status]);
   const done = () => { list.reload(); reload(); };
   return (
-    <div className="grid gap-4">
-      <Panel title={t("bills.title")} actions={<>
-        <SelectField className="w-44" label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
-          options={["draft", "submitted", "project_verified", "accounts_reviewed", "approved", "partially_paid", "paid", "returned", "rejected", "reversed"].map((s) => ({ value: s, label: t(`status.${s}`) }))} />
-        {can("bills.submit", project.id) ? <Button className="self-end" busy={busy} onClick={async () => {
-          const b = await run(() => api.post<Bill>(`/projects/${project.id}/bills`, {}));
-          if (b) { setEditing(b); list.reload(); }
-        }}>{t("bills.new")}</Button> : null}
-      </>}>
-        <p className="muted mb-2">{t("bills.flow_hint")}</p>
-        {list.error ? <ErrorNote error={list.error} /> : !list.data ? <Loading /> : list.data.length === 0 ? <Empty>{t("bills.none")}</Empty> : list.data.map((b) => {
-          const mine = b.submitted_by === me?.id;
-          return (
-            <Line key={b.id} title={<>{b.vendor_name ?? t("bills.unnamed_vendor")} · {b.bill_number ?? "—"} · {b.amount ? inr(b.amount) : "—"}</>}
-              hint={<>
-                {fmtDate(b.bill_date, locale)}{b.category ? ` · ${t(`bill_cat.${b.category}`)}` : ""}{Number(b.paid_amount) ? ` · ${t("finance.paid")} ${inr(b.paid_amount)}` : ""}
-                {b.duplicate_flags?.length ? <span className="tag-warn ml-1">{t("bills.possible_duplicate")}</span> : null}
-                {b.return_reason && b.status === "returned" ? <span className="block text-bad">{b.return_reason}</span> : null}
-                {b.reversal_reason ? <span className="block">{b.reversal_reason}</span> : null}
-              </>}
-              right={<div className={ACTIONS_ROW}>
-                <StatusTag status={b.status} />
-                {["draft", "returned"].includes(b.status) && (mine || can("bills.review", project.id)) ?
-                  <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setEditing(b)}>{t("common.edit")}</Button> : null}
-                {["draft", "returned"].includes(b.status) && mine ? <ActionButton path={`/bills/${b.id}/submit`} label={t("common.submit")} variant="primary" onDone={done} /> : null}
-                {b.status === "submitted" && can("bills.verify", project.id) && !mine ? <ActionButton path={`/bills/${b.id}/verify`} label={t("bills.verify_site")} variant="primary" onDone={done} /> : null}
-                {b.status === "project_verified" && can("bills.review", project.id) && !mine ? <ActionButton path={`/bills/${b.id}/review`} label={t("bills.review_accounts")} variant="primary" onDone={done} /> : null}
-                {b.status === "accounts_reviewed" && can("bills.approve", project.id) && !mine ? <>
-                  <ActionButton path={`/bills/${b.id}/approve`} label={t("common.approve")} variant="primary" onDone={done} />
-                  <ActionButton path={`/bills/${b.id}/reject`} label={t("common.reject")} reason={t("common.reason")} variant="ghost" onDone={done} />
-                </> : null}
-                {["submitted", "project_verified", "accounts_reviewed"].includes(b.status) && (can("bills.verify", project.id) || can("bills.review", project.id) || can("bills.approve", project.id)) && !mine ?
-                  <ActionButton path={`/bills/${b.id}/return`} label={t("common.return")} reason={t("common.reason")} variant="ghost" onDone={done} /> : null}
-                {["approved", "partially_paid"].includes(b.status) && can("vendorpayments.manage", project.id) ?
-                  <Button className="min-h-8 px-2.5 text-xs" onClick={() => setPaying(b)}>{t("bills.pay")}</Button> : null}
-                {["approved", "partially_paid", "paid"].includes(b.status) && can("bills.approve", project.id) ?
-                  <ActionButton path={`/bills/${b.id}/reverse`} label={t("finance.reverse")} reason={t("common.reason")} variant="ghost" onDone={done} /> : null}
-                {b.original_media_id ? <a className="btn-ghost min-h-8 px-2 text-xs" href={`/api/v1/media/${b.original_media_id}/file`} target="_blank" rel="noreferrer">{t("bills.original")}</a> : null}
-              </div>} />
-          );
-        })}
+    <div className="grid gap-[18px]">
+      <Panel title={t("bills.title")} icon={Receipt} sub={t("bills.flow_hint")} actions={<BillStatusFilter value={status} onChange={setStatus} />}>
+        {list.error ? <ErrorNote error={list.error} /> : !list.data ? <Loading /> : list.data.length === 0 ? <Empty>{t("bills.none")}</Empty> :
+          <BillsTable bills={list.data} onDone={done} />}
       </Panel>
-      <Modal open={editing !== null} onClose={() => { setEditing(null); list.reload(); }} title={t("bills.edit")} wide>
-        {editing ? <BillEditor key={editing.id + editing.row_version} bill={editing} vendors={vendors.data ?? []} rooms={rooms.data ?? []}
-          onDone={async () => { const b = await api.get<Bill[]>(`/projects/${project.id}/bills`); setEditing(b.find((x) => x.id === editing.id) ?? null); list.reload(); }} /> : null}
-      </Modal>
-      <Modal open={paying !== null} onClose={() => setPaying(null)} title={t("bills.pay")}>
-        {paying ? <PayBill bill={paying} onDone={() => { setPaying(null); done(); }} /> : null}
-      </Modal>
+      {can("bills.submit", project.id) ? <Panel title={t("bills.new")} icon={Plus}><SubmitBill projectId={project.id} onDone={list.reload} /></Panel> : null}
     </div>
   );
 }

@@ -2,10 +2,13 @@
 
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
-import { Button, Modal, SelectField, TextArea, useAction } from "@/components/ui";
+import { ReviewSheet, type ReviewRef } from "@/components/review-sheet";
+import { Button, Check, Modal, SelectField, TextArea, useAction } from "@/components/ui";
+import { useCardLabels } from "@/components/ui/table";
 import type { Project } from "@/app/(staff)/projects/page";
 import { api, uploadWithProgress } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { lighterPhoto } from "@/lib/photo";
 
 export type TabProps = { project: Project; reload: () => void };
 
@@ -35,28 +38,53 @@ export function useForm<T extends Record<string, string | boolean>>(initial: T) 
 
 /**
  * A button that posts to an endpoint and then refreshes. When `reason` is set, a dialog asks for the reason first
- * (the API requires a written reason for returns, rejections, withdrawals and reversals).
+ * (the API requires a written reason for returns, rejections, withdrawals and reversals). When `check` is set, the full
+ * record is shown first, so that nobody sends or approves something they have not seen. `tick` is a statement the person
+ * must confirm before the button works; it is sent as `key: true`.
  */
-export function ActionButton({ path, body, label, success, onDone, reason, reasonKey = "reason", variant = "secondary", confirm, minReason = 3 }: {
+export function ActionButton({ path, body, label, success, onDone, reason, reasonKey = "reason", variant = "secondary", confirm, minReason = 3, check, tick }: {
   path: string; body?: Record<string, unknown>; label: string; success?: string; onDone?: (r: unknown) => void;
   reason?: string; reasonKey?: string; variant?: "primary" | "secondary" | "danger" | "ghost"; confirm?: string; minReason?: number;
+  check?: ReviewRef; tick?: { key: string; label: string };
 }) {
   const { t } = useI18n();
   const { run, busy } = useAction();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  const [ticked, setTicked] = useState(false);
+  const tickBox = tick ? <div className="w-full"><Check label={tick.label} checked={ticked} onChange={(e) => setTicked(e.target.checked)} /></div> : null;
   const send = async (extra: Record<string, unknown> = {}) => {
-    const r = await run(() => api.post(path, { ...(body ?? {}), ...extra }), success ?? t("common.saved"));
+    const r = await run(() => api.post(path, { ...(body ?? {}), ...(tick ? { [tick.key]: ticked } : {}), ...extra }), success ?? t("common.saved"));
     if (r !== undefined) {
       setOpen(false);
       setText("");
       onDone?.(r);
     }
   };
+  if (check) {
+    return (
+      <>
+        <Button variant={variant} className="min-h-8 px-2.5 text-xs" onClick={() => setOpen(true)}>{label}</Button>
+        <Modal open={open} onClose={() => setOpen(false)} title={label} wide>
+          <p className="muted mb-3">{t("review.check_first")}</p>
+          <ReviewSheet of={check} />
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+            {tickBox}
+            <Button variant={variant} busy={busy} disabled={Boolean(tick) && !ticked} onClick={() => void send()}>{label}</Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>{t("common.cancel")}</Button>
+            {confirm ? <span className="muted">{confirm}</span> : null}
+          </div>
+        </Modal>
+      </>
+    );
+  }
   if (!reason) {
     return (
-      <Button variant={variant} busy={busy} className="min-h-8 px-2.5 text-xs"
-        onClick={() => { if (!confirm || window.confirm(confirm)) void send(); }}>{label}</Button>
+      <>
+        {tickBox}
+        <Button variant={variant} busy={busy} disabled={Boolean(tick) && !ticked} className="min-h-8 px-2.5 text-xs"
+          onClick={() => { if (!confirm || window.confirm(confirm)) void send(); }}>{label}</Button>
+      </>
     );
   }
   return (
@@ -86,7 +114,7 @@ export function MediaUploader({ projectId, kind = "photo", accept = "image/*,app
     const done: Media[] = [];
     for (const file of Array.from(files)) {
       const form = new FormData();
-      form.set("file", file);
+      form.set("file", kind === "photo" ? await lighterPhoto(file) : file);
       form.set("kind", kind);
       for (const [k, v] of Object.entries(extra ?? {})) if (v) form.set(k, v);
       const m = await run(() => uploadWithProgress<Media>(`/projects/${projectId}/media`, form, setPct));
@@ -138,10 +166,11 @@ export function Grid({ children, cols = 2 }: { children: ReactNode; cols?: 2 | 3
 }
 
 export function DataTable({ head, rows, empty }: { head: ReactNode[]; rows: ReactNode[][]; empty?: ReactNode }) {
+  const table = useCardLabels();
   if (!rows.length && empty) return <>{empty}</>;
   return (
-    <div className="overflow-x-auto">
-      <table className="data-table">
+    <div className="table-wrap">
+      <table ref={table} className="data-table">
         <thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
       </table>

@@ -9,8 +9,9 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from hyd.core.common import DEFAULT_SETTINGS, PageParams, page_params, paginate
-from hyd.core.deps import Principal, audit, effective_permissions, get_or_404, principal
+from hyd.core.bulk import names_of
+from hyd.core.common import DEFAULT_SETTINGS, PageParams, like, page_params, paginate
+from hyd.core.deps import Principal, audit, effective_permissions, get_or_404, permissions_of, principal
 from hyd.core.errors import Conflict, Forbidden, Validation
 from hyd.core.permissions import MODULES, PERMISSIONS
 from hyd.core.security import new_token, token_hash
@@ -37,6 +38,8 @@ from hyd.models import (
     UserRole,
 )
 from hyd.services.media import store_upload
+from hyd.services.office_team import join_running
+from hyd.services.people import OWNER, may_change, may_give, owner_remains, owners, role_permissions
 
 router = APIRouter(tags=["administration"])
 
@@ -46,10 +49,14 @@ def _bump(user: User) -> None:
     user.permission_version += 1
 
 
+def _users_out(db: Session, users: list[User]) -> list[dict]:
+    held = permissions_of(db, users)
+    return [dump(u, exclude={"failed_logins"}, roles=held[u.id][1], permissions=sorted(held[u.id][0]),
+                 has_password=bool(u.password_hash), invite_pending=bool(u.invite_token_hash)) for u in users]
+
+
 def _user_out(db: Session, u: User) -> dict:
-    perms, grants, denies, roles = effective_permissions(db, u)
-    return dump(u, exclude={"failed_logins"}, roles=roles, permissions=sorted(perms),
-                has_password=bool(u.password_hash), invite_pending=bool(u.invite_token_hash))
+    return _users_out(db, [u])[0]
 
 
 # ---------------------------------------------------------------- users
@@ -60,13 +67,13 @@ def list_users(q: str | None = None, active: bool | None = None, params: PagePar
         raise Forbidden()
     stmt = select(User).order_by(User.display_name)
     if q:
-        stmt = stmt.where(or_(User.display_name.ilike(f"%{q}%"), User.email.ilike(f"%{q}%")))
+        stmt = stmt.where(or_(User.display_name.ilike(like(q)), User.email.ilike(like(q))))
     if active is not None:
         stmt = stmt.where(User.is_active.is_(active))
     if not p.has("admin.users"):  # planners see a minimal directory for assignment
         return paginate(db, stmt.where(User.is_active.is_(True)), params,
                         lambda u: {"id": str(u.id), "display_name": u.display_name, "trade": u.trade})
-    return paginate(db, stmt, params, lambda u: _user_out(db, u))
+    return paginate(db, stmt, params, bulk=lambda rows: _users_out(db, rows))
 
 
 class UserIn(BaseModel):
@@ -105,30 +112,22 @@ class UserPatch(BaseModel):
     is_active: bool | None = None
 
 
-def _admin_count(db: Session, excluding: uuid.UUID | None = None) -> int:
-    stmt = (select(func.count(func.distinct(User.id))).join(UserRole, UserRole.user_id == User.id)
-            .join(RolePermission, RolePermission.role_id == UserRole.role_id)
-            .where(RolePermission.permission == "admin.users", UserRole.revoked_at.is_(None), User.is_active.is_(True)))
-    if excluding:
-        stmt = stmt.where(User.id != excluding)
-    return db.scalar(stmt) or 0
-
-
 @router.patch("/users/{user_id}")
 def update_user(user_id: uuid.UUID, body: UserPatch, p: Principal = Depends(principal),
                 db: Session = Depends(get_db)):
     authority = p.require("admin.users")
     u = get_or_404(db, User, user_id)
+    may_change(db, p, u)
     data = body.model_dump(exclude_unset=True)
     if data.get("is_active") is False:
-        perms, *_ = effective_permissions(db, u)
-        if "admin.users" in perms and _admin_count(db, excluding=u.id) == 0:
-            raise Validation("The last administrator cannot be deactivated", code="last_admin")
         u.deactivated_at = utcnow()
+        # Links sent earlier stop working too.
+        u.invite_token_hash = u.invite_expires_at = u.reset_token_hash = u.reset_expires_at = None
         for s in db.scalars(select(StaffSession).where(StaffSession.user_id == u.id, StaffSession.revoked_at.is_(None))):
             s.revoked_at = utcnow()
     for k, v in data.items():
         setattr(u, k, v)
+    owner_remains(db)
     _bump(u)
     audit(db, "user.updated", "user", u.id, actor=p, authority=authority, changes=data)
     db.commit()
@@ -139,6 +138,7 @@ def update_user(user_id: uuid.UUID, body: UserPatch, p: Principal = Depends(prin
 def issue_reset_token(user_id: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     authority = p.require("admin.users")
     u = get_or_404(db, User, user_id)
+    may_change(db, p, u)
     raw = new_token()
     u.reset_token_hash, u.reset_expires_at = token_hash(raw), utcnow() + timedelta(hours=24)
     audit(db, "user.reset_token_issued", "user", u.id, actor=p, authority=authority)
@@ -149,6 +149,7 @@ def issue_reset_token(user_id: uuid.UUID, p: Principal = Depends(principal), db:
 @router.post("/users/{user_id}/revoke-sessions")
 def revoke_sessions(user_id: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     authority = p.require("admin.users")
+    may_change(db, p, get_or_404(db, User, user_id))
     now = utcnow()
     n = 0
     for s in db.scalars(select(StaffSession).where(StaffSession.user_id == user_id, StaffSession.revoked_at.is_(None))):
@@ -162,10 +163,12 @@ def _assign_role(db: Session, p: Principal, u: User, key: str) -> None:
     role = db.scalar(select(Role).where(Role.key == key))
     if role is None:
         raise Validation(f"Unknown role {key}", {"role_keys": key})
+    may_give(p, role_permissions(db, role.id), owner=key == OWNER)
     exists = db.scalar(select(UserRole).where(UserRole.user_id == u.id, UserRole.role_id == role.id,
                                               UserRole.revoked_at.is_(None)))
     if not exists:
         db.add(UserRole(user_id=u.id, role_id=role.id, granted_by=p.id))
+        join_running(db, u, role, p)
     _bump(u)
 
 
@@ -179,6 +182,7 @@ def set_user_roles(user_id: uuid.UUID, body: RoleAssign, p: Principal = Depends(
     """Replace the user's role set (multi-role). Revocations keep history; last admin is protected."""
     authority = p.require("admin.users")
     u = get_or_404(db, User, user_id)
+    may_change(db, p, u)
     target = set(body.role_keys)
     current = db.execute(select(UserRole, Role.key).join(Role, Role.id == UserRole.role_id)
                          .where(UserRole.user_id == u.id, UserRole.revoked_at.is_(None))).all()
@@ -189,8 +193,7 @@ def set_user_roles(user_id: uuid.UUID, body: RoleAssign, p: Principal = Depends(
     for key in target - {k for _, k in current}:
         _assign_role(db, p, u, key)
     db.flush()
-    if _admin_count(db) == 0:
-        raise Validation("At least one active administrator must remain", code="last_admin")
+    owner_remains(db)
     _bump(u)
     audit(db, "user.roles_set", "user", u.id, actor=p, authority=authority, roles=sorted(target))
     db.commit()
@@ -210,15 +213,15 @@ def add_override(user_id: uuid.UUID, body: OverrideIn, p: Principal = Depends(pr
     authority = p.require("admin.users")
     if body.permission not in PERMISSIONS:
         raise Validation("Unknown permission", {"permission": body.permission})
-    if body.permission == "admin.users" and body.effect == "grant" and not p.has("admin.users"):
-        raise Forbidden()
     u = get_or_404(db, User, user_id)
+    may_change(db, p, u)
+    if body.effect == "grant":
+        may_give(p, {body.permission})
     o = PermissionOverride(user_id=u.id, permission=body.permission, effect=body.effect, project_id=body.project_id,
                            reason=body.reason, granted_by=p.id)
     db.add(o)
     db.flush()
-    if _admin_count(db) == 0:
-        raise Validation("At least one active administrator must remain", code="last_admin")
+    owner_remains(db)
     _bump(u)
     audit(db, "user.override_added", "user", u.id, actor=p, authority=authority, **body.model_dump())
     db.commit()
@@ -239,10 +242,12 @@ def revoke_override(user_id: uuid.UUID, override_id: uuid.UUID, p: Principal = D
     o = get_or_404(db, PermissionOverride, override_id)
     if o.user_id != user_id:
         raise Forbidden()
+    may_change(db, p, db.get(User, user_id))
+    if o.effect == "deny":
+        may_give(p, {o.permission})
     o.revoked_at = utcnow()
     db.flush()
-    if _admin_count(db) == 0:
-        raise Validation("At least one active administrator must remain", code="last_admin")
+    owner_remains(db)
     _bump(db.get(User, user_id))
     audit(db, "user.override_revoked", "user", user_id, actor=p, authority=authority, override=str(o.id))
     db.commit()
@@ -298,6 +303,7 @@ def create_role(body: RoleIn, p: Principal = Depends(principal), db: Session = D
     bad = [x for x in body.permissions if x not in PERMISSIONS]
     if bad:
         raise Validation("Unknown permissions", {"permissions": ",".join(bad)})
+    may_give(p, set(body.permissions))
     r = Role(key=body.key, label=body.label, description=body.description)
     db.add(r)
     db.flush()
@@ -326,14 +332,15 @@ def update_role(role_id: uuid.UUID, body: RolePatch, p: Principal = Depends(prin
         bad = [x for x in body.permissions if x not in PERMISSIONS]
         if bad:
             raise Validation("Unknown permissions", {"permissions": ",".join(bad)})
+        if r.key == OWNER:
+            raise Validation("Owners always have every permission", code="owner_role_fixed")
+        may_give(p, set(body.permissions) - role_permissions(db, r.id))
         for rp in db.scalars(select(RolePermission).where(RolePermission.role_id == r.id)):
             db.delete(rp)
         db.flush()
         for perm in set(body.permissions):
             db.add(RolePermission(role_id=r.id, permission=perm))
         db.flush()
-        if _admin_count(db) == 0:
-            raise Validation("At least one active administrator must remain", code="last_admin")
         for u in db.scalars(select(User).join(UserRole, UserRole.user_id == User.id)
                             .where(UserRole.role_id == r.id, UserRole.revoked_at.is_(None))):
             _bump(u)
@@ -356,6 +363,8 @@ def grant_support(body: SupportIn, p: Principal = Depends(principal), db: Sessio
     authority = p.require("admin.users")
     if body.ends_on < body.starts_on or (body.ends_on - body.starts_on).days > 14:
         raise Validation("Support access must be 14 days or less", {"ends_on": "invalid"})
+    if body.user_id in owners(db):  # the dates would shut the owner out afterwards
+        raise Validation("Support access is not for owners", {"user_id": "owner"}, code="support_not_for_owners")
     s = SupportAccess(**body.model_dump(), approved_by=p.id)
     db.add(s)
     audit(db, "support.granted", "user", body.user_id, actor=p, authority=authority, **body.model_dump())
@@ -436,11 +445,22 @@ async def upload_logo(file: UploadFile = File(...), p: Principal = Depends(princ
 def get_settings_all(p: Principal = Depends(principal), db: Session = Depends(get_db)):
     rows = {s.key: s.value for s in db.scalars(select(Setting))}
     return {k: rows.get(k, v) for k, v in DEFAULT_SETTINGS.items()} | {
-        k: v for k, v in rows.items() if k not in DEFAULT_SETTINGS}
+        k: v for k, v in rows.items() if k not in DEFAULT_SETTINGS and not k.startswith("document.")}  # has its own screen
 
 
 class SettingIn(BaseModel):
     value: str | int | float | bool | dict | list | None
+
+
+def _splits(value) -> str:
+    """Payment splits offered on a quotation, such as "20/80, 50/50"."""
+    try:
+        out = [[Decimal(n) for n in one.split("/")] for one in str(value or "").split(",") if one.strip()]
+        if not all(sum(one) == 100 and min(one) > 0 for one in out):
+            raise ValueError
+    except (ArithmeticError, ValueError) as e:
+        raise Validation("Write each split as percentages that add up to 100, such as 20/80, 50/50", {"value": "invalid"}) from e
+    return ", ".join("/".join(f"{n.normalize():f}" for n in one) for one in out)
 
 
 @router.put("/settings/{key}")
@@ -454,6 +474,10 @@ def put_setting(key: str, body: SettingIn, p: Principal = Depends(principal), db
                 raise ValueError
         except Exception as e:
             raise Validation("Threshold must be a non-negative amount", {"value": "invalid"}) from e
+    if key == "quote.payment_splits":
+        body.value = _splits(body.value)
+    if key == "invoice.default_due_days" and not (isinstance(body.value, int) and 0 <= body.value <= 365):
+        raise Validation("Give a number of days from 0 to 365", {"value": "invalid"})
     row = db.scalar(select(Setting).where(Setting.key == key))
     if row is None:
         db.add(Setting(key=key, value=body.value))
@@ -695,8 +719,12 @@ def audit_log(resource_type: str | None = None, project_id: uuid.UUID | None = N
         stmt = stmt.where(AuditEvent.project_id == project_id)
     if action:
         stmt = stmt.where(AuditEvent.action.ilike(f"{action}%"))
-    names = {u.id: u.display_name for u in db.scalars(select(User))}
-    return paginate(db, stmt, params, lambda e: dump(e, actor_name=names.get(e.actor_user_id)))
+
+    def out(rows):
+        names = names_of(db, (e.actor_user_id for e in rows))
+        return [dump(e, actor_name=names.get(e.actor_user_id)) for e in rows]
+
+    return paginate(db, stmt, params, bulk=out)
 
 
 @router.get("/notifications")

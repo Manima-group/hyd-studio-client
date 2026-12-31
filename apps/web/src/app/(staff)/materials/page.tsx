@@ -1,17 +1,19 @@
 "use client";
 
-import Link from "next/link";
+import { Package, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { clean, useForm } from "@/components/project/common";
-import type { Material, Vendor } from "@/components/project/materials";
-import { Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, SelectField, StatusTag, TextField, useAction, useLoad } from "@/components/ui";
-import { api } from "@/lib/api";
+import { RequestMaterials, RequestsTable, type Material, type MR, type Vendor } from "@/components/project/materials";
+import {
+  Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Pager, Panel, SelectField, TextField, useAction, useLoad,
+} from "@/components/ui";
+import { api, items } from "@/lib/api";
 import { inr, todayISO } from "@/lib/format";
+import { usePaged } from "@/lib/paged";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
-type MR = { id: string; number: string; project_id: string; status: string; urgency: string; estimated_value: string; lines: { description: string }[] };
 type VendorFull = Vendor & { gstin: string | null; contact_name: string | null; email: string | null; address: string | null; categories: string[] };
 type Rate = { id: string; material_id: string; rate: string; valid_from: string; valid_to: string | null; approved: boolean };
 
@@ -75,7 +77,7 @@ export default function MaterialsPage() {
   const { can, canAny } = useSession();
   const { run, busy } = useAction();
   const [status, setStatus] = useState("");
-  const mrs = useLoad((s) => api.get<MR[]>(`/material-requests${status ? `?status=${status}` : ""}`, s), [status]);
+  const mrs = usePaged<MR>("/material-requests", { status });
   const materials = useLoad((s) => api.get<Material[]>("/materials", s), []);
   const vendors = useLoad((s) => api.get<VendorFull[]>("/vendors", s), []);
   const [dialog, setDialog] = useState<{ kind: "vendor" | "rates"; vendor?: VendorFull } | null>(null);
@@ -83,17 +85,17 @@ export default function MaterialsPage() {
   const proc = can("procurement.manage");
   return (
     <>
-      <PageHead title={t("nav.materials")} subtitle={t("materials.subtitle")} />
+      <PageHead title={t("nav.materials")} />
       {canAny(["materials.request", "materials.validate", "materials.approve", "procurement.manage"]) ? (
-        <Panel title={t("materials.requests")} actions={<SelectField className="w-48" label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
-          options={["requested", "validated", "approved", "ordered", "partially_received", "received", "rejected"].map((s) => ({ value: s, label: t(`status.${s}`) }))} />}>
-          {mrs.error ? <ErrorNote error={mrs.error} /> : !mrs.data ? <Loading /> : mrs.data.length === 0 ? <Empty>{t("materials.no_requests")}</Empty> : mrs.data.map((r) => (
-            <Line key={r.id} title={<Link className="hover:underline" href={`/projects/${r.project_id}?tab=materials`}>{r.number}</Link>}
-              hint={`${t(`priority.${r.urgency}`)} · ${r.lines.map((l) => l.description).join(", ")}`} right={<StatusTag status={r.status} />} />
-          ))}
+        <Panel title={t("materials.requests")} icon={Package} sub={t("materials.intro")} actions={<SelectField className="w-48" label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
+          options={["requested", "approved", "ordered", "partially_received", "received", "rejected"].map((s) => ({ value: s, label: t(`status.${s}`) }))} />}>
+          {mrs.error ? <ErrorNote error={mrs.error} /> : !mrs.data ? <Loading /> : mrs.data.items.length === 0 ? <Empty>{t("materials.no_requests")}</Empty> :
+            <RequestsTable requests={mrs.data.items} onDone={mrs.reload} showProject />}
+          <Pager page={mrs.data} onChange={mrs.setOffset} />
         </Panel>
       ) : null}
-      <div className="grid gap-4 lg:grid-cols-2">
+      {can("materials.request") ? <Panel title={t("materials.new_request")} icon={Plus}><RequestMaterials onDone={mrs.reload} /></Panel> : null}
+      {proc ? <div className="grid items-start gap-3.5 lg:grid-cols-2">
         <Panel title={t("materials.catalog")}>
           {!materials.data ? <Loading /> : materials.data.length === 0 ? <Empty>{t("materials.no_materials")}</Empty> : materials.data.map((x) => (
             <Line key={x.id} title={x.name} hint={[x.category, x.unit].filter(Boolean).join(" · ")} />
@@ -117,7 +119,7 @@ export default function MaterialsPage() {
               </div> : <span className={v.active ? "tag-ok" : "tag-gray"}>{v.active ? t("common.active") : t("common.inactive")}</span>} />
           ))}
         </Panel>
-      </div>
+      </div> : null}
       <Modal open={dialog !== null} onClose={() => setDialog(null)} wide title={dialog?.kind === "rates" ? `${t("materials.rates")} · ${dialog.vendor?.name}` : t("materials.vendor")}>
         {dialog?.kind === "vendor" ? <VendorForm vendor={dialog.vendor} onDone={() => { setDialog(null); vendors.reload(); }} /> : null}
         {dialog?.kind === "rates" && dialog.vendor ? <Rates vendor={dialog.vendor} materials={materials.data ?? []} /> : null}

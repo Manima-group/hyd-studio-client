@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from hyd.core.common import next_number, notify, users_with_permission
+from hyd.core.bulk import group
+from hyd.core.common import PageParams, next_number, notify, page_params, paginate, project_labels, users_with_permission
 from hyd.core.deps import (
     Principal,
     audit,
@@ -35,7 +36,6 @@ from hyd.models import (
     Inspection,
     InspectionItem,
     MediaAsset,
-    Organization,
     Payment,
     Project,
     ProjectMember,
@@ -47,9 +47,9 @@ from hyd.models import (
     Snag,
     WarrantyItem,
 )
-from hyd.routers.admin import org_dict
 from hyd.routers.projects import ensure_checklist
 from hyd.routers.quotes import pdf_response
+from hyd.services.documents import document_org
 from hyd.services.media import store_generated
 from hyd.services.pdf import render_handover
 from hyd.services.storage import get_storage
@@ -84,12 +84,9 @@ class InspectionIn(BaseModel):
 @router.get("/projects/{pid}/inspections")
 def list_inspections(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     ensure_project(db, p, pid, "quality.manage", "quality.verify", "projects.view")
-    out = []
-    for i in db.scalars(select(Inspection).where(Inspection.project_id == pid).order_by(Inspection.created_at.desc())):
-        items = [dump(x) for x in db.scalars(select(InspectionItem).where(InspectionItem.inspection_id == i.id)
-                                             .order_by(InspectionItem.created_at))]
-        out.append(dump(i, items=items))
-    return out
+    rows = db.scalars(select(Inspection).where(Inspection.project_id == pid).order_by(Inspection.created_at.desc())).all()
+    items = group(db, InspectionItem.inspection_id, (i.id for i in rows), InspectionItem.created_at)
+    return [dump(i, items=[dump(x) for x in items[i.id]]) for i in rows]
 
 
 @router.post("/projects/{pid}/inspections", status_code=201)
@@ -189,10 +186,11 @@ def create_snag(pid: uuid.UUID, body: SnagIn, p: Principal = Depends(principal),
     s = Snag(project_id=pid, created_by=p.id, **data)
     if body.assignee_id:
         s.status = "assigned"
-        notify(db, [body.assignee_id], "snag.assigned", f"Snag assigned: {body.defect_type}",
-               link=f"/projects/{pid}/quality", project_id=pid)
     db.add(s)
     db.flush()
+    if s.status == "assigned":
+        notify(db, [s.assignee_id], "snag.assigned", f"Snag assigned: {s.defect_type}", link=f"/snags/{s.id}",
+               project_id=pid)
     audit(db, "snag.created", "snag", s.id, actor=p, authority=authority, project_id=pid, mandatory=s.mandatory)
     db.commit()
     return dump(s)
@@ -211,7 +209,7 @@ def assign_snag(sid: uuid.UUID, body: SnagAssign, p: Principal = Depends(princip
         advance("snag", s, "assigned", "assign")
     s.assignee_id, s.due_date = body.assignee_id, body.due_date or s.due_date
     notify(db, [body.assignee_id], "snag.assigned", f"Snag assigned: {s.defect_type}",
-           link=f"/projects/{s.project_id}/quality", project_id=s.project_id)
+           link=f"/snags/{s.id}", project_id=s.project_id)
     audit(db, "snag.assigned", "snag", s.id, actor=p, authority=authority, project_id=s.project_id)
     db.commit()
     return dump(s)
@@ -231,7 +229,7 @@ def correct_snag(sid: uuid.UUID, body: SnagCorrect, p: Principal = Depends(princ
     s.correction_note, s.corrected_by = body.note, p.id
     s.evidence_media_ids = list(s.evidence_media_ids) + _evidence(db, s.project_id, body.evidence_media_ids)
     notify(db, users_with_permission(db, "quality.verify", s.project_id), "snag.corrected",
-           f"Snag ready for verification: {s.defect_type}", link=f"/projects/{s.project_id}/quality",
+           f"Snag ready for verification: {s.defect_type}", link=f"/snags/{s.id}",
            project_id=s.project_id, exclude=p.id)
     audit(db, "snag.corrected", "snag", s.id, actor=p, authority=authority, project_id=s.project_id)
     db.commit()
@@ -258,7 +256,7 @@ def verify_snag(sid: uuid.UUID, body: SnagVerify, p: Principal = Depends(princip
         s.correction_note = f"{s.correction_note or ''}\nReturned: {body.note}".strip()
         if s.assignee_id:
             notify(db, [s.assignee_id], "snag.returned", f"Snag returned: {s.defect_type}", body=body.note,
-                   link=f"/projects/{s.project_id}/quality", project_id=s.project_id)
+                   link=f"/snags/{s.id}", project_id=s.project_id)
     audit(db, "snag.verified" if body.accepted else "snag.returned", "snag", s.id, actor=p, authority=authority,
           project_id=s.project_id)
     db.commit()
@@ -409,7 +407,7 @@ def finalize_handover(pid: uuid.UUID, p: Principal = Depends(principal), db: Ses
         raise Validation("Mandatory handover items are incomplete", {"blockers": ",".join(blockers)},
                          code="handover_blocked")
     cl = ensure_checklist(db, pid)
-    org = org_dict(db.scalar(select(Organization)))
+    org = document_org(db)
     pkg = build_package(db, pr)
     pdf = render_handover(pkg, org)
     asset = store_generated(db, data=pdf, filename=f"{pr.code}_handover.pdf", project_id=pid, created_by=p.id)
@@ -429,7 +427,7 @@ def handover_package(pid: uuid.UUID, p: Principal = Depends(principal), db: Sess
     if cl.package_media_id:
         m = db.get(MediaAsset, cl.package_media_id)
         return pdf_response(get_storage().get(m.storage_key), f"{pr.code}_handover.pdf")
-    org = org_dict(db.scalar(select(Organization)))
+    org = document_org(db)
     data = render_handover(build_package(db, pr), org)
     db.rollback()
     return Response(data, media_type="application/pdf", headers={
@@ -494,13 +492,19 @@ class TicketIn(BaseModel):
 
 
 @router.get("/service-tickets")
-def all_tickets(status: str | None = None, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+def all_tickets(status: str | None = None, params: PageParams = Depends(page_params), p: Principal = Depends(principal),
+                db: Session = Depends(get_db)):
     p.require("warranty.manage", "projects.view")
     stmt = select(ServiceTicket).where(visible_project_filter(db, p, ServiceTicket.project_id)) \
         .order_by(ServiceTicket.created_at.desc())
     if status:
         stmt = stmt.where(ServiceTicket.status == status)
-    return [dump(t) for t in db.scalars(stmt.limit(500))]
+
+    def labelled(tickets: list[ServiceTicket]) -> list[dict]:
+        labels = project_labels(db, (t.project_id for t in tickets))
+        return [dump(t, **labels[t.project_id]) for t in tickets]
+
+    return paginate(db, stmt, params, bulk=labelled)
 
 
 @router.get("/projects/{pid}/service-tickets")

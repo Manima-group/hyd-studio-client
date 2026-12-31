@@ -213,6 +213,120 @@
         "title": "BillIn",
         "type": "object"
       },
+      "BillingIn": {
+        "description": "How the price is billed: with or without GST, and in which payments. The invoices follow it.",
+        "properties": {
+          "gst": {
+            "title": "Gst",
+            "type": "boolean"
+          },
+          "milestones": {
+            "items": {
+              "$ref": "#/components/schemas/MilestoneIn"
+            },
+            "maxItems": 12,
+            "title": "Milestones",
+            "type": "array"
+          },
+          "no_tax_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Tax Reason"
+          },
+          "prices_include_gst": {
+            "default": false,
+            "title": "Prices Include Gst",
+            "type": "boolean"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Version"
+          },
+          "tax_rate_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Rate Id"
+          }
+        },
+        "required": [
+          "gst",
+          "milestones"
+        ],
+        "title": "BillingIn",
+        "type": "object"
+      },
+      "Body_add_photo_api_v1_site_visits__vid__photos_post": {
+        "properties": {
+          "caption": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "measurement_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measurement Id"
+          },
+          "taken_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken At"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_add_photo_api_v1_site_visits__vid__photos_post",
+        "type": "object"
+      },
       "Body_upload_document_api_v1_projects__pid__documents_post": {
         "properties": {
           "category": {
@@ -410,6 +524,38 @@
         "title": "Body_upload_reference_api_v1_portal_uploads_post",
         "type": "object"
       },
+      "BrowserError": {
+        "properties": {
+          "kind": {
+            "maxLength": 120,
+            "title": "Kind",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 2000,
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Path",
+            "type": "string"
+          },
+          "stack": {
+            "default": "",
+            "maxLength": 10000,
+            "title": "Stack",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "message"
+        ],
+        "title": "BrowserError",
+        "type": "object"
+      },
       "BudgetIn": {
         "properties": {
           "allocations": {
@@ -524,6 +670,21 @@
           "rate"
         ],
         "title": "COLineIn",
+        "type": "object"
+      },
+      "CancelIn": {
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "CancelIn",
         "type": "object"
       },
       "ChangeOrderIn": {
@@ -650,6 +811,32 @@
           "permission"
         ],
         "title": "CheckIn",
+        "type": "object"
+      },
+      "ClientDecisionIn": {
+        "properties": {
+          "decision": {
+            "pattern": "^(accepted|declined)$",
+            "title": "Decision",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "ClientDecisionIn",
         "type": "object"
       },
       "ClientIn": {
@@ -1439,6 +1626,30 @@
             ],
             "title": "Requirements"
           },
+          "site_address": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Address"
+          },
+          "site_location": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Location"
+          },
           "source": {
             "anyOf": [
               {
@@ -2188,6 +2399,124 @@
         "title": "InvoiceIn",
         "type": "object"
       },
+      "InvoicePatch": {
+        "description": "What a person may set on a draft. Its amount comes from the quotation and the payment split.",
+        "properties": {
+          "buyer": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "invoice_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Date"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "pattern": "^(en|te|hi)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "payment_instructions": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Instructions"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Version"
+          },
+          "terms_list": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TermIn"
+                },
+                "maxItems": 40,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms List"
+          }
+        },
+        "title": "InvoicePatch",
+        "type": "object"
+      },
       "ItemResult": {
         "properties": {
           "create_snag": {
@@ -2489,9 +2818,14 @@
             "type": "object"
           },
           "decision": {
-            "pattern": "^(validate|approve|reject|cancel)$",
+            "pattern": "^(approve|reject|cancel)$",
             "title": "Decision",
             "type": "string"
+          },
+          "need_verified": {
+            "default": false,
+            "title": "Need Verified",
+            "type": "boolean"
           },
           "note": {
             "anyOf": [
@@ -2548,16 +2882,10 @@
             "title": "Need By"
           },
           "reason": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
+            "maxLength": 2000,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
           },
           "room_id": {
             "anyOf": [
@@ -2591,6 +2919,7 @@
           }
         },
         "required": [
+          "reason",
           "lines"
         ],
         "title": "MRIn",
@@ -2691,6 +3020,181 @@
           "unit"
         ],
         "title": "MaterialIn",
+        "type": "object"
+      },
+      "MeasurementIn": {
+        "description": "A room, measured in feet and inches (``length_ft``, ``length_in``) or, in any other unit, as plain numbers\n(``length``, ``width``, ``height``). Sizes are kept in feet; the unit is kept to show them as they were entered.",
+        "properties": {
+          "height": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "height_ft": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Ft"
+          },
+          "height_in": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 12.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height In"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length"
+          },
+          "length_ft": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Length Ft"
+          },
+          "length_in": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 12.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Length In"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "room_name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Room Name",
+            "type": "string"
+          },
+          "room_type": {
+            "default": "other",
+            "title": "Room Type",
+            "type": "string"
+          },
+          "unit": {
+            "default": "ft",
+            "pattern": "^(ft|in|yd|m|cm)$",
+            "title": "Unit",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "width_ft": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Width Ft"
+          },
+          "width_in": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 12.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Width In"
+          }
+        },
+        "required": [
+          "room_name"
+        ],
+        "title": "MeasurementIn",
         "type": "object"
       },
       "MediaPatch": {
@@ -3492,6 +3996,36 @@
         "title": "PaymentIn",
         "type": "object"
       },
+      "PhotoIn": {
+        "properties": {
+          "caption": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
+          "measurement_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measurement Id"
+          }
+        },
+        "title": "PhotoIn",
+        "type": "object"
+      },
       "ProfileIn": {
         "properties": {
           "display_name": {
@@ -3998,18 +4532,6 @@
             "title": "Group Name",
             "type": "string"
           },
-          "image_media_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Image Media Id"
-          },
           "is_package": {
             "default": false,
             "title": "Is Package",
@@ -4093,6 +4615,16 @@
       },
       "QuotationIn": {
         "properties": {
+          "billing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "locale": {
             "default": "en",
             "pattern": "^(en|te|hi)$",
@@ -4122,6 +4654,22 @@
           "title"
         ],
         "title": "QuotationIn",
+        "type": "object"
+      },
+      "QuoteLeadIn": {
+        "properties": {
+          "billing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "QuoteLeadIn",
         "type": "object"
       },
       "QuoteResponseIn": {
@@ -4175,6 +4723,22 @@
             "maxItems": 200,
             "title": "Referenced Line Ids",
             "type": "array"
+          },
+          "requested_discount_percent": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Discount Percent"
           },
           "row_version": {
             "title": "Row Version",
@@ -4379,6 +4943,40 @@
         "title": "ReversalDecision",
         "type": "object"
       },
+      "ReviseIn": {
+        "properties": {
+          "discount_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Percent"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply"
+          }
+        },
+        "title": "ReviseIn",
+        "type": "object"
+      },
       "RevokeIn": {
         "properties": {
           "reason": {
@@ -4551,6 +5149,44 @@
           }
         },
         "title": "RotateIn",
+        "type": "object"
+      },
+      "SavedTerm": {
+        "properties": {
+          "body": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Body",
+            "type": "string"
+          },
+          "locale": {
+            "default": "en",
+            "pattern": "^(en|te|hi)$",
+            "title": "Locale",
+            "type": "string"
+          },
+          "on_invoice": {
+            "default": false,
+            "title": "On Invoice",
+            "type": "boolean"
+          },
+          "on_quotation": {
+            "default": true,
+            "title": "On Quotation",
+            "type": "boolean"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "body"
+        ],
+        "title": "SavedTerm",
         "type": "object"
       },
       "SegmentIn": {
@@ -4778,6 +5414,36 @@
         "title": "ShareIn",
         "type": "object"
       },
+      "SiteLocationIn": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          }
+        },
+        "title": "SiteLocationIn",
+        "type": "object"
+      },
       "SnagAssign": {
         "properties": {
           "assignee_id": {
@@ -4957,6 +5623,82 @@
         "title": "SnagVerify",
         "type": "object"
       },
+      "SplitIn": {
+        "properties": {
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/SplitPart"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Parts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "parts"
+        ],
+        "title": "SplitIn",
+        "type": "object"
+      },
+      "SplitPart": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "SplitPart",
+        "type": "object"
+      },
       "StageIn": {
         "properties": {
           "milestone_review": {
@@ -4993,6 +5735,69 @@
           "weight"
         ],
         "title": "StageIn",
+        "type": "object"
+      },
+      "StartIn": {
+        "description": "Where the visitor's phone was, if it shared that. The approver sees when it did not.",
+        "properties": {
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          }
+        },
+        "title": "StartIn",
+        "type": "object"
+      },
+      "SubmitIn": {
+        "properties": {
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "title": "SubmitIn",
         "type": "object"
       },
       "SupportIn": {
@@ -5526,33 +6331,38 @@
         "title": "TaxIn",
         "type": "object"
       },
-      "TemplateIn": {
+      "TermIn": {
         "properties": {
-          "active": {
-            "default": true,
-            "title": "Active",
-            "type": "boolean"
-          },
-          "name": {
-            "maxLength": 120,
+          "body": {
+            "maxLength": 2000,
             "minLength": 1,
-            "title": "Name",
+            "title": "Body",
             "type": "string"
           },
-          "stages": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Stages",
-            "type": "array"
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
           }
         },
         "required": [
-          "name",
-          "stages"
+          "title",
+          "body"
         ],
-        "title": "TemplateIn",
+        "title": "TermIn",
         "type": "object"
       },
       "TermsIn": {
@@ -6248,6 +7058,18 @@
             ],
             "title": "Fees Label"
           },
+          "intro": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intro"
+          },
           "locale": {
             "anyOf": [
               {
@@ -6363,6 +7185,21 @@
             ],
             "title": "Terms"
           },
+          "terms_list": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TermIn"
+                },
+                "maxItems": 40,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms List"
+          },
           "terms_template_id": {
             "anyOf": [
               {
@@ -6414,44 +7251,24 @@
         "title": "VersionPatch",
         "type": "object"
       },
-      "VisitDone": {
-        "properties": {
-          "outcome": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outcome"
-          },
-          "status": {
-            "pattern": "^(completed|cancelled)$",
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ],
-        "title": "VisitDone",
-        "type": "object"
-      },
       "VisitIn": {
         "properties": {
-          "assigned_user_id": {
+          "address": {
             "anyOf": [
               {
-                "format": "uuid",
+                "maxLength": 1000,
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Assigned User Id"
+            "title": "Address"
+          },
+          "assigned_user_id": {
+            "format": "uuid",
+            "title": "Assigned User Id",
+            "type": "string"
           },
           "enquiry_id": {
             "anyOf": [
@@ -6468,6 +7285,7 @@
           "notes": {
             "anyOf": [
               {
+                "maxLength": 4000,
                 "type": "string"
               },
               {
@@ -6475,6 +7293,12 @@
               }
             ],
             "title": "Notes"
+          },
+          "priority": {
+            "default": "normal",
+            "pattern": "^(normal|high|urgent)$",
+            "title": "Priority",
+            "type": "string"
           },
           "project_id": {
             "anyOf": [
@@ -6495,9 +7319,76 @@
           }
         },
         "required": [
-          "scheduled_at"
+          "scheduled_at",
+          "assigned_user_id"
         ],
         "title": "VisitIn",
+        "type": "object"
+      },
+      "VisitPatch": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "assigned_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned User Id"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "pattern": "^(normal|high|urgent)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          }
+        },
+        "title": "VisitPatch",
         "type": "object"
       },
       "WaiveIn": {
@@ -6613,6 +7504,35 @@
         "title": "WorkUpdateIn",
         "type": "object"
       },
+      "hyd__routers__admin__TemplateIn": {
+        "properties": {
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "stages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Stages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "stages"
+        ],
+        "title": "TemplateIn",
+        "type": "object"
+      },
       "hyd__routers__attendance__ReviewIn": {
         "properties": {
           "adjusted_end": {
@@ -6656,6 +7576,73 @@
           "note"
         ],
         "title": "ReviewIn",
+        "type": "object"
+      },
+      "hyd__routers__documents__TemplateIn": {
+        "properties": {
+          "accent_color": {
+            "default": "#2E74B5",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Accent Color",
+            "type": "string"
+          },
+          "client_signature": {
+            "default": true,
+            "title": "Client Signature",
+            "type": "boolean"
+          },
+          "extra_contact": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Extra Contact",
+            "type": "string"
+          },
+          "main_color": {
+            "default": "#1F3864",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Main Color",
+            "type": "string"
+          },
+          "paid_stamp": {
+            "default": true,
+            "title": "Paid Stamp",
+            "type": "boolean"
+          },
+          "show_logo": {
+            "default": true,
+            "title": "Show Logo",
+            "type": "boolean"
+          },
+          "signatory_name": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Signatory Name",
+            "type": "string"
+          },
+          "signatory_title": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Signatory Title",
+            "type": "string"
+          },
+          "signature": {
+            "default": true,
+            "title": "Signature",
+            "type": "boolean"
+          },
+          "texts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "default": {},
+            "title": "Texts",
+            "type": "object"
+          }
+        },
+        "title": "TemplateIn",
         "type": "object"
       },
       "hyd__routers__procurement__ReturnIn": {
@@ -6711,6 +7698,21 @@
         "type": "object"
       },
       "hyd__routers__surveys__ReturnIn": {
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ReturnIn",
+        "type": "object"
+      },
+      "hyd__routers__visits__ReturnIn": {
         "properties": {
           "reason": {
             "maxLength": 2000,
@@ -6946,6 +7948,25 @@
         ]
       }
     },
+    "/api/v1/approvals/sent": {
+      "get": {
+        "operationId": "approvals_sent_api_v1_approvals_sent_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Approvals Sent",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/attendance-exceptions/{eid}/review": {
       "post": {
         "description": "Supervisor/PM review. Time adjustments require the independent ``attendance.adjust`` authority.",
@@ -7093,6 +8114,78 @@
         "summary": "List Exceptions",
         "tags": [
           "attendance"
+        ]
+      }
+    },
+    "/api/v1/attendance/register": {
+      "get": {
+        "description": "Who was on which site, and how far from it they checked in. Site staff who do not review see their own days.",
+        "operationId": "register_api_v1_attendance_register_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Day"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register",
+        "tags": [
+          "overview"
         ]
       }
     },
@@ -8268,6 +9361,45 @@
         ]
       }
     },
+    "/api/v1/client-errors": {
+      "post": {
+        "operationId": "report_browser_error_api_v1_client_errors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserError"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report Browser Error",
+        "tags": [
+          "errors"
+        ]
+      }
+    },
     "/api/v1/client-feedback/{fid}/respond": {
       "post": {
         "description": "The reply is shown to the client in the portal; nothing is sent outside the app.",
@@ -8671,6 +9803,99 @@
         ]
       }
     },
+    "/api/v1/credit-notes/{cid}/issue": {
+      "post": {
+        "description": "Gives the client back what was invoiced beyond the agreed price. The invoice itself stays as it was sent.",
+        "operationId": "issue_credit_note_api_v1_credit_notes__cid__issue_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Credit Note",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/credit-notes/{cid}/pdf": {
+      "get": {
+        "operationId": "credit_note_pdf_api_v1_credit_notes__cid__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "inline",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Inline",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Credit Note Pdf",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/daily-reports/{rid}/review": {
       "post": {
         "operationId": "review_daily_api_v1_daily_reports__rid__review_post",
@@ -8970,6 +10195,124 @@
         "summary": "Dial",
         "tags": [
           "client-access"
+        ]
+      }
+    },
+    "/api/v1/document-template": {
+      "get": {
+        "operationId": "get_template_api_v1_document_template_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Template",
+        "tags": [
+          "documents"
+        ]
+      },
+      "put": {
+        "operationId": "put_template_api_v1_document_template_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/hyd__routers__documents__TemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Template",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/document-template/preview": {
+      "post": {
+        "description": "A made-up document in the template as it stands on the screen, saved or not.",
+        "operationId": "preview_api_v1_document_template_preview_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "quotation",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/hyd__routers__documents__TemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview",
+        "tags": [
+          "documents"
         ]
       }
     },
@@ -9288,6 +10631,159 @@
         ]
       }
     },
+    "/api/v1/enquiries/{eid}/quotation": {
+      "post": {
+        "description": "Starts the quotation of a visited lead, with a line for every room measured on site, and its draft invoices.",
+        "operationId": "quote_lead_api_v1_enquiries__eid__quotation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/QuoteLeadIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quote Lead",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
+    "/api/v1/enquiries/{eid}/quotation-details": {
+      "get": {
+        "description": "Everything recorded about a lead that its quotation is based on, read live from the enquiry and its visit.",
+        "operationId": "lead_details_api_v1_enquiries__eid__quotation_details_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Lead Details",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
+    "/api/v1/enquiries/{eid}/site-location": {
+      "put": {
+        "description": "The exact place of the lead's site. Everyone who carries out its visits gets directions to it.",
+        "operationId": "set_enquiry_location_api_v1_enquiries__eid__site_location_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteLocationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Enquiry Location",
+        "tags": [
+          "crm"
+        ]
+      }
+    },
     "/api/v1/enquiries/{eid}/transition": {
       "post": {
         "operationId": "transition_enquiry_api_v1_enquiries__eid__transition_post",
@@ -9336,6 +10832,129 @@
         "summary": "Transition Enquiry",
         "tags": [
           "crm"
+        ]
+      }
+    },
+    "/api/v1/errors": {
+      "get": {
+        "description": "One row per cause, the most recent first. ``reference`` is the number a person read out from their screen.",
+        "operationId": "list_errors_api_v1_errors_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "open_only",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Open Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reference",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reference"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Errors",
+        "tags": [
+          "errors"
+        ]
+      }
+    },
+    "/api/v1/errors/{eid}/resolve": {
+      "post": {
+        "description": "Marked as fixed. It comes back by itself when it happens again.",
+        "operationId": "resolve_error_api_v1_errors__eid__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve Error",
+        "tags": [
+          "errors"
         ]
       }
     },
@@ -9765,6 +11384,25 @@
         ]
       }
     },
+    "/api/v1/finance/overview": {
+      "get": {
+        "operationId": "finance_overview_api_v1_finance_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Finance Overview",
+        "tags": [
+          "overview"
+        ]
+      }
+    },
     "/api/v1/followups/due": {
       "get": {
         "operationId": "due_followups_api_v1_followups_due_get",
@@ -10148,6 +11786,55 @@
         "tags": [
           "finance"
         ]
+      },
+      "patch": {
+        "operationId": "patch_invoice_api_v1_invoices__iid__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Iid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoicePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Invoice",
+        "tags": [
+          "finance"
+        ]
       }
     },
     "/api/v1/invoices/{iid}/cancel": {
@@ -10327,6 +12014,29 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -11152,6 +12862,26 @@
         ]
       }
     },
+    "/api/v1/overview/reports": {
+      "get": {
+        "description": "Progress of every running project; contract values and bills only for those who may see money.",
+        "operationId": "report_charts_api_v1_overview_reports_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Report Charts",
+        "tags": [
+          "overview"
+        ]
+      }
+    },
     "/api/v1/payments": {
       "get": {
         "operationId": "all_payments_api_v1_payments_get",
@@ -11416,6 +13146,26 @@
         ]
       }
     },
+    "/api/v1/pending": {
+      "get": {
+        "description": "What waits for this person, and how much of it is found under each menu item and each tab of a project.\n``lead`` marks what belongs to a quotation that is not a project yet.\n\n``act`` is \"check\" for a decision on somebody else's work and \"do\" for the person's own next step. ``id`` is the\nrecord that carries the mark on the screens, which for a task update is its task.",
+        "operationId": "pending_api_v1_pending_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Pending",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/permissions": {
       "get": {
         "operationId": "list_permissions_api_v1_permissions_get",
@@ -11432,6 +13182,57 @@
         "summary": "List Permissions",
         "tags": [
           "administration"
+        ]
+      }
+    },
+    "/api/v1/portal/credit-notes/{cid}/pdf": {
+      "get": {
+        "operationId": "credit_note_pdf_api_v1_portal_credit_notes__cid__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "inline",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Inline",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Credit Note Pdf",
+        "tags": [
+          "client-portal"
         ]
       }
     },
@@ -12249,7 +14050,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TemplateIn"
+                "$ref": "#/components/schemas/hyd__routers__admin__TemplateIn"
               }
             }
           },
@@ -12300,7 +14101,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TemplateIn"
+                "$ref": "#/components/schemas/hyd__routers__admin__TemplateIn"
               }
             }
           },
@@ -14127,6 +15928,58 @@
         ]
       }
     },
+    "/api/v1/projects/{pid}/invoice-split": {
+      "put": {
+        "description": "Another payment split for the part of the agreed price that is not invoiced yet.",
+        "operationId": "put_split_api_v1_projects__pid__invoice_split_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Split",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/projects/{pid}/invoices": {
       "get": {
         "operationId": "list_invoices_api_v1_projects__pid__invoices_get",
@@ -15330,6 +17183,58 @@
         "summary": "Create Ticket",
         "tags": [
           "quality"
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/site-location": {
+      "put": {
+        "description": "The exact place of the site. Everyone on the project gets directions to it.",
+        "operationId": "set_project_location_api_v1_projects__pid__site_location_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteLocationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Project Location",
+        "tags": [
+          "projects"
         ]
       }
     },
@@ -16583,7 +18488,7 @@
     },
     "/api/v1/quotation-requests": {
       "get": {
-        "description": "Client correction / new-quotation requests for the issuer to act on.",
+        "description": "Discount, correction and new-quotation requests from clients, for the issuer to act on.",
         "operationId": "inbox_api_v1_quotation_requests_get",
         "parameters": [
           {
@@ -16764,6 +18669,57 @@
         ]
       }
     },
+    "/api/v1/quotation-versions/{vid}/billing": {
+      "put": {
+        "operationId": "put_billing_api_v1_quotation_versions__vid__billing_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Billing",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
     "/api/v1/quotation-versions/{vid}/expire": {
       "post": {
         "operationId": "expire_api_v1_quotation_versions__vid__expire_post",
@@ -16851,6 +18807,48 @@
           }
         },
         "summary": "Import Boq",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
+    "/api/v1/quotation-versions/{vid}/invoices": {
+      "get": {
+        "description": "The invoices of this quotation, drafts included, whatever its revision.",
+        "operationId": "version_invoices_api_v1_quotation_versions__vid__invoices_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Version Invoices",
         "tags": [
           "quotations"
         ]
@@ -17269,6 +19267,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReviseIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "content": {
@@ -17383,6 +19398,93 @@
           }
         },
         "summary": "Withdraw",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
+    "/api/v1/quotations": {
+      "get": {
+        "description": "Every lead that has no quotation yet, those ready for one first, and the latest revision of every quotation\nthis person may see.",
+        "operationId": "all_quotations_api_v1_quotations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "All Quotations",
         "tags": [
           "quotations"
         ]
@@ -17653,7 +19755,7 @@
             "required": false,
             "schema": {
               "default": "json",
-              "pattern": "^(json|csv)$",
+              "pattern": "^(json|csv|pdf)$",
               "title": "Format",
               "type": "string"
             }
@@ -17682,6 +19784,57 @@
         "summary": "Run Report",
         "tags": [
           "reports"
+        ]
+      }
+    },
+    "/api/v1/review/{kind}/{oid}": {
+      "get": {
+        "description": "Everything that was sent, for the approver to check and for the sender to double-check.",
+        "operationId": "review_sheet_api_v1_review__kind___oid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "oid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Oid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Sheet",
+        "tags": [
+          "approvals"
         ]
       }
     },
@@ -17931,6 +20084,29 @@
               ],
               "title": "Status"
             }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -18169,6 +20345,7 @@
     },
     "/api/v1/site-visits": {
       "get": {
+        "description": "``status`` is one status, ``open`` for everything not finished, or ``todo`` for what still has to be done on\nsite. Dates are days in the office time zone.",
         "operationId": "list_visits_api_v1_site_visits_get",
         "parameters": [
           {
@@ -18204,6 +20381,55 @@
               ],
               "title": "End"
             }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Mine",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -18228,7 +20454,7 @@
         },
         "summary": "List Visits",
         "tags": [
-          "crm"
+          "site visits"
         ]
       },
       "post": {
@@ -18265,13 +20491,101 @@
         },
         "summary": "Schedule Visit",
         "tags": [
-          "crm"
+          "site visits"
         ]
       }
     },
-    "/api/v1/site-visits/{vid}/close": {
-      "post": {
-        "operationId": "close_visit_api_v1_site_visits__vid__close_post",
+    "/api/v1/site-visits/assignees": {
+      "get": {
+        "description": "People who may carry out a visit, with their roles and how many visits they already have that day.",
+        "operationId": "list_assignees_api_v1_site_visits_assignees_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Assignees",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}": {
+      "get": {
+        "operationId": "get_visit_api_v1_site_visits__vid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Visit",
+        "tags": [
+          "site visits"
+        ]
+      },
+      "patch": {
+        "operationId": "reschedule_visit_api_v1_site_visits__vid__patch",
         "parameters": [
           {
             "in": "path",
@@ -18288,7 +20602,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VisitDone"
+                "$ref": "#/components/schemas/VisitPatch"
               }
             }
           },
@@ -18314,9 +20628,636 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Close Visit",
+        "summary": "Reschedule Visit",
         "tags": [
-          "crm"
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/approve": {
+      "post": {
+        "operationId": "approve_visit_api_v1_site_visits__vid__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Visit",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/cancel": {
+      "post": {
+        "operationId": "cancel_api_v1_site_visits__vid__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/client-decision": {
+      "post": {
+        "description": "Whether the client agreed, on site, to have measurements and photos taken. Declining ends the visit.",
+        "operationId": "client_decision_api_v1_site_visits__vid__client_decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Client Decision",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/measurements": {
+      "post": {
+        "operationId": "add_measurement_api_v1_site_visits__vid__measurements_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeasurementIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Measurement",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/measurements/{mid}": {
+      "put": {
+        "operationId": "change_measurement_api_v1_site_visits__vid__measurements__mid__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeasurementIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Measurement",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/measurements/{mid}/delete": {
+      "post": {
+        "operationId": "delete_measurement_api_v1_site_visits__vid__measurements__mid__delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Measurement",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/photos": {
+      "post": {
+        "description": "A photo of one measured room when ``measurement_id`` is given, otherwise of the site in general.",
+        "operationId": "add_photo_api_v1_site_visits__vid__photos_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_photo_api_v1_site_visits__vid__photos_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Photo",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/photos/{mid}": {
+      "put": {
+        "description": "Changes the caption, or moves the photo to another room.",
+        "operationId": "change_photo_api_v1_site_visits__vid__photos__mid__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Photo",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/photos/{mid}/delete": {
+      "post": {
+        "operationId": "remove_photo_api_v1_site_visits__vid__photos__mid__delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Photo",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/return": {
+      "post": {
+        "description": "Sends the visit back to the visitor, who can add what is missing and submit again.",
+        "operationId": "return_visit_api_v1_site_visits__vid__return_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/hyd__routers__visits__ReturnIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Return Visit",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/start": {
+      "post": {
+        "operationId": "start_visit_api_v1_site_visits__vid__start_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Visit",
+        "tags": [
+          "site visits"
+        ]
+      }
+    },
+    "/api/v1/site-visits/{vid}/submit": {
+      "post": {
+        "description": "The visitor reports the visit as done. It counts, and the lead moves on, only once it is approved.",
+        "operationId": "submit_visit_api_v1_site_visits__vid__submit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Visit",
+        "tags": [
+          "site visits"
         ]
       }
     },
@@ -19331,6 +22272,155 @@
         "summary": "Retire Tax",
         "tags": [
           "administration"
+        ]
+      }
+    },
+    "/api/v1/terms-items": {
+      "get": {
+        "operationId": "list_items_api_v1_terms_items_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Items",
+        "tags": [
+          "documents"
+        ]
+      },
+      "post": {
+        "operationId": "add_item_api_v1_terms_items_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedTerm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Item",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/terms-items/{tid}": {
+      "patch": {
+        "description": "Documents that already use the term keep the wording they have.",
+        "operationId": "change_item_api_v1_terms_items__tid__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedTerm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Item",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/terms-items/{tid}/remove": {
+      "post": {
+        "operationId": "remove_item_api_v1_terms_items__tid__remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Item",
+        "tags": [
+          "documents"
         ]
       }
     },

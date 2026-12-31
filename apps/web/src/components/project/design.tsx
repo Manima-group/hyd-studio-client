@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, MediaUploader, clean, useForm, type Media, type Room, type TabProps } from "@/components/project/common";
+import { ViewButton } from "@/components/review-sheet";
 import { Button, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -67,7 +68,7 @@ export function DesignTab({ project }: TabProps) {
         <Panel key={d.id} title={<>{d.title} <span className="muted">· {t(`design_cat.${d.category}`)}</span></>}
           actions={manage ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setAdding(d)}>{t("design.add_version")}</Button> : null}>
           {d.versions.length === 0 ? <Empty>{t("design.no_versions")}</Empty> : d.versions.map((v) => (
-            <Line key={v.id} title={<>{t("design.version", { n: v.version })} · {fmtDateTime(v.created_at, locale)}</>}
+            <Line key={v.id} item={v.id} title={<>{t("design.version", { n: v.version })} · {fmtDateTime(v.created_at, locale)}</>}
               hint={<>
                 {v.notes}{v.internal_notes ? <span className="block italic">{t("design.internal")}: {v.internal_notes}</span> : null}
                 {v.decision_due ? <span className="block">{t("design.decision_due")}: {fmtDate(v.decision_due, locale)}</span> : null}
@@ -77,9 +78,10 @@ export function DesignTab({ project }: TabProps) {
               </>}
               right={<div className={ACTIONS_ROW}>
                 <StatusTag status={v.status} />
-                {v.status === "draft" && manage ? <ActionButton path={`/design-versions/${v.id}/submit-review`} label={t("common.submit_for_review")} onDone={list.reload} /> : null}
+                <ViewButton of={{ kind: "design", id: v.id }} />
+                {v.status === "draft" && manage ? <ActionButton path={`/design-versions/${v.id}/submit-review`} check={{ kind: "design", id: v.id }} label={t("common.submit_for_review")} onDone={list.reload} /> : null}
                 {v.status === "review" && can("design.publish", project.id) ? <>
-                  <ActionButton path={`/design-versions/${v.id}/send-to-client`} label={t("design.send_to_client")} variant="primary" onDone={list.reload} />
+                  <ActionButton path={`/design-versions/${v.id}/send-to-client`} check={{ kind: "design", id: v.id }} label={t("design.send_to_client")} variant="primary" onDone={list.reload} />
                   <ActionButton path={`/design-versions/${v.id}/return-to-draft`} label={t("common.return")} reason={t("common.reason")} onDone={list.reload} />
                 </> : null}
               </div>} />

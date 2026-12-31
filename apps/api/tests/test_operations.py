@@ -70,10 +70,10 @@ def test_procurement_delivery_and_no_negative_stock(make_user, project):
     mr = ok(supervisor.post(f"/projects/{pr.id}/material-requests", json={
         "reason": "Wardrobes", "estimated_value": 20000,
         "lines": [{"material_id": mat["id"], "description": "Plywood 18mm", "quantity": 10, "unit": "sheet"}]}), 201)
-    assert supervisor.post(f"/material-requests/{mr['id']}/decision",
-                           json={"decision": "validate"}).status_code == 403
-    ok(manager.post(f"/material-requests/{mr['id']}/decision", json={"decision": "validate"}))
-    ok(proc.post(f"/material-requests/{mr['id']}/decision", json={"decision": "approve"}))
+    for who in (supervisor, manager, proc):
+        assert who.post(f"/material-requests/{mr['id']}/decision",
+                        json={"decision": "approve", "need_verified": True}).status_code == 403
+    ok(owner.post(f"/material-requests/{mr['id']}/decision", json={"decision": "approve", "need_verified": True}))
     po = ok(proc.post(f"/projects/{pr.id}/purchase-orders", json={
         "vendor_id": vendor["id"], "request_id": mr["id"],
         "lines": [{"material_id": mat["id"], "quantity": 10, "unit": "sheet", "rate": 2000}]}), 201)

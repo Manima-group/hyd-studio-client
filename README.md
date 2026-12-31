@@ -1,12 +1,12 @@
 # HYD Studio
 
-Interior project operations platform: enquiries, site measurement, estimates, quotations with client acceptance, change orders, planning and verified progress, GPS-assisted attendance, procurement, bills, invoices and offline payments, a private client portal, quality, handover and warranty. Responsive PWA in English, Telugu and Hindi.
+Interior project operations platform: enquiries, assigned site visits, site measurement, estimates, quotations with client acceptance, change orders, planning and verified progress, GPS-assisted attendance, procurement, bills, invoices and offline payments, a private client portal, quality, handover and warranty. Responsive PWA in English, Telugu and Hindi.
 
 - **Web**: Next.js 16 (App Router, TypeScript, Tailwind CSS 4) in `apps/web`
 - **API**: Python 3.12+, FastAPI, SQLAlchemy 2, Alembic in `apps/api`
 - **Data**: PostgreSQL 16, Redis 7 (background jobs), S3-compatible private storage (MinIO locally)
 
-Documentation: [engineering plan](docs/engineering-plan.md) · [requirements checklist](docs/requirements-checklist.md) · [traceability](docs/traceability.md) · [permissions](docs/permissions.md) · [security](docs/security.md) · [languages](docs/i18n.md) · [test evidence](docs/test-evidence.md) · [licences](docs/licenses.md) · runbooks ([deploy](docs/runbooks/deploy.md), [backup/restore](docs/runbooks/backup-restore.md), [rollback](docs/runbooks/rollback.md), [incident](docs/runbooks/incident.md), [secrets](docs/runbooks/secrets.md)) · user guides ([admin](docs/user-guide/admin.md), [staff](docs/user-guide/staff.md), [client](docs/user-guide/client.md))
+Documentation: [engineering plan](docs/engineering-plan.md) · [requirements checklist](docs/requirements-checklist.md) · [traceability](docs/traceability.md) · [permissions](docs/permissions.md) · [security](docs/security.md) · [languages](docs/i18n.md) · [test evidence](docs/test-evidence.md) · [licences](docs/licenses.md) · runbooks ([AWS go-live](docs/runbooks/aws.md), [deploy](docs/runbooks/deploy.md), [backup/restore](docs/runbooks/backup-restore.md), [rollback](docs/runbooks/rollback.md), [incident](docs/runbooks/incident.md), [debugging](docs/runbooks/debugging.md), [secrets](docs/runbooks/secrets.md)) · user guides ([admin](docs/user-guide/admin.md), [staff](docs/user-guide/staff.md), [client](docs/user-guide/client.md))
 
 ## Quick start with Docker
 
@@ -44,7 +44,7 @@ npm ci
 HYD_API_ORIGIN=http://localhost:8000 npm run dev
 ```
 
-`hyd dev-fixtures` creates one sample account per role (`<role>@example.com`, all with the password you supplied) and a sample project. It refuses to run unless `HYD_ENVIRONMENT` is `development` or `test`.
+`hyd dev-fixtures` creates one sample account per role (`<role>@example.com`, all with the password you supplied) and a sample project. It refuses to run unless `HYD_ENVIRONMENT` is `development` or `test`. For three full sample projects like those in the client demo, start the app and then run `python scripts/sample_data.py` with the same `HYD_DEV_PASSWORD`; it enters them through the API, and only on localhost.
 
 ## Tests and checks
 

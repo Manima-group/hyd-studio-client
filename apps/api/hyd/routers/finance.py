@@ -7,9 +7,10 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, File, Header, UploadFile
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session
 
+from hyd.core.bulk import group, load, names_of
 from hyd.core.common import (
     PageParams,
     idem_lookup,
@@ -18,6 +19,7 @@ from hyd.core.common import (
     notify,
     page_params,
     paginate,
+    project_labels,
     setting,
     users_with_permission,
 )
@@ -39,9 +41,8 @@ from hyd.db import get_db, utcnow
 from hyd.models import (
     BillExtractionJob,
     BudgetVersion,
-    ChangeOrder,
-    ChangeOrderLine,
     Client,
+    CreditNote,
     ExpenseBill,
     Invoice,
     InvoiceLine,
@@ -52,65 +53,26 @@ from hyd.models import (
     PaymentMilestone,
     Project,
     PurchaseOrder,
+    Quotation,
     QuotationVersion,
     Receipt,
-    TaxRate,
     Vendor,
     VendorPayment,
 )
-from hyd.routers.admin import org_dict
 from hyd.routers.quotes import pdf_response
+from hyd.services import invoicing
+from hyd.services.documents import TermIn, document_org, dump_terms, fill_terms, tax_wording, with_paid_stamp
+from hyd.services.invoicing import Part, contract_groups, credit_notes_of, invoiced_groups
 from hyd.services.jobs import enqueue
 from hyd.services.media import store_generated, store_upload
-from hyd.services.pdf import render_invoice, render_receipt
+from hyd.services.pdf import render_credit_note, render_invoice, render_receipt
 from hyd.services.storage import get_storage
 
 router = APIRouter(tags=["finance"])
 METHOD_LABELS = {"cash": "Cash", "upi": "UPI", "bank_transfer": "Bank transfer", "cheque": "Cheque", "other": "Other"}
 
 
-# ---------------------------------------------------------------- contract tax groups
-def contract_groups(db: Session, pr: Project) -> dict[str, list[Decimal]]:
-    """{tax_rate: [net, tax]} for the accepted quotation plus applied change orders."""
-    v = db.get(QuotationVersion, pr.accepted_quotation_version_id)
-    groups: dict[str, list[Decimal]] = {}
-    for ln in v.issued_snapshot["lines"]:
-        g = groups.setdefault(str(Decimal(ln["tax_rate"]).normalize()), [ZERO, ZERO])
-        g[0] += Decimal(ln["computed"]["net"])
-        g[1] += Decimal(ln["computed"]["tax"])
-    fees = Decimal(v.issued_snapshot["totals"].get("fees", "0"))
-    if fees:
-        fee_tax = Decimal(v.issued_snapshot["totals"]["tax"]) - sum((Decimal(ln["computed"]["tax"])
-                                                                    for ln in v.issued_snapshot["lines"]), ZERO)
-        rate = str((fee_tax * 100 / fees).quantize(Decimal("0.01")).normalize()) if fee_tax else "0"
-        g = groups.setdefault(rate, [ZERO, ZERO])
-        g[0] += fees
-        g[1] += fee_tax
-    for co in db.scalars(select(ChangeOrder).where(ChangeOrder.project_id == pr.id, ChangeOrder.status == "applied")):
-        sign = Decimal(-1) if co.kind == "reduction" else Decimal(1)
-        for ln in db.scalars(select(ChangeOrderLine).where(ChangeOrderLine.change_order_id == co.id)):
-            rate = db.get(TaxRate, ln.tax_rate_id).rate if ln.tax_rate_id else ZERO
-            net = r2(ln.quantity * ln.rate)
-            g = groups.setdefault(str(rate.normalize()), [ZERO, ZERO])
-            g[0] += sign * net
-            g[1] += sign * r2(net * rate / HUNDRED)
-    return groups
-
-
-def invoiced_groups(db: Session, pid: uuid.UUID, exclude_id: uuid.UUID | None = None,
-                    statuses=("issued", "partially_paid", "paid")) -> dict[str, list[Decimal]]:
-    out: dict[str, list[Decimal]] = {}
-    stmt = (select(InvoiceLine).join(Invoice, Invoice.id == InvoiceLine.invoice_id)
-            .where(Invoice.project_id == pid, Invoice.status.in_(statuses)))
-    if exclude_id:
-        stmt = stmt.where(Invoice.id != exclude_id)
-    for ln in db.scalars(stmt):
-        g = out.setdefault(str(ln.tax_rate.normalize()), [ZERO, ZERO])
-        g[0] += ln.net
-        g[1] += ln.tax
-    return out
-
-
+# ---------------------------------------------------------------- invoice amounts
 def plan_invoice(db: Session, pr: Project, *, percent=None, amount=None, final=False, exclude_id=None):
     contract = contract_groups(db, pr)
     done = invoiced_groups(db, pr.id, exclude_id)
@@ -151,14 +113,36 @@ def plan_invoice(db: Session, pr: Project, *, percent=None, amount=None, final=F
     return lines, net, tax
 
 
+def invoices_out(db: Session, rows: list[Invoice]) -> list[dict]:
+    ids = [i.id for i in rows]
+    lines = group(db, InvoiceLine.invoice_id, ids)
+    pending = dict(db.execute(select(PaymentAllocation.invoice_id, func.sum(PaymentAllocation.amount))
+                              .join(Payment, Payment.id == PaymentAllocation.payment_id)
+                              .where(PaymentAllocation.invoice_id.in_(ids), Payment.status == "pending")
+                              .group_by(PaymentAllocation.invoice_id)).all())
+    notes = credit_notes_of(db, ids)
+    accepted = set(db.scalars(select(Project.accepted_quotation_version_id).where(Project.id.in_({i.project_id for i in rows}))))
+    out = []
+    for inv in rows:
+        bal = inv.payable - inv.paid
+        overdue = inv.status in ("issued", "partially_paid") and inv.due_date and inv.due_date < date.today() and bal > 0
+        out.append(dump(inv, lines=[dump(ln) for ln in lines[inv.id]], balance=bal, overdue=bool(overdue),
+                        pending_verification=pending.get(inv.id, Decimal(0)),
+                        ready=inv.status == "draft" and inv.quotation_version_id in accepted,  # it can be sent
+                        credit_notes=[dump(c) for c in notes[inv.id]]))
+    return out
+
+
 def invoice_out(db: Session, inv: Invoice) -> dict:
-    lines = [dump(ln) for ln in db.scalars(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id))]
-    bal = inv.total - inv.paid
-    overdue = inv.status in ("issued", "partially_paid") and inv.due_date and inv.due_date < date.today() and bal > 0
-    pending = db.scalar(select(func.coalesce(func.sum(PaymentAllocation.amount), 0))
-                        .join(Payment, Payment.id == PaymentAllocation.payment_id)
-                        .where(PaymentAllocation.invoice_id == inv.id, Payment.status == "pending"))
-    return dump(inv, lines=lines, balance=bal, overdue=bool(overdue), pending_verification=pending)
+    return invoices_out(db, [inv])[0]
+
+
+def _labelled(db: Session, page: dict) -> dict:
+    """Adds the project's code and title to a page of rows that come from several projects."""
+    labels = project_labels(db, (uuid.UUID(r["project_id"]) for r in page["items"]))
+    for r in page["items"]:
+        r |= labels[uuid.UUID(r["project_id"])]
+    return page
 
 
 # ---------------------------------------------------------------- invoices
@@ -186,8 +170,7 @@ class InvoiceIn(BaseModel):
 @router.get("/projects/{pid}/invoices")
 def list_invoices(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     ensure_project(db, p, pid, "invoices.manage", "finance.view", "payments.record", "payments.verify")
-    return [invoice_out(db, i) for i in db.scalars(select(Invoice).where(Invoice.project_id == pid)
-                                                    .order_by(Invoice.created_at))]
+    return invoices_out(db, db.scalars(select(Invoice).where(Invoice.project_id == pid).order_by(Invoice.created_at)).all())
 
 
 @router.get("/invoices")
@@ -199,7 +182,7 @@ def all_invoices(status: str | None = None, overdue: bool = False, params: PageP
         stmt = stmt.where(Invoice.status.in_(status.split(",")))
     if overdue:
         stmt = stmt.where(Invoice.due_date < date.today(), Invoice.status.in_(["issued", "partially_paid"]))
-    return paginate(db, stmt, params, lambda i: invoice_out(db, i))
+    return _labelled(db, paginate(db, stmt, params, bulk=lambda rows: invoices_out(db, rows)))
 
 
 def _eligible(db: Session, pr: Project) -> QuotationVersion:
@@ -241,16 +224,105 @@ def create_invoice(pid: uuid.UUID, body: InvoiceIn, p: Principal = Depends(princ
 @router.get("/invoices/{iid}")
 def get_invoice(iid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     inv, _ = load_scoped(db, p, Invoice, iid, "invoices.manage", "finance.view", "payments.record", "payments.verify")
-    return invoice_out(db, inv)
+    return invoice_out(db, inv) | {"buyer": _buyer(db, inv)}
+
+
+class InvoicePatch(BaseModel):
+    """What a person may set on a draft. Its amount comes from the quotation and the payment split."""
+
+    label: str | None = Field(default=None, min_length=1, max_length=200)
+    invoice_date: date | None = None
+    due_date: date | None = None
+    notes: str | None = Field(default=None, max_length=4000)
+    payment_instructions: str | None = Field(default=None, max_length=4000)
+    locale: str | None = Field(default=None, pattern="^(en|te|hi)$")
+    buyer: dict | None = None
+    terms_list: list[TermIn] | None = Field(default=None, max_length=40)
+    row_version: int | None = None
+
+
+@router.patch("/invoices/{iid}")
+def patch_invoice(iid: uuid.UUID, body: InvoicePatch, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    inv, authority = load_scoped(db, p, Invoice, iid, "invoices.manage")
+    if inv.status != "draft":
+        raise Validation("Only draft invoices can be changed", code="invalid_state")
+    data = body.model_dump(exclude_unset=True)
+    if data.pop("row_version", None) not in (None, inv.row_version):
+        raise Conflict("stale_revision", "This invoice was changed by someone else; reload")
+    if data.get("invoice_date") and data.get("due_date") and data["due_date"] < data["invoice_date"]:
+        raise Validation("The due date is before the invoice date", {"due_date": "before invoice date"})
+    if "terms_list" in data:
+        data["terms_list"] = dump_terms(body.terms_list or [])
+    if "buyer" in data:
+        data["buyer"] = {k: ((data["buyer"] or {}).get(k) or None) for k in ("name", "address", "gstin")}
+        if not data["buyer"]["name"]:
+            raise Validation("The client's name is required", {"buyer.name": "required"})
+        if data["buyer"] == _buyer(db, inv):
+            del data["buyer"]
+    for k in ("label", "locale"):
+        if k in data and data[k] is None:
+            del data[k]
+    changed = [k for k, val in data.items() if getattr(inv, k) != val]
+    for k in changed:
+        setattr(inv, k, data[k])
+    inv.own_fields = sorted({*inv.own_fields, *changed})
+    if "label" in changed:
+        ref = _quotation_ref(db.get(QuotationVersion, inv.quotation_version_id), db)
+        for ln in db.scalars(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id)):
+            ln.description = f"{inv.label} — {ref}"
+    audit(db, "invoice.edited", "invoice", inv.id, actor=p, authority=authority, project_id=inv.project_id, fields=changed)
+    db.commit()
+    return invoice_out(db, inv) | {"buyer": _buyer(db, inv)}
+
+
+class SplitPart(BaseModel):
+    label: str = Field(min_length=1, max_length=200)
+    percent: Decimal | None = Field(default=None, gt=0, le=100)  # of what is not invoiced yet
+    amount: Decimal | None = Field(default=None, gt=0)
+    due_date: date | None = None
+
+    @model_validator(mode="after")
+    def _one(self):
+        if (self.percent is None) == (self.amount is None):
+            raise ValueError("give exactly one of percent or amount")
+        return self
+
+
+class SplitIn(BaseModel):
+    parts: list[SplitPart] = Field(min_length=1, max_length=12)
+
+
+@router.put("/projects/{pid}/invoice-split")
+def put_split(pid: uuid.UUID, body: SplitIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """Another payment split for the part of the agreed price that is not invoiced yet."""
+    authority = ensure_project(db, p, pid, "invoices.manage")
+    pr = db.scalar(select(Project).where(Project.id == pid).with_for_update())
+    _eligible(db, pr)
+    invoicing.split_rest(db, pr, [Part(x.label, percent=x.percent, amount=x.amount, due_date=x.due_date) for x in body.parts])
+    audit(db, "invoice.split_changed", "project", pr.id, actor=p, authority=authority, project_id=pid, payments=len(body.parts))
+    db.commit()
+    return list_invoices(pid, p, db)
+
+
+def _buyer(db: Session, inv: Invoice) -> dict:
+    v = db.get(QuotationVersion, inv.quotation_version_id)
+    return invoicing.buyer_of_invoice(inv, v, db.get(Client, db.get(Project, inv.project_id).client_id))
+
+
+def _quotation_ref(v: QuotationVersion, db: Session) -> str:
+    return f"{db.get(Quotation, v.quotation_id).number} R{v.revision}"
 
 
 def _invoice_doc(db: Session, inv: Invoice) -> dict:
     pr = db.get(Project, inv.project_id)
     v = db.get(QuotationVersion, inv.quotation_version_id)
-    return {**dump(inv), "lines": [dump(ln) for ln in db.scalars(select(InvoiceLine)
-                                                                    .where(InvoiceLine.invoice_id == inv.id))],
+    lines = db.scalars(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id)).all()
+    buyer = _buyer(db, inv)
+    tax = tax_wording(inv.locale, "exclusive", sorted({str(ln.tax_rate) for ln in lines if ln.tax}))
+    return {**dump(inv), "buyer": buyer, "lines": [dump(ln) for ln in lines], "tax_note": tax,
+            "terms_list": fill_terms(inv.terms_list, tax=tax, client=buyer["name"]),
             "project_label": f"{pr.code} · {pr.title}",
-            "quotation_ref": f"{v.issued_snapshot['number']} R{v.revision}", "paid": "0"}
+            "quotation_ref": _quotation_ref(v, db), "paid": "0"}
 
 
 @router.post("/invoices/{iid}/issue")
@@ -265,7 +337,13 @@ def issue_invoice(iid: uuid.UUID, p: Principal = Depends(principal),
     if inv.status != "draft":
         raise Validation("Only draft invoices can be issued", code="invalid_state")
     _eligible(db, pr)
-    if inv.kind == "final":
+    if inv.auto:
+        invoicing.follow_contract(db, pr)
+        if inspect(inv).deleted or inspect(inv).detached:
+            raise Validation("The accepted contract is fully invoiced", code="fully_invoiced")
+        if inv.total <= 0:
+            raise Validation("Invoice amount must be positive", code="invoice_zero")
+    elif inv.kind == "final":
         lines, net, tax = plan_invoice(db, pr, final=True, exclude_id=inv.id)
         for ln in db.scalars(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id)):
             db.delete(ln)
@@ -281,14 +359,16 @@ def issue_invoice(iid: uuid.UUID, p: Principal = Depends(principal),
             c, d = contract.get(k, [ZERO, ZERO]), done.get(k, [ZERO, ZERO])
             if ln.net > c[0] - d[0] + Decimal("0.01") or ln.tax > c[1] - d[1] + Decimal("0.01"):
                 raise Validation("Issuing would exceed the uninvoiced contract value", code="over_invoicing")
+    invoicing.date_on_issue(db, inv)
+    buyer = _buyer(db, inv)
     advance("invoice", inv, "issued", "issue")
     inv.number, inv.issued_by, inv.issued_at = next_number(db, "invoice"), p.id, utcnow()
     org = db.scalar(select(Organization))
-    c = db.get(Client, pr.client_id)
     inv.seller = {k: getattr(org, k) for k in ("legal_name", "display_name", "address", "gstin", "phone", "email")}
-    inv.buyer = {"name": c.name, "address": c.billing_address, "gstin": c.gstin}
+    inv.buyer = buyer
     db.flush()
-    pdf = render_invoice(_invoice_doc(db, inv), org_dict(org), draft=False)
+    invoicing.follow_contract(db, pr)
+    pdf = render_invoice(_invoice_doc(db, inv), document_org(db), draft=False)
     asset = store_generated(db, data=pdf, filename=f"{inv.number}.pdf", project_id=pr.id, created_by=p.id)
     inv.document_media_id, inv.document_sha256 = asset.id, asset.sha256
     audit(db, "invoice.issued", "invoice", inv.id, actor=p, authority=authority, project_id=pr.id, number=inv.number,
@@ -306,15 +386,26 @@ class ReasonIn(BaseModel):
 @router.post("/invoices/{iid}/cancel")
 def cancel_invoice(iid: uuid.UUID, body: ReasonIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     inv, authority = load_scoped(db, p, Invoice, iid, "invoices.manage")
+    pr = db.scalar(select(Project).where(Project.id == inv.project_id).with_for_update())
+    if inv.auto and inv.status == "draft":
+        raise Validation("This draft follows the quotation; change the payment split instead", code="invoice_follows_quotation")
+    if inv.credited > 0:
+        raise Validation("An invoice with a credit note cannot be cancelled", code="invoice_credited")
     if inv.paid > 0 or db.scalar(select(PaymentAllocation.id).join(Payment, Payment.id == PaymentAllocation.payment_id)
                                  .where(PaymentAllocation.invoice_id == inv.id,
                                         Payment.status.in_(["pending", "verified", "reversal_pending"])).limit(1)):
         raise Validation("Invoices with recorded payments cannot be cancelled; reverse the payments first",
                          code="invoice_has_payments")
-    if inv.status != "draft":
+    sent = inv.status != "draft"
+    if sent:
         ensure_independent(p, inv.issued_by, what="cancelling an issued invoice")
     advance("invoice", inv, "cancelled", "cancel")
     inv.cancelled_by, inv.cancel_reason = p.id, body.reason
+    db.flush()
+    if sent and pr.accepted_quotation_version_id:
+        if inv.auto:
+            invoicing.redraft(db, inv)
+        invoicing.follow_contract(db, pr)
     audit(db, "invoice.cancelled", "invoice", inv.id, actor=p, authority=authority, project_id=inv.project_id,
           reason=body.reason)
     db.commit()
@@ -327,9 +418,54 @@ def invoice_pdf(iid: uuid.UUID, inline: bool = False, p: Principal = Depends(pri
     inv, _ = load_scoped(db, p, Invoice, iid, "invoices.manage", "finance.view", "payments.record", "payments.verify")
     if inv.document_media_id:
         data = get_storage().get(db.get(MediaAsset, inv.document_media_id).storage_key)
-        return pdf_response(data, f"{inv.number}.pdf", inline)
-    org = org_dict(db.scalar(select(Organization)))
+        return pdf_response(with_paid_stamp(db, inv, data), f"{inv.number}.pdf", inline)
+    org = document_org(db)
     return pdf_response(render_invoice(_invoice_doc(db, inv), org, draft=True), "DRAFT_invoice.pdf", inline)
+
+
+# ---------------------------------------------------------------- credit notes
+READ = ("invoices.manage", "finance.view", "payments.record", "payments.verify")
+
+
+def _credit_doc(db: Session, c: CreditNote) -> dict:
+    inv, pr = db.get(Invoice, c.invoice_id), db.get(Project, c.project_id)
+    return {**dump(c), "buyer": inv.buyer, "locale": inv.locale, "invoice_number": inv.number, "invoice_date": inv.invoice_date,
+            "project_label": f"{pr.code} · {pr.title}"}
+
+
+@router.post("/credit-notes/{cid}/issue")
+def issue_credit_note(cid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """Gives the client back what was invoiced beyond the agreed price. The invoice itself stays as it was sent."""
+    c, authority = load_scoped(db, p, CreditNote, cid, "invoices.manage")
+    pr = db.scalar(select(Project).where(Project.id == c.project_id).with_for_update())
+    db.refresh(c)
+    if c.status != "draft":
+        raise Validation("This credit note is already issued", code="invalid_state")
+    invoicing.follow_contract(db, pr)
+    if inspect(c).deleted or inspect(c).detached:
+        raise Validation("This credit note is no longer needed", code="invalid_state")
+    inv = db.scalar(select(Invoice).where(Invoice.id == c.invoice_id).with_for_update())
+    invoicing.settle_credit(db, inv, c.total)
+    _refresh_invoice(inv)
+    c.status, c.number, c.note_date = "issued", next_number(db, "credit_note"), date.today()
+    c.issued_by, c.issued_at = p.id, utcnow()
+    db.flush()
+    pdf = render_credit_note(_credit_doc(db, c), document_org(db), draft=False)
+    asset = store_generated(db, data=pdf, filename=f"{c.number}.pdf", project_id=pr.id, created_by=p.id)
+    c.document_media_id, c.document_sha256 = asset.id, asset.sha256
+    audit(db, "credit_note.issued", "credit_note", c.id, actor=p, authority=authority, project_id=pr.id, number=c.number,
+          total=c.total, invoice=inv.number)
+    db.commit()
+    return invoice_out(db, inv)
+
+
+@router.get("/credit-notes/{cid}/pdf")
+def credit_note_pdf(cid: uuid.UUID, inline: bool = False, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    c, _ = load_scoped(db, p, CreditNote, cid, *READ)
+    if c.document_media_id:
+        return pdf_response(get_storage().get(db.get(MediaAsset, c.document_media_id).storage_key), f"{c.number}.pdf", inline)
+    org = document_org(db)
+    return pdf_response(render_credit_note(_credit_doc(db, c), org, draft=True), "DRAFT_credit_note.pdf", inline)
 
 
 # ---------------------------------------------------------------- payments
@@ -352,14 +488,22 @@ class PaymentIn(BaseModel):
     allocations: list[AllocationIn] = []
 
 
+def payments_out(db: Session, rows: list[Payment]) -> list[dict]:
+    ids = [x.id for x in rows]
+    allocations = group(db, PaymentAllocation.payment_id, ids)
+    invoices = load(db, Invoice, (a.invoice_id for xs in allocations.values() for a in xs))
+    receipts = group(db, Receipt.payment_id, ids)
+    out = []
+    for pay in rows:
+        allocs = [{"invoice_id": str(a.invoice_id), "invoice_number": invoices[a.invoice_id].number, "amount": str(a.amount)}
+                  for a in allocations[pay.id]]
+        out.append(dump(pay, allocations=allocs, receipt=dump(receipts[pay.id][0]) if receipts[pay.id] else None,
+                        unallocated=str(pay.amount - sum((a.amount for a in allocations[pay.id]), ZERO))))
+    return out
+
+
 def payment_out(db: Session, pay: Payment) -> dict:
-    allocs = []
-    for a in db.scalars(select(PaymentAllocation).where(PaymentAllocation.payment_id == pay.id)):
-        inv = db.get(Invoice, a.invoice_id)
-        allocs.append({"invoice_id": str(a.invoice_id), "invoice_number": inv.number, "amount": str(a.amount)})
-    receipt = db.scalar(select(Receipt).where(Receipt.payment_id == pay.id))
-    return dump(pay, allocations=allocs, receipt=dump(receipt) if receipt else None,
-                unallocated=str(pay.amount - sum((Decimal(a["amount"]) for a in allocs), ZERO)))
+    return payments_out(db, [pay])[0]
 
 
 @router.post("/projects/{pid}/payments", status_code=201)
@@ -390,11 +534,11 @@ def record_payment(pid: uuid.UUID, body: PaymentIn, p: Principal = Depends(princ
         inv = get_or_404(db, Invoice, a.invoice_id)
         if inv.project_id != pid or inv.status not in ("issued", "partially_paid"):
             raise Validation("Allocate only to issued invoices of this project", code="invalid_allocation")
-        if a.amount > inv.total - inv.paid:
+        if a.amount > inv.payable - inv.paid:
             raise Validation("Allocation exceeds the invoice balance", code="allocation_exceeds_balance")
         db.add(PaymentAllocation(payment_id=pay.id, invoice_id=inv.id, amount=a.amount))
     notify(db, users_with_permission(db, "payments.verify", pid), "payment.recorded", "Payment awaiting verification",
-           link=f"/projects/{pid}/payments", project_id=pid, exclude=p.id)
+           link=f"/payments/{pay.id}", project_id=pid, exclude=p.id)
     audit(db, "payment.recorded", "payment", pay.id, actor=p, authority=authority, project_id=pid, amount=body.amount,
           method=body.method, duplicate_warning=dup)
     out = payment_out(db, pay)
@@ -406,8 +550,8 @@ def record_payment(pid: uuid.UUID, body: PaymentIn, p: Principal = Depends(princ
 @router.get("/projects/{pid}/payments")
 def list_payments(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     ensure_project(db, p, pid, "payments.record", "payments.verify", "finance.view")
-    return [payment_out(db, x) for x in db.scalars(select(Payment).where(Payment.project_id == pid)
-                                                    .order_by(Payment.created_at.desc()))]
+    return payments_out(db, db.scalars(select(Payment).where(Payment.project_id == pid)
+                                       .order_by(Payment.created_at.desc())).all())
 
 
 @router.get("/payments")
@@ -417,13 +561,13 @@ def all_payments(status: str | None = None, params: PageParams = Depends(page_pa
     stmt = select(Payment).where(visible_project_filter(db, p, Payment.project_id)).order_by(Payment.created_at.desc())
     if status:
         stmt = stmt.where(Payment.status.in_(status.split(",")))
-    return paginate(db, stmt, params, lambda x: payment_out(db, x))
+    return _labelled(db, paginate(db, stmt, params, bulk=lambda rows: payments_out(db, rows)))
 
 
 def _refresh_invoice(inv: Invoice) -> None:
     if inv.status == "cancelled":
         return
-    if inv.paid >= inv.total:
+    if inv.paid >= inv.payable:
         inv.status = "paid"
     elif inv.paid > 0:
         inv.status = "partially_paid"
@@ -441,7 +585,7 @@ def verify_payment(pay_id: uuid.UUID, p: Principal = Depends(principal), db: Ses
     allocs = db.scalars(select(PaymentAllocation).where(PaymentAllocation.payment_id == pay.id)).all()
     for a in allocs:
         inv = db.scalar(select(Invoice).where(Invoice.id == a.invoice_id).with_for_update())
-        if a.amount > inv.total - inv.paid:
+        if a.amount > inv.payable - inv.paid:
             raise Conflict("allocation_exceeds_balance", "Invoice balance changed; adjust the allocation")
         inv.paid += a.amount
         _refresh_invoice(inv)
@@ -466,7 +610,7 @@ def verify_payment(pay_id: uuid.UUID, p: Principal = Depends(principal), db: Ses
                "reference": pay.reference, "amount": str(pay.amount), "locale": rc.locale,
                "allocations": [{"invoice_number": db.get(Invoice, a.invoice_id).number, "amount": str(a.amount)}
                                for a in allocs] or [{"invoice_number": "On account", "amount": str(pay.amount)}]}
-        pdf = render_receipt(doc, org_dict(db.scalar(select(Organization))))
+        pdf = render_receipt(doc, document_org(db))
         rc.document_media_id = store_generated(db, data=pdf, filename=f"{rc.number}.pdf", project_id=pr.id,
                                                created_by=p.id).id
     audit(db, "payment.verified", "payment", pay.id, actor=p, authority=authority, project_id=pay.project_id,
@@ -494,7 +638,7 @@ def request_reversal(pay_id: uuid.UUID, body: ReasonIn, p: Principal = Depends(p
     advance("payment", pay, "reversal_pending", "request reversal")
     pay.reversal_reason, pay.reversal_requested_by = body.reason, p.id
     notify(db, users_with_permission(db, "payments.verify", pay.project_id), "payment.reversal_requested",
-           "Payment reversal awaiting approval", link=f"/projects/{pay.project_id}/payments",
+           "Payment reversal awaiting approval", link=f"/payments/{pay.id}",
            project_id=pay.project_id, exclude=p.id)
     audit(db, "payment.reversal_requested", "payment", pay.id, actor=p, authority=authority,
           project_id=pay.project_id, reason=body.reason)
@@ -617,10 +761,13 @@ class BillIn(BaseModel):
     notes: str | None = Field(default=None, max_length=4000)
 
 
+def bills_out(db: Session, rows: list[ExpenseBill]) -> list[dict]:
+    jobs = group(db, BillExtractionJob.bill_id, (b.id for b in rows), BillExtractionJob.created_at.desc())
+    return [dump(b, extraction=dump(jobs[b.id][0]) if jobs[b.id] else None) for b in rows]
+
+
 def bill_out(db: Session, b: ExpenseBill) -> dict:
-    job = db.scalar(select(BillExtractionJob).where(BillExtractionJob.bill_id == b.id)
-                    .order_by(BillExtractionJob.created_at.desc()))
-    return dump(b, extraction=dump(job) if job else None)
+    return bills_out(db, [b])[0]
 
 
 @router.get("/projects/{pid}/bills")
@@ -632,18 +779,24 @@ def list_bills(pid: uuid.UUID, status: str | None = None, p: Principal = Depends
         stmt = stmt.where(ExpenseBill.submitted_by == p.id)  # workers see only their own bills
     if status:
         stmt = stmt.where(ExpenseBill.status.in_(status.split(",")))
-    return [bill_out(db, b) for b in db.scalars(stmt)]
+    return bills_out(db, db.scalars(stmt).all())
 
 
 @router.get("/bills")
 def bill_queue(status: str | None = None, params: PageParams = Depends(page_params), p: Principal = Depends(principal),
                db: Session = Depends(get_db)):
-    p.require("bills.verify", "bills.review", "bills.approve", "finance.view")
+    p.require("bills.submit", "bills.verify", "bills.review", "bills.approve", "finance.view")
     stmt = (select(ExpenseBill).where(visible_project_filter(db, p, ExpenseBill.project_id))
             .order_by(ExpenseBill.created_at.desc()))
     if status:
         stmt = stmt.where(ExpenseBill.status.in_(status.split(",")))
-    return paginate(db, stmt, params, lambda b: bill_out(db, b))
+    if not any(p.has(x) for x in ("bills.verify", "bills.review", "bills.approve", "finance.view")):
+        stmt = stmt.where(ExpenseBill.submitted_by == p.id)  # site staff see their own bills
+    page = _labelled(db, paginate(db, stmt, params, bulk=lambda rows: bills_out(db, rows)))
+    names = names_of(db, (uuid.UUID(b["submitted_by"]) for b in page["items"] if b["submitted_by"]))
+    for b in page["items"]:
+        b["submitter_name"] = names.get(uuid.UUID(b["submitted_by"])) if b["submitted_by"] else None
+    return page
 
 
 def _apply_bill(db: Session, b: ExpenseBill, body: BillIn) -> None:
@@ -736,7 +889,7 @@ def submit_bill(bid: uuid.UUID, p: Principal = Depends(principal), db: Session =
     advance("bill", b, "submitted", "submit")
     _flag_duplicates(db, b)
     notify(db, users_with_permission(db, "bills.verify", b.project_id), "bill.submitted", "Bill awaiting verification",
-           link=f"/projects/{b.project_id}/bills", project_id=b.project_id, exclude=p.id)
+           link=f"/bills/{b.id}", project_id=b.project_id, exclude=p.id)
     audit(db, "bill.submitted", "bill", b.id, actor=p, authority=authority, project_id=b.project_id,
           duplicate_flags=b.duplicate_flags)
     db.commit()
@@ -751,7 +904,7 @@ def verify_bill(bid: uuid.UUID, p: Principal = Depends(principal), db: Session =
     advance("bill", b, "project_verified", "verify")
     b.project_verified_by = p.id
     notify(db, users_with_permission(db, "bills.review", b.project_id), "bill.verified", "Bill ready for accounts review",
-           link=f"/projects/{b.project_id}/bills", project_id=b.project_id, exclude=p.id)
+           link=f"/bills/{b.id}", project_id=b.project_id, exclude=p.id)
     audit(db, "bill.project_verified", "bill", b.id, actor=p, authority=authority, project_id=b.project_id)
     db.commit()
     return bill_out(db, b)
@@ -764,7 +917,7 @@ def review_bill(bid: uuid.UUID, p: Principal = Depends(principal), db: Session =
     advance("bill", b, "accounts_reviewed", "review")
     b.accounts_reviewed_by = p.id
     notify(db, users_with_permission(db, "bills.approve", b.project_id), "bill.reviewed", "Bill awaiting approval",
-           link=f"/projects/{b.project_id}/bills", project_id=b.project_id, exclude=p.id)
+           link=f"/bills/{b.id}", project_id=b.project_id, exclude=p.id)
     audit(db, "bill.accounts_reviewed", "bill", b.id, actor=p, authority=authority, project_id=b.project_id)
     db.commit()
     return bill_out(db, b)
@@ -792,7 +945,7 @@ def return_bill(bid: uuid.UUID, body: ReasonIn, p: Principal = Depends(principal
     advance("bill", b, "returned", "return")
     b.return_reason = body.reason
     notify(db, [b.submitted_by], "bill.returned", "Bill returned for correction", body=body.reason,
-           link=f"/projects/{b.project_id}/bills", project_id=b.project_id)
+           link=f"/bills/{b.id}", project_id=b.project_id)
     audit(db, "bill.returned", "bill", b.id, actor=p, authority=authority, project_id=b.project_id, reason=body.reason)
     db.commit()
     return bill_out(db, b)
@@ -894,14 +1047,14 @@ def finance_summary(db: Session, pid: uuid.UUID, costs: bool) -> dict:
         return db.scalar(stmt) or ZERO
 
     issued = ("issued", "partially_paid", "paid")
-    invoiced = s(select(func.sum(Invoice.total)).where(Invoice.project_id == pid, Invoice.status.in_(issued)))
+    invoiced = s(select(func.sum(Invoice.payable)).where(Invoice.project_id == pid, Invoice.status.in_(issued)))
     collected = s(select(func.sum(Invoice.paid)).where(Invoice.project_id == pid, Invoice.status.in_(issued)))
     verified = s(select(func.sum(Payment.amount)).where(Payment.project_id == pid, Payment.kind == "payment",
                                                         Payment.status == "verified"))
     refunds = s(select(func.sum(Payment.amount)).where(Payment.project_id == pid, Payment.kind == "refund",
                                                        Payment.status == "verified"))
     pending = s(select(func.sum(Payment.amount)).where(Payment.project_id == pid, Payment.status == "pending"))
-    overdue = s(select(func.sum(Invoice.total - Invoice.paid)).where(
+    overdue = s(select(func.sum(Invoice.payable - Invoice.paid)).where(
         Invoice.project_id == pid, Invoice.status.in_(["issued", "partially_paid"]), Invoice.due_date < date.today()))
     out = {
         "contract_value": str(pr.contract_value), "contract_net": str(pr.contract_net),
@@ -918,14 +1071,15 @@ def finance_summary(db: Session, pid: uuid.UUID, costs: bool) -> dict:
                                                                      VendorPayment.status == "recorded"))
         # Committed = open PO value not yet covered by an approved bill linked to that PO (no double counting).
         committed = ZERO
-        for po in db.scalars(select(PurchaseOrder).where(PurchaseOrder.project_id == pid,
-                                                         PurchaseOrder.status.in_(["approved", "ordered",
-                                                                                   "partially_received", "received"]))):
-            po_value = sum((r2(ln.quantity * ln.rate) for ln in db.scalars(
-                select(PurchaseOrderLine).where(PurchaseOrderLine.po_id == po.id))), ZERO)
-            billed = s(select(func.sum(ExpenseBill.amount)).where(ExpenseBill.po_id == po.id,
-                                                                  ExpenseBill.status.in_(approved_statuses)))
-            committed += max(po_value - billed, ZERO)
+        orders = db.scalars(select(PurchaseOrder.id).where(
+            PurchaseOrder.project_id == pid,
+            PurchaseOrder.status.in_(["approved", "ordered", "partially_received", "received"]))).all()
+        po_lines = group(db, PurchaseOrderLine.po_id, orders)
+        billed = dict(db.execute(select(ExpenseBill.po_id, func.sum(ExpenseBill.amount)).where(
+            ExpenseBill.po_id.in_(orders), ExpenseBill.status.in_(approved_statuses)).group_by(ExpenseBill.po_id)).all())
+        for po_id in orders:
+            po_value = sum((r2(ln.quantity * ln.rate) for ln in po_lines[po_id]), ZERO)
+            committed += max(po_value - (billed.get(po_id) or ZERO), ZERO)
         budget = db.scalar(select(BudgetVersion).where(BudgetVersion.project_id == pid,
                                                        BudgetVersion.status == "approved"))
         budget_total = budget.total if budget else ZERO

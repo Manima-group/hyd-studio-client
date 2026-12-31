@@ -1,5 +1,7 @@
 # Backup and restore
 
+On the AWS server, backups run nightly by themselves: see [aws.md](aws.md). The commands below are for other hosts.
+
 ## What to back up
 
 | Data | How | Frequency (suggested) |

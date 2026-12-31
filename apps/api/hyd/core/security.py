@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import secrets
 import string
+import threading
 
 import pyotp
 from argon2 import PasswordHasher
@@ -10,21 +11,26 @@ from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from hyd.config import get_settings
 
 _ph = PasswordHasher()
+# One password check needs 64 MB for a moment. Two at a time per process keep a morning rush of sign-ins inside the
+# memory of a small server; the others wait a few hundredths of a second.
+_hashing = threading.BoundedSemaphore(2)
 
 MIN_PASSWORD_LENGTH = 12
 
 
 def hash_password(raw: str) -> str:
-    return _ph.hash(raw)
+    with _hashing:
+        return _ph.hash(raw)
 
 
 def verify_password(hashed: str | None, raw: str) -> bool:
     if not hashed:
         # Spend comparable time so missing users are not distinguishable by timing.
-        _ph.hash(raw)
+        hash_password(raw)
         return False
     try:
-        return _ph.verify(hashed, raw)
+        with _hashing:
+            return _ph.verify(hashed, raw)
     except (VerifyMismatchError, InvalidHashError):
         return False
 

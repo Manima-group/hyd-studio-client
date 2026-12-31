@@ -2,9 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 
-import { ActionButton, Grid, clean, useForm, type TabProps } from "@/components/project/common";
+import { ActionButton, clean, useForm, type TabProps } from "@/components/project/common";
+import { SiteLocation } from "@/components/site-location";
+import { TodoPanel } from "@/components/todo-panel";
 import {
-  Button, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, Progress, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Empty, ErrorNote, Line, Loading, Metric, Metrics, Modal, Panel, Progress, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDate, fmtDateTime, inr } from "@/lib/format";
@@ -36,7 +38,7 @@ function EditProject({ project, onDone }: TabProps & { onDone: () => void }) {
   const users = useUsers();
   const { run, busy, fieldErrors } = useAction();
   const [f, set] = useForm({
-    title: project.title, manager_user_id: project.manager_user_id ?? "", site_address: project.site_address ?? "",
+    title: project.title, manager_user_id: project.manager_user_id ?? "",
     start_date: project.start_date ?? "", target_handover: project.target_handover ?? "",
     manager_contact_phone: project.manager_contact_phone ?? "", notes: project.notes ?? "",
   });
@@ -53,7 +55,6 @@ function EditProject({ project, onDone }: TabProps & { onDone: () => void }) {
       <TextField label={t("projects.manager_phone")} type="tel" value={f.manager_contact_phone} onChange={set("manager_contact_phone")} />
       <TextField label={t("projects.start_date")} type="date" value={f.start_date} onChange={set("start_date")} />
       <TextField label={t("projects.target_handover")} type="date" value={f.target_handover} onChange={set("target_handover")} />
-      <TextField className="sm:col-span-2" label={t("projects.site_address")} value={f.site_address} onChange={set("site_address")} />
       <TextArea className="sm:col-span-2" label={t("common.notes")} value={f.notes} onChange={set("notes")} />
       <Button type="submit" busy={busy} className="sm:col-span-2">{t("common.save")}</Button>
     </form>
@@ -125,58 +126,53 @@ export function OverviewTab({ project, reload }: TabProps) {
   const finance = useLoad((s) => (showFinance ? api.get<Finance>(`/projects/${project.id}/finance-summary`, s) : Promise.resolve(null)),
     [project.id, showFinance]);
   const pr = progress.data;
+  const f = finance.data;
   return (
-    <div className="grid gap-4">
-      <Grid cols={4}>
-        <Metric label={t("projects.verified_progress")} value={pr ? `${Number(pr.verified_progress).toFixed(0)}%` : "…"}
-          hint={t("projects.internal_only")} />
-        <Metric label={t("projects.published_progress")} value={`${Number(project.published_progress).toFixed(0)}%`}
-          hint={project.published_progress_at ? fmtDateTime(project.published_progress_at, locale) : t("projects.not_published")} />
-        <Metric label={t("projects.target_handover")} value={fmtDate(project.revised_handover ?? project.target_handover, locale)}
+    <div className="grid gap-[18px]">
+      <TodoPanel projectId={project.id} />
+      <Metrics>
+        <Metric label={t("projects.progress")} value={pr ? `${Number(pr.verified_progress).toFixed(0)}%` : "…"}
+          hint={pr ? t("projects.stages_done", { done: pr.stages.filter((x) => Number(x.completion) >= 100).length, total: pr.stages.length }) : undefined} />
+        <Metric label={t("projects.start_date")} value={fmtDate(project.start_date, locale)} hint={project.manager_name ? `${t("projects.manager")}: ${project.manager_name}` : undefined} />
+        <Metric label={t("portal.expected_handover")} value={fmtDate(project.revised_handover ?? project.target_handover, locale)}
           hint={project.revised_handover ? t("projects.revised") : undefined} />
-        <Metric label={t("projects.manager")} value={project.manager_name ?? "—"} hint={project.manager_contact_phone ?? undefined} />
-      </Grid>
+        {showFinance ? <Metric strong label={t("finance.contract_value")} value={Number(project.contract_value) ? inr(project.contract_value) : "—"}
+          hint={f ? t("projects.received_of", { received: inr(f.verified_collections as string), invoiced: inr(f.invoiced as string) }) : undefined} />
+          : <Metric label={t("projects.open_tasks")} value={pr ? pr.stages.reduce((n, x) => n + x.tasks - x.verified_tasks, 0) : "…"} />}
+      </Metrics>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <Panel title={t("portal.stages")} actions={canAny(["updates.publish", "projects.manage"], project.id) && pr &&
+        pr.verified_progress !== project.published_progress ? (
+          <ActionButton path={`/projects/${project.id}/progress/publish`} label={t("projects.publish_progress", { pct: Number(pr.verified_progress).toFixed(0) })}
+            variant="primary" onDone={() => { reload(); progress.reload(); }} />) : null}>
+        {progress.error ? <ErrorNote error={progress.error} /> : !pr ? <Loading /> : pr.stages.length === 0 ? <Empty>{t("projects.no_stages")}</Empty> : (
+          <ul className="grid gap-2.5">{pr.stages.map((s) => (
+            <li key={s.stage_id} className="grid grid-cols-[1fr_auto] items-center gap-x-2.5 text-[13px] sm:grid-cols-[minmax(120px,190px)_1fr_46px_130px]">
+              <span className="min-w-0 break-words">{s.name}</span>
+              <div className="order-last col-span-2 sm:order-none sm:col-span-1"><Progress value={s.completion} label={s.name} /></div>
+              <b className="text-right tabular-nums">{Number(s.completion).toFixed(0)}%</b>
+              <span className="muted max-sm:hidden">{s.milestone_status !== "open" ? <StatusTag status={s.milestone_status} /> : t("projects.tasks_verified", { done: s.verified_tasks, total: s.tasks })}</span>
+            </li>
+          ))}</ul>
+        )}
+        <p className="muted mt-3">{t("projects.published_progress")}: {Number(project.published_progress).toFixed(0)}% · {project.published_progress_at ? fmtDateTime(project.published_progress_at, locale) : t("projects.not_published")}</p>
+      </Panel>
+
+      <div className="grid items-start gap-3.5 lg:grid-cols-2">
         <Panel title={t("projects.details")} actions={can("projects.manage", project.id) ? (
           <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setEditing(true)}>{t("common.edit")}</Button>) : null}>
           <Line title={t("clients.client")} right={project.client_name} />
-          <Line title={t("projects.site_address")} right={project.site_address ?? "—"} />
           <Line title={t("projects.start_date")} right={fmtDate(project.start_date, locale)} />
           <Line title={t("common.status")} right={<StatusTag status={project.status} />} />
           {project.notes ? <p className="muted mt-2 whitespace-pre-wrap">{project.notes}</p> : null}
           {can("projects.manage", project.id) ? <div className="mt-3"><Transition project={project} reload={reload} /></div> : null}
         </Panel>
 
-        <Panel title={t("projects.progress")} actions={canAny(["updates.publish", "projects.manage"], project.id) && pr &&
-          pr.verified_progress !== project.published_progress ? (
-            <ActionButton path={`/projects/${project.id}/progress/publish`} label={t("projects.publish_progress", { pct: Number(pr.verified_progress).toFixed(0) })}
-              variant="primary" onDone={() => { reload(); progress.reload(); }} />) : null}>
-          {progress.error ? <ErrorNote error={progress.error} /> : !pr ? <Loading /> : pr.stages.length === 0 ? <Empty>{t("projects.no_stages")}</Empty> :
-            pr.stages.map((s) => (
-              <Line key={s.stage_id} title={s.name}
-                hint={<>{t("projects.tasks_verified", { done: s.verified_tasks, total: s.tasks })}<Progress value={s.completion} label={s.name} /></>}
-                right={<>{Number(s.completion).toFixed(0)}%{s.milestone_status !== "open" ? <div><StatusTag status={s.milestone_status} /></div> : null}</>} />
-            ))}
+        <Panel title={t("site.title")}>
+          <SiteLocation site={project} path={`/projects/${project.id}`} canEdit={can("projects.manage", project.id)} onSaved={reload} />
         </Panel>
-      </div>
 
-      {showFinance ? (
-        <Panel title={t("finance.summary")}>
-          {finance.error ? <ErrorNote error={finance.error} /> : !finance.data ? <Loading /> : (
-            <Grid cols={4}>
-              {(["contract_value", "invoiced", "verified_collections", "outstanding_invoiced", "pending_verification", "overdue",
-                "budget", "approved_expenses", "committed_po", "vendor_outstanding", "projected_final_cost", "projected_margin"] as const).map((k) => (
-                <div key={k} className="rounded-lg border border-line p-3">
-                  <span className="muted">{t(`finance.${k}`)}</span>
-                  <strong className="block text-base">{inr(finance.data![k] as string)}</strong>
-                </div>
-              ))}
-              {finance.data.overrun ? <p className="notice sm:col-span-2">{t("finance.overrun_warning")}</p> : null}
-            </Grid>
-          )}
-        </Panel>
-      ) : null}
+      </div>
 
       <Members project={project} reload={reload} />
 

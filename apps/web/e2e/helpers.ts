@@ -32,6 +32,11 @@ export async function apiAs(role = "owner") {
       expect(r.ok(), `${p}: ${await r.text()}`).toBeTruthy();
       return r.json();
     },
+    upload: async (p: string, file: { name: string; mimeType: string; buffer: Buffer }) => {
+      const r = await ctx.post(p, { multipart: { file }, headers });
+      expect(r.ok(), `${p}: ${await r.text()}`).toBeTruthy();
+      return r.json();
+    },
     dispose: () => ctx.dispose(),
   };
 }

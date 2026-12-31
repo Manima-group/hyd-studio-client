@@ -16,6 +16,7 @@ PERMISSIONS: dict[str, str] = {
     "projects.view": "View assigned projects",
     "projects.manage": "Create projects, edit details and change project status",
     "crm.manage": "Manage clients, properties, enquiries, follow-ups and site visits",
+    "visits.approve": "Approve completed site visits, or send them back to the visitor",
     # Survey & design
     "survey.edit": "Record site surveys and room measurements",
     "survey.verify": "Verify submitted measurement revisions",
@@ -44,8 +45,8 @@ PERMISSIONS: dict[str, str] = {
     "attendance.configure": "Configure site geofences and attendance policy",
     # Materials & procurement
     "materials.request": "Raise material requests",
-    "materials.validate": "Validate material requests for a site",
-    "materials.approve": "Approve material requests within threshold",
+    "materials.validate": "Manage material requests for a site",
+    "materials.approve": "Approve purchase orders; with owner approval, material requests",
     "procurement.manage": "Manage vendors, purchase orders, deliveries and returns",
     "stock.adjust": "Record documented stock adjustments",
     # Expenses & finance
@@ -72,7 +73,9 @@ PERMISSIONS: dict[str, str] = {
 ALL = sorted(PERMISSIONS)
 
 ROLE_PRESETS: dict[str, dict] = {
-    "owner": {"label": "Owner / Admin", "permissions": ALL},
+    # An administrator runs the office with the owners. Only an owner can add, change or remove an owner (services/people.py).
+    "owner": {"label": "Owner", "permissions": ALL},
+    "admin": {"label": "Admin", "permissions": ALL},
     "manager": {
         "label": "Project Manager",
         "permissions": [
@@ -81,11 +84,12 @@ ROLE_PRESETS: dict[str, dict] = {
             "reports.daily", "updates.publish", "attendance.review", "attendance.configure",
             "materials.request", "materials.validate", "bills.verify", "media.upload", "client_access.manage",
             "quality.manage", "quality.verify", "warranty.manage", "changeorder.request", "reports.view",
+            "quote.manage", "quote.issue", "finance.view", "bills.submit",
         ],
     },
     "designer": {
         "label": "Interior Designer",
-        "permissions": ["projects.view", "survey.edit", "design.manage", "design.publish", "media.upload"],
+        "permissions": ["projects.view", "survey.edit", "design.manage", "design.publish", "media.upload", "tasks.submit"],
     },
     "supervisor": {
         "label": "Site Supervisor",
@@ -103,7 +107,7 @@ ROLE_PRESETS: dict[str, dict] = {
     "accounts": {
         "label": "Accounts",
         "permissions": [
-            "projects.view", "quote.manage", "quote.issue", "tax.configure", "bills.review", "bills.approve",
+            "projects.view", "quote.manage", "quote.issue", "tax.configure", "bills.review",
             "finance.view", "invoices.manage", "payments.record", "payments.verify", "vendorpayments.manage",
             "reports.view",
         ],
@@ -119,6 +123,7 @@ ROLE_PRESETS: dict[str, dict] = {
 MODULES: dict[str, list[str]] = {
     "dashboard": ["projects.view", "projects.all"],
     "enquiries": ["crm.manage"],
+    "site_visits": ["crm.manage", "survey.edit"],
     "projects": ["projects.view", "projects.all"],
     "surveys": ["survey.edit", "survey.verify", "survey.publish"],
     "design": ["design.manage", "design.publish"],
@@ -132,9 +137,9 @@ MODULES: dict[str, list[str]] = {
     "payments": ["payments.record", "payments.verify", "vendorpayments.manage"],
     "photos": ["media.upload", "updates.publish"],
     "quality": ["quality.manage", "quality.verify", "handover.finalize", "warranty.manage"],
+    "service": ["warranty.manage"],
     "client_access": ["client_access.manage"],
-    "approvals": ["estimate.approve", "changeorder.approve", "bills.approve", "payments.verify",
-                  "attendance.adjust", "tasks.verify", "materials.approve"],
+    "approvals": ["projects.view", "projects.all"],  # everyone: what waits for them, and what they sent
     "reports": ["reports.view"],
     "people": ["admin.users"],
     "settings": ["admin.settings", "tax.configure"],

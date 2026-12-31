@@ -1,32 +1,27 @@
 "use client";
 
-import Link from "next/link";
+import { ClipboardCheck, Send } from "lucide-react";
 
-import { Empty, ErrorNote, Line, Loading, PageHead, Panel, useLoad } from "@/components/ui";
+import { QueueList, type QueueItem } from "@/components/approval-queue";
+import { Empty, ErrorNote, Loading, PageHead, Panel, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
-import { fmtDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { resolveLink } from "@/lib/links";
-
-type Item = { kind: string; id: string; project_id: string; project_code: string; title: string; link: string; since: string };
 
 export default function Approvals() {
-  const { t, locale } = useI18n();
-  const res = useLoad((s) => api.get<Item[]>("/approvals", s), []);
-  const groups = Array.from(new Set((res.data ?? []).map((i) => i.kind)));
+  const { t } = useI18n();
+  const mine = useLoad((s) => api.get<QueueItem[]>("/approvals", s), []);
+  const sent = useLoad((s) => api.get<QueueItem[]>("/approvals/sent", s), []);
   return (
     <>
-      <PageHead title={t("nav.approvals")} subtitle={t("approvals.subtitle")} />
-      {res.error ? <ErrorNote error={res.error} onRetry={res.reload} /> : !res.data ? <Loading /> : res.data.length === 0 ? <Panel><Empty>{t("approvals.none")}</Empty></Panel> :
-        groups.map((g) => (
-          <Panel key={g} title={`${t(`approval_kind.${g}`)} (${res.data!.filter((i) => i.kind === g).length})`}>
-            {res.data!.filter((i) => i.kind === g).map((i) => (
-              <Line key={`${i.kind}-${i.id}`} title={<Link className="hover:underline" href={resolveLink(i.link, i.project_id)}>{i.title}</Link>}
-                hint={`${i.project_code} · ${t("approvals.waiting_since", { time: fmtDateTime(i.since, locale) })}`} />
-            ))}
-          </Panel>
-        ))}
-      <p className="muted">{t("approvals.own_excluded")}</p>
+      <PageHead title={t("nav.approvals")} />
+      <Panel title={t("approvals.for_you")} icon={ClipboardCheck} sub={t("approvals.subtitle")}>
+        {mine.error ? <ErrorNote error={mine.error} onRetry={mine.reload} /> : !mine.data ? <Loading /> : mine.data.length === 0
+          ? <Empty>{t("approvals.none")}</Empty> : <QueueList items={mine.data} onDone={mine.reload} decide />}
+      </Panel>
+      <Panel title={t("approvals.sent")} icon={Send}>
+        {sent.error ? <ErrorNote error={sent.error} onRetry={sent.reload} /> : !sent.data ? <Loading /> : sent.data.length === 0
+          ? <Empty>{t("approvals.sent_none")}</Empty> : <QueueList items={sent.data} onDone={sent.reload} />}
+      </Panel>
     </>
   );
 }

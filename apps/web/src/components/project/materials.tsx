@@ -1,22 +1,28 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, DataTable, clean, type TabProps } from "@/components/project/common";
 import { PRIORITIES } from "@/components/project/planning";
+import { ViewButton } from "@/components/review-sheet";
 import {
-  Button, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, TodoTag, useAction, useLoad,
 } from "@/components/ui";
+import { Chain, Row, Table } from "@/components/ui/table";
+import { useMyProjects } from "@/components/project/my-projects";
 import { api } from "@/lib/api";
 import { fmtDate, fmtDateTime, inr, qty, todayISO } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { resolveLink } from "@/lib/links";
 import { useSession } from "@/lib/session";
 
 export type Material = { id: string; name: string; unit: string; category: string | null; active: boolean };
 export type Vendor = { id: string; name: string; phone: string | null; active: boolean };
-type MR = {
+export type MR = {
   id: string; number: string; status: string; urgency: string; need_by: string | null; reason: string | null; estimated_value: string;
-  decision_note: string | null; requested_by: string; created_at: string;
+  decision_note: string | null; requested_by: string; requester_name: string; created_at: string; can_approve: boolean;
+  project_id: string; project_code: string; project_title: string;
   lines: { id: string; material_id: string | null; description: string; quantity: string; unit: string; approved_quantity: string | null }[];
 };
 type POLine = { id: string; material_id: string; description: string | null; quantity: string; unit: string; rate: string; received_quantity: string;
@@ -61,7 +67,77 @@ function LinesInput({ lines, setLines, materials, withRate }: {
   );
 }
 
-function NewMR({ project, materials, onDone }: { project: TabProps["project"]; materials: Material[]; onDone: () => void }) {
+/** Details and the decision on one request. An administrator confirms that the client's project needs it, then approves. */
+export function RequestActions({ m, onDone }: { m: MR; onDone: () => void }) {
+  const { t } = useI18n();
+  const path = `/material-requests/${m.id}/decision`;
+  return (
+    <>
+      <ViewButton of={{ kind: "material_request", id: m.id }} name={m.number} />
+      {m.can_approve ? <ActionButton path={path} body={{ decision: "approve" }} check={{ kind: "material_request", id: m.id }} label={t("materials.check_approve")}
+        tick={{ key: "need_verified", label: t("materials.need_verified") }} variant="primary" onDone={onDone} /> : null}
+      {m.can_approve ?
+        <ActionButton path={path} body={{ decision: "reject" }} reasonKey="note" reason={t("common.reason")} label={t("common.reject")} variant="ghost" onDone={onDone} /> : null}
+    </>
+  );
+}
+
+const MR_STEPS = ["requested", "approved", "ordered", "received"];
+const MR_AT: Record<string, string> = { validated: "requested", partially_received: "ordered", closed: "received" };
+/** Whose turn it is on a request that the signed-in person cannot move on. */
+const MR_NEXT: Record<string, string> = { requested: "owner_or_admin", validated: "owner_or_admin", approved: "procurement", ordered: "supervisor", partially_received: "supervisor" };
+
+/** Requests with their progress and the next step. `order` opens the purchase order form; without it the row leads to the project. */
+export function RequestsTable({ requests, onDone, order, showProject }: { requests: MR[]; onDone: () => void; order?: (m: MR) => void; showProject?: boolean }) {
+  const { t, locale } = useI18n();
+  const { can } = useSession();
+  return (
+    <Table label={t("materials.requests")} head={[t("materials.item"), ...(showProject ? [t("reports.project")] : []), t("projects.progress"), ""]}>
+      {requests.map((m) => {
+        const what = m.lines.map((l) => `${l.description} ${qty(l.approved_quantity ?? l.quantity)} ${l.unit}`).join(", ");
+        const place = m.status === "approved" && can("procurement.manage", m.project_id);
+        const receive = ["ordered", "partially_received"].includes(m.status) && can("materials.request", m.project_id);
+        const there = resolveLink(`/materials/${m.id}`, m.project_id);
+        return (
+          <Row key={m.id} item={m.id} title={showProject ? <Link className="hover:underline" href={there}>{what}</Link> : what}
+            hint={<>{m.number} · {t("materials.requested_by", { name: m.requester_name, date: fmtDate(m.created_at, locale) })}
+              {m.urgency !== "normal" ? <span className="tag-warn ml-1">{t(`priority.${m.urgency}`)}</span> : null}
+              {m.need_by ? ` · ${t("materials.need_by")} ${fmtDate(m.need_by, locale)}` : ""}{Number(m.estimated_value) ? ` · ${inr(m.estimated_value)}` : ""}
+              {m.reason ? <span className="block">{m.reason}</span> : null}{m.decision_note ? <span className="block italic">{m.decision_note}</span> : null}</>}>
+            {showProject ? <td>{m.project_title}</td> : null}
+            <td>{["rejected", "cancelled"].includes(m.status) ? <StatusTag status={m.status} /> : <Chain steps={MR_STEPS} at={MR_AT[m.status] ?? m.status} />}</td>
+            <td><div className={ACTIONS_ROW}>
+              <RequestActions m={m} onDone={onDone} />
+              {place ? (order ? <Button className="min-h-8 px-2.5 text-xs" onClick={() => order(m)}>{t("materials.create_po")}</Button>
+                : <Link className="btn-primary min-h-8 px-2.5 text-xs" href={there}>{t("materials.place_order")}</Link>) : null}
+              {receive && showProject ? <Link className="btn-primary min-h-8 px-2.5 text-xs" href={`/projects/${m.project_id}?tab=materials`}>{t("materials.receive")}</Link> : null}
+              {MR_NEXT[m.status] && !m.can_approve && !place && !receive ? <span className="muted">{t("common.next_role", { role: t(`role.${MR_NEXT[m.status]}`) })}</span> : null}
+            </div></td>
+          </Row>
+        );
+      })}
+    </Table>
+  );
+}
+
+/** Asks for materials or tools, for the given project or for one that is chosen first. */
+export function RequestMaterials({ onDone }: { onDone: () => void }) {
+  const { t } = useI18n();
+  const projects = useMyProjects("materials.request");
+  const materials = useLoad((s) => api.get<Material[]>("/materials", s).catch(() => []), []);
+  const [pid, setPid] = useState("");
+  const [round, setRound] = useState(0);
+  if (!projects.length) return <Empty>{t("projects.none")}</Empty>;
+  const project = projects.find((p) => p.id === pid) ?? projects[0];
+  return (
+    <div className="grid gap-3">
+      <SelectField label={t("reports.project")} value={project.id} onChange={(e) => setPid(e.target.value)} options={projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.title}` }))} />
+      <NewMR key={round} project={project} materials={materials.data ?? []} onDone={() => { setRound(round + 1); onDone(); }} />
+    </div>
+  );
+}
+
+function NewMR({ project, materials, onDone }: { project: { id: string }; materials: Material[]; onDone: () => void }) {
   const { t } = useI18n();
   const { run, busy } = useAction();
   const [lines, setLines] = useState<DraftLine[]>([blankLine()]);
@@ -72,9 +148,9 @@ function NewMR({ project, materials, onDone }: { project: TabProps["project"]; m
   return (
     <form className="grid gap-3" onSubmit={async (e) => {
       e.preventDefault();
-      const body = { urgency, need_by: needBy || null, reason: reason || null, estimated_value: value || "0",
+      const body = { urgency, need_by: needBy || null, reason, estimated_value: value || "0",
         lines: lines.map((l) => ({ material_id: l.material_id || null, description: l.description, quantity: l.quantity, unit: l.unit })) };
-      if (await run(() => api.post(`/projects/${project.id}/material-requests`, body), t("materials.requested"))) onDone();
+      if (await run(() => api.post(`/projects/${project.id}/material-requests`, body), t("materials.request_sent"))) onDone();
     }}>
       <div className="grid gap-3 sm:grid-cols-3">
         <SelectField label={t("materials.urgency")} value={urgency} onChange={(e) => setUrgency(e.target.value)} options={PRIORITIES.map((p) => ({ value: p, label: t(`priority.${p}`) }))} />
@@ -82,8 +158,9 @@ function NewMR({ project, materials, onDone }: { project: TabProps["project"]; m
         <TextField label={t("materials.estimated_value")} type="number" min="0" step="0.01" value={value} onChange={(e) => setValue(e.target.value)} />
       </div>
       <LinesInput lines={lines} setLines={setLines} materials={materials} />
-      <TextArea label={t("common.reason")} value={reason} onChange={(e) => setReason(e.target.value)} />
-      <Button type="submit" busy={busy}>{t("materials.submit_request")}</Button>
+      <TextArea label={t("materials.request_reason")} required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <p className="muted">{t("materials.request_hint")}</p>
+      <Button type="submit" busy={busy} className="justify-self-start">{t("materials.submit_request")}</Button>
     </form>
   );
 }
@@ -235,31 +312,20 @@ export function MaterialsTab({ project, reload }: TabProps) {
   return (
     <div className="grid gap-4">
       <Panel title={t("materials.requests")} actions={can("materials.request", project.id) ? <Button onClick={() => setDialog({ kind: "mr" })}>{t("materials.new_request")}</Button> : null}>
-        {mrs.error ? <ErrorNote error={mrs.error} /> : !mrs.data ? <Loading /> : mrs.data.length === 0 ? <Empty>{t("materials.no_requests")}</Empty> : mrs.data.map((m) => (
-          <Line key={m.id} title={<>{m.number} · {t(`priority.${m.urgency}`)}{m.need_by ? ` · ${t("materials.need_by")} ${fmtDate(m.need_by, locale)}` : ""}</>}
-            hint={<>{m.lines.map((l) => `${l.description} ${qty(l.approved_quantity ?? l.quantity)} ${l.unit}`).join(", ")}
-              {Number(m.estimated_value) ? ` · ${inr(m.estimated_value)}` : ""}{m.reason ? <span className="block">{m.reason}</span> : null}
-              {m.decision_note ? <span className="block italic">{m.decision_note}</span> : null}</>}
-            right={<div className={ACTIONS_ROW}>
-              <StatusTag status={m.status} />
-              {m.status === "requested" && can("materials.validate", project.id) ? <ActionButton path={`/material-requests/${m.id}/decision`} body={{ decision: "validate" }} label={t("materials.validate")} onDone={done} /> : null}
-              {m.status === "validated" && can("materials.approve", project.id) ? <ActionButton path={`/material-requests/${m.id}/decision`} body={{ decision: "approve" }} label={t("common.approve")} variant="primary" onDone={done} /> : null}
-              {["requested", "validated"].includes(m.status) && (can("materials.validate", project.id) || can("materials.approve", project.id)) ?
-                <ActionButton path={`/material-requests/${m.id}/decision`} body={{ decision: "reject" }} reasonKey="note" reason={t("common.reason")} label={t("common.reject")} variant="ghost" onDone={done} /> : null}
-              {m.status === "approved" && proc ? <Button className="min-h-8 px-2.5 text-xs" onClick={() => setDialog({ kind: "po", mr: m })}>{t("materials.create_po")}</Button> : null}
-            </div>} />
-        ))}
+        {mrs.error ? <ErrorNote error={mrs.error} /> : !mrs.data ? <Loading /> : mrs.data.length === 0 ? <Empty>{t("materials.no_requests")}</Empty> :
+          <RequestsTable requests={mrs.data} onDone={done} order={(mr) => setDialog({ kind: "po", mr })} />}
       </Panel>
 
       {proc || can("finance.view", project.id) ? (
         <Panel title={t("materials.purchase_orders")} actions={proc ? <Button variant="secondary" onClick={() => setDialog({ kind: "po" })}>{t("materials.new_po")}</Button> : null}>
           {pos.error ? <ErrorNote error={pos.error} /> : !pos.data ? <Loading /> : pos.data.length === 0 ? <Empty>{t("materials.no_pos")}</Empty> : pos.data.map((po) => (
-            <div key={po.id} className="border-b border-line py-3 last:border-b-0">
+            <div key={po.id} data-todo-row className="border-b border-line py-3 last:border-b-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong>{po.number} · {po.vendor_name} · {inr(po.total)}</strong>
+                <strong><TodoTag id={po.id} />{po.number} · {po.vendor_name} · {inr(po.total)}</strong>
                 <div className={ACTIONS_ROW}>
                   <StatusTag status={po.status} />
-                  {po.status === "draft" && can("materials.approve", project.id) ? <ActionButton path={`/purchase-orders/${po.id}/action`} body={{ action: "approve" }} label={t("common.approve")} variant="primary" onDone={done} /> : null}
+                  <ViewButton of={{ kind: "purchase_order", id: po.id }} />
+                  {po.status === "draft" && can("materials.approve", project.id) ? <ActionButton path={`/purchase-orders/${po.id}/action`} body={{ action: "approve" }} check={{ kind: "purchase_order", id: po.id }} label={t("common.approve")} variant="primary" onDone={done} /> : null}
                   {po.status === "approved" && proc ? <ActionButton path={`/purchase-orders/${po.id}/action`} body={{ action: "order" }} label={t("materials.mark_ordered")} onDone={done} /> : null}
                   {["ordered", "partially_received"].includes(po.status) && (proc || can("materials.request", project.id)) ?
                     <Button className="min-h-8 px-2.5 text-xs" onClick={() => setDialog({ kind: "receive", po })}>{t("materials.receive")}</Button> : null}

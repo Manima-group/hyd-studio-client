@@ -3,8 +3,11 @@
     hyd migrate            apply database migrations
     hyd seed-config        create permission roles, numbering sequences and generic draft templates (idempotent)
     hyd create-admin       create the first administrator; the operator types the password (never shipped)
+    hyd invite-admin       create the first administrator without a password and print their one-time sign-up link
     hyd dev-fixtures       synthetic, neutral sample data for development/test environments only
     hyd worker             run the background job worker
+    hyd backup-upload      store a pg_dump custom-format dump (stdin) in the backups bucket
+    hyd backup-download    write the newest backup, or --key, to stdout
 """
 
 from __future__ import annotations
@@ -67,8 +70,39 @@ def _db() -> Session:
     return session_factory()()
 
 
+# Saved terms to start with: title, text, ticked on new quotations, ticked on new invoices. Changed under Settings →
+# Documents. "{tax}" becomes the sentence that follows from the GST choice.
+SAVED_TERMS = {
+    "en": [
+        ("Timeline", "Work starts once the first payment is received. The dates depend on approvals and access to the site.",
+         True, False),
+        ("Payment", "Payments are due as given in the payment schedule.", True, False),
+        ("Payment", "Please pay by the due date and mention the invoice number.", False, True),
+        ("Taxes", "{tax}", True, True),
+        ("Changes", "Work that is not listed is quoted separately and starts after your written approval.", True, False),
+        ("Validity", "The prices hold until the validity date of this quotation.", True, False),
+    ],
+    "te": [
+        ("కాలక్రమం", "మొదటి చెల్లింపు అందిన తర్వాత పని మొదలవుతుంది. తేదీలు సకాలంలో అనుమతులు మరియు సైట్ ప్రవేశంపై ఆధారపడి ఉంటాయి.", True, False),
+        ("చెల్లింపు", "చెల్లింపులు చెల్లింపు షెడ్యూల్ ప్రకారం చేయాలి.", True, False),
+        ("చెల్లింపు", "దయచేసి గడువు తేదీలోగా చెల్లించి, ఇన్వాయిస్ సంఖ్యను పేర్కొనండి.", False, True),
+        ("పన్నులు", "{tax}", True, True),
+        ("మార్పులు", "జాబితాలో లేని పనికి విడిగా కొటేషన్ ఇస్తాము. మీ రాతపూర్వక ఆమోదం తర్వాత అది మొదలవుతుంది.", True, False),
+        ("చెల్లుబాటు", "ఈ కొటేషన్ చెల్లుబాటు తేదీ వరకు ధరలు వర్తిస్తాయి.", True, False),
+    ],
+    "hi": [
+        ("समय-सीमा", "पहला भुगतान मिलने के बाद काम शुरू होता है। तिथियाँ समय पर स्वीकृति और साइट तक पहुँच पर निर्भर हैं।", True, False),
+        ("भुगतान", "भुगतान, भुगतान अनुसूची के अनुसार देय हैं।", True, False),
+        ("भुगतान", "कृपया देय तिथि तक भुगतान करें और चालान संख्या लिखें।", False, True),
+        ("कर", "{tax}", True, True),
+        ("बदलाव", "जो काम सूची में नहीं है उसका कोटेशन अलग से दिया जाता है और वह आपकी लिखित स्वीकृति के बाद शुरू होता है।", True, False),
+        ("वैधता", "कीमतें इस कोटेशन की वैधता तिथि तक मान्य हैं।", True, False),
+    ],
+}
+
+
 def seed_config(db: Session) -> list[str]:
-    from hyd.models import DocumentSequence, ProjectTemplate, Role, RolePermission, TermsTemplate
+    from hyd.models import DocumentSequence, ProjectTemplate, Role, RolePermission, TermsItem, TermsTemplate
 
     done = []
     for key, preset in ROLE_PRESETS.items():
@@ -87,8 +121,13 @@ def seed_config(db: Session) -> list[str]:
     for key, prefix in DEFAULT_PREFIXES.items():
         if not db.scalar(select(DocumentSequence).where(DocumentSequence.key == key)):
             db.add(DocumentSequence(key=key, prefix=prefix, padding=4, next_value=1, reset_yearly=key in (
-                "invoice", "receipt", "quotation")))
+                "invoice", "receipt", "quotation", "credit_note")))
             done.append(f"sequence:{key}")
+    if not db.scalar(select(TermsItem.id).limit(1)):
+        for locale, terms in SAVED_TERMS.items():
+            db.add_all(TermsItem(locale=locale, title=title, body=body, sort=i, on_quotation=quotation, on_invoice=invoice)
+                       for i, (title, body, quotation, invoice) in enumerate(terms, 1))
+        done.append("saved terms")
     if not db.scalar(select(ProjectTemplate).where(ProjectTemplate.name == "Standard interior fit-out")):
         db.add(ProjectTemplate(name="Standard interior fit-out", stages=GENERIC_STAGES))
         done.append("template:standard")
@@ -116,6 +155,28 @@ def create_admin(db: Session, email: str, name: str, password: str) -> None:
     db.flush()
     db.add(UserRole(user_id=u.id, role_id=owner.id))
     db.commit()
+
+
+def invite_admin(db: Session, email: str, name: str) -> str:
+    """Create the first administrator, or renew their link while they have no password yet. Returns the link."""
+    from hyd.core.security import new_token, token_hash
+    from hyd.models import Role, User, UserRole
+
+    seed_config(db)
+    u = db.scalar(select(User).where(func.lower(User.email) == email.strip().lower()))
+    if u is None:
+        if db.scalar(select(func.count()).select_from(User)):
+            raise SystemExit("Users already exist; invite people from the People screen")
+        u = User(email=email.strip().lower(), display_name=name.strip())
+        db.add(u)
+        db.flush()
+        db.add(UserRole(user_id=u.id, role_id=db.scalar(select(Role.id).where(Role.key == "owner"))))
+    elif u.password_hash:
+        raise SystemExit("This user already has a password")
+    raw = new_token()
+    u.invite_token_hash, u.invite_expires_at = token_hash(raw), utcnow() + timedelta(days=7)
+    db.commit()
+    return f"{get_settings().allowed_origins[0]}/accept-invite?token={raw}"
 
 
 def dev_fixtures(db: Session, password: str) -> dict:
@@ -203,8 +264,14 @@ def main(argv: list[str] | None = None) -> None:
     ca = sub.add_parser("create-admin")
     ca.add_argument("--email", required=True)
     ca.add_argument("--name", required=True)
+    ia = sub.add_parser("invite-admin")
+    ia.add_argument("--email", required=True)
+    ia.add_argument("--name", required=True)
     sub.add_parser("dev-fixtures")
     sub.add_parser("worker")
+    sub.add_parser("backup-upload")
+    bd = sub.add_parser("backup-download")
+    bd.add_argument("--key", help="backup to fetch; the newest when omitted")
     args = parser.parse_args(argv)
     get_settings().require_secret()
 
@@ -221,6 +288,14 @@ def main(argv: list[str] | None = None) -> None:
 
         run_worker()
         return
+    if args.cmd in ("backup-upload", "backup-download"):
+        from hyd.services import backups
+
+        if args.cmd == "backup-upload":
+            print(backups.upload(sys.stdin.buffer))
+        else:
+            print(f"Restoring from {backups.download(sys.stdout.buffer, args.key)}", file=sys.stderr)
+        return
     db = _db()
     try:
         if args.cmd == "seed-config":
@@ -228,6 +303,8 @@ def main(argv: list[str] | None = None) -> None:
         elif args.cmd == "create-admin":
             create_admin(db, args.email, args.name, _prompt_password())
             print(f"Administrator created at {utcnow():%Y-%m-%d %H:%M} UTC. Enable MFA after first sign-in.")
+        elif args.cmd == "invite-admin":
+            print(invite_admin(db, args.email, args.name))
         elif args.cmd == "dev-fixtures":
             pw = os.environ.get("HYD_DEV_PASSWORD")
             if not pw:

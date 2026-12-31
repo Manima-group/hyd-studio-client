@@ -1,11 +1,13 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, DataTable, Grid, clean, useForm, type TabProps } from "@/components/project/common";
 import { BASES, WORK_TYPES } from "@/components/project/measurements";
+import { ViewButton } from "@/components/review-sheet";
 import {
-  Button, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, SelectField, StatusTag, TextArea, TextField, TodoTag, useAction, useLoad,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDateTime, inr, qty } from "@/lib/format";
@@ -93,7 +95,8 @@ function Budgets({ project }: TabProps) {
             hint={<>{t(`budget_kind.${b.kind}`)}{b.reason ? ` · ${b.reason}` : ""}{b.approved_at ? ` · ${fmtDateTime(b.approved_at, locale)}` : ""}
               {b.allocations.length ? <span className="block">{b.allocations.map((a) => `${t(`work_type.${a.category}`)}: ${inr(a.amount)}`).join(" · ")}</span> : null}</>}
             right={<div className={ACTIONS_ROW}><StatusTag status={b.status} />
-              {b.status === "draft" && can("estimate.approve", project.id) ? <ActionButton path={`/budgets/${b.id}/approve`} label={t("common.approve")} variant="primary" onDone={list.reload} /> : null}
+              <ViewButton of={{ kind: "budget", id: b.id }} />
+              {b.status === "draft" && can("estimate.approve", project.id) ? <ActionButton path={`/budgets/${b.id}/approve`} check={{ kind: "budget", id: b.id }} label={t("common.approve")} variant="primary" onDone={list.reload} /> : null}
             </div>} />
         ))}
       {can("estimate.manage", project.id) ? (
@@ -118,7 +121,8 @@ export function EstimatesTab({ project, reload }: TabProps) {
   const { run, busy } = useAction();
   const list = useLoad((s) => api.get<Estimate[]>(`/projects/${project.id}/estimates`, s), [project.id]);
   const surveys = useLoad((s) => api.get<Survey[]>(`/projects/${project.id}/surveys`, s).catch(() => []), [project.id]);
-  const [sel, setSel] = useState<string | null>(null);
+  const linked = useSearchParams();
+  const [sel, setSel] = useState<string | null>(linked.get("kind") === "estimate" ? linked.get("item") : null); // from a notification
   const [editing, setEditing] = useState<ELine | "new" | "settings" | null>(null);
   const [source, setSource] = useState("");
   if (list.error) return <ErrorNote error={list.error} onRetry={list.reload} />;
@@ -159,12 +163,13 @@ export function EstimatesTab({ project, reload }: TabProps) {
           <Metric label={t("estimate.gross_profit")} value={inr(c.gross_profit as string)} />
           <Metric label={t("estimate.margin")} value={c.margin_percent ? `${c.margin_percent}%` : "—"} hint={c.markup_percent ? t("estimate.markup", { pct: c.markup_percent as string }) : undefined} />
         </Grid>
-        <Panel title={`v${est.version}`} actions={<div className={ACTIONS_ROW}>
+        <Panel title={<><TodoTag id={est.id} />{`v${est.version}`}</>} actions={<div className={ACTIONS_ROW}>
           <StatusTag status={est.status} />
+          <ViewButton of={{ kind: "estimate", id: est.id }} />
           {editable ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={() => setEditing("settings")}>{t("estimate.settings")}</Button> : null}
-          {editable && est.lines.length ? <ActionButton path={`/estimates/${est.id}/submit`} label={t("common.submit_for_review")} variant="primary" onDone={list.reload} /> : null}
+          {editable && est.lines.length ? <ActionButton path={`/estimates/${est.id}/submit`} check={{ kind: "estimate", id: est.id }} label={t("common.submit_for_review")} variant="primary" onDone={list.reload} /> : null}
           {est.status === "submitted" && can("estimate.approve", project.id) ? <>
-            <ActionButton path={`/estimates/${est.id}/approve`} label={t("common.approve")} variant="primary" onDone={() => { list.reload(); reload(); }} />
+            <ActionButton path={`/estimates/${est.id}/approve`} check={{ kind: "estimate", id: est.id }} label={t("common.approve")} variant="primary" onDone={() => { list.reload(); reload(); }} />
             <ActionButton path={`/estimates/${est.id}/return`} label={t("common.return")} reason={t("common.reason")} onDone={list.reload} />
           </> : null}
           {["approved", "returned"].includes(est.status) && manage ? <ActionButton path={`/estimates/${est.id}/revise`} label={t("estimate.revise")} onDone={list.reload} /> : null}

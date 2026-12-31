@@ -7,7 +7,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from hyd.core.common import PageParams, idem_lookup, idem_store, notify, page_params, paginate, users_with_permission
+from hyd.core.bulk import group, load, names_of
+from hyd.core.common import PageParams, idem_lookup, idem_store, like, notify, page_params, paginate, users_with_permission
 from hyd.core.deps import (
     Principal,
     audit,
@@ -42,18 +43,25 @@ from hyd.models import (
     User,
     WorkUpdate,
 )
+from hyd.services.office_team import join_project
+from hyd.services.overview import verified_progress
+from hyd.services.site_location import SiteLocationIn, directions_url, set_location
 
 router = APIRouter(tags=["projects"])
 
 ROOM_TYPES = {"living", "bedroom", "kitchen", "washroom", "balcony", "foyer", "utility", "dining", "study", "other"}
 
 
+def projects_out(db: Session, rows: list[Project], p: Principal) -> list[dict]:
+    clients = load(db, Client, (pr.client_id for pr in rows))
+    managers = names_of(db, (pr.manager_user_id for pr in rows))
+    money = {"contract_value", "contract_net", "contract_tax"}
+    return [dump(pr, exclude=set() if p.has("finance.view", pr.id) else money, client_name=clients[pr.client_id].name,
+                 manager_name=managers.get(pr.manager_user_id), directions_url=directions_url(pr)) for pr in rows]
+
+
 def project_out(db: Session, pr: Project, p: Principal) -> dict:
-    c = db.get(Client, pr.client_id)
-    mgr = db.get(User, pr.manager_user_id) if pr.manager_user_id else None
-    exclude = set() if p.has("finance.view", pr.id) else {"contract_value", "contract_net", "contract_tax"}
-    return dump(pr, exclude=exclude, client_name=c.name if c else None,
-                manager_name=mgr.display_name if mgr else None)
+    return projects_out(db, [pr], p)[0]
 
 
 # ---------------------------------------------------------------- projects
@@ -65,11 +73,17 @@ def list_projects(status: str | None = None, q: str | None = None, manager_id: u
             .where(visible_project_filter(db, p, Project.id)).order_by(Project.created_at.desc()))
     if status:
         stmt = stmt.where(Project.status.in_(status.split(",")))
+    else:
+        stmt = stmt.where(Project.status != "quoting")  # still a lead; found under Quotations
     if q:
-        stmt = stmt.where(or_(Project.title.ilike(f"%{q}%"), Project.code.ilike(f"%{q}%"), Client.name.ilike(f"%{q}%")))
+        stmt = stmt.where(or_(Project.title.ilike(like(q)), Project.code.ilike(like(q)), Client.name.ilike(like(q))))
     if manager_id:
         stmt = stmt.where(Project.manager_user_id == manager_id)
-    return paginate(db, stmt, params, lambda x: project_out(db, x, p))
+    page = paginate(db, stmt, params, bulk=lambda rows: projects_out(db, rows, p))
+    done = verified_progress(db, [uuid.UUID(x["id"]) for x in page["items"]])
+    for x in page["items"]:
+        x["verified_progress"] = str(done.get(uuid.UUID(x["id"]), 0))
+    return page
 
 
 class ProjectIn(BaseModel):
@@ -96,6 +110,7 @@ def create_project(body: ProjectIn, p: Principal = Depends(principal), db: Sessi
     db.flush()
     for uid in {p.id, pr.manager_user_id}:
         db.add(ProjectMember(project_id=pr.id, user_id=uid, responsibility="management", added_by=p.id))
+    join_project(db, pr, p)
     audit(db, "project.created", "project", pr.id, actor=p, authority=authority, project_id=pr.id)
     db.commit()
     return project_out(db, pr, p)
@@ -139,6 +154,19 @@ def update_project(pid: uuid.UUID, body: ProjectPatch, p: Principal = Depends(pr
     return project_out(db, pr, p)
 
 
+@router.put("/projects/{pid}/site-location")
+def set_project_location(pid: uuid.UUID, body: SiteLocationIn, p: Principal = Depends(principal),
+                         db: Session = Depends(get_db)):
+    """The exact place of the site. Everyone on the project gets directions to it."""
+    authority = ensure_project(db, p, pid, "projects.manage")
+    pr = db.get(Project, pid)
+    set_location(pr, body.location)
+    pr.site_address = body.address
+    audit(db, "project.site_location_set", "project", pr.id, actor=p, authority=authority, project_id=pr.id)
+    db.commit()
+    return project_out(db, pr, p)
+
+
 class ProjectTransition(BaseModel):
     to: str
     reason: str | None = Field(default=None, max_length=1000)
@@ -149,6 +177,8 @@ def transition_project(pid: uuid.UUID, body: ProjectTransition, p: Principal = D
                        db: Session = Depends(get_db)):
     authority = ensure_project(db, p, pid, "projects.manage")
     pr = db.get(Project, pid)
+    if pr.status == "quoting":
+        raise Validation("Start or close it from its enquiry", code="stage_set_by_quotation")
     if body.to == "handed_over":
         raise Validation("Handover is completed through the handover checklist", code="use_handover")
     if body.to in ("on_hold", "cancelled") and not body.reason:
@@ -341,14 +371,20 @@ def review_milestone(sid: uuid.UUID, p: Principal = Depends(principal), db: Sess
 
 
 # ---------------------------------------------------------------- tasks
-def _task_out(db: Session, t: Task, names: dict | None = None) -> dict:
-    preds = [str(x) for x in db.scalars(select(TaskDependency.predecessor_id).where(TaskDependency.task_id == t.id))]
-    due = t.revised_due or t.planned_due
-    overdue = bool(due and due < date.today() and t.status != "verified")
-    assignee = None
-    if t.assignee_id:
-        assignee = (names or {}).get(t.assignee_id) or (u.display_name if (u := db.get(User, t.assignee_id)) else None)
-    return dump(t, predecessors=preds, overdue=overdue, effective_due=due, assignee_name=assignee)
+def _tasks_out(db: Session, tasks: list[Task]) -> list[dict]:
+    before = group(db, TaskDependency.task_id, (t.id for t in tasks))
+    names = names_of(db, (t.assignee_id for t in tasks))
+    out = []
+    for t in tasks:
+        due = t.revised_due or t.planned_due
+        out.append(dump(t, predecessors=[str(d.predecessor_id) for d in before[t.id]],
+                        overdue=bool(due and due < date.today() and t.status != "verified"), effective_due=due,
+                        assignee_name=names.get(t.assignee_id)))
+    return out
+
+
+def _task_out(db: Session, t: Task) -> dict:
+    return _tasks_out(db, [t])[0]
 
 
 @router.get("/projects/{pid}/tasks")
@@ -365,8 +401,7 @@ def list_tasks(pid: uuid.UUID, status: str | None = None, mine: bool = False, st
         stmt = stmt.where(Task.stage_id == stage_id)
     if room_id:
         stmt = stmt.where(Task.room_id == room_id)
-    names = {u.id: u.display_name for u in db.scalars(select(User))}
-    return [_task_out(db, t, names) for t in db.scalars(stmt)]
+    return _tasks_out(db, db.scalars(stmt).all())
 
 
 @router.get("/my/tasks")
@@ -375,7 +410,9 @@ def my_tasks(p: Principal = Depends(principal), db: Session = Depends(get_db)):
             .where(Task.assignee_id == p.id, Task.status != "verified",
                    Project.status.not_in(["archived", "cancelled", "handed_over"]))
             .order_by(Task.planned_due.nulls_last()))
-    return [_task_out(db, t) | {"project_title": pr.title, "project_code": pr.code} for t, pr in db.execute(stmt)]
+    rows = db.execute(stmt.limit(300)).all()
+    return [out | {"project_title": pr.title, "project_code": pr.code}
+            for (_, pr), out in zip(rows, _tasks_out(db, [t for t, _ in rows]), strict=True)]
 
 
 class TaskIn(BaseModel):
@@ -623,9 +660,10 @@ def reopen_task(tid: uuid.UUID, body: ReviewIn, p: Principal = Depends(principal
 # ---------------------------------------------------------------- progress & timeline
 def compute_progress(db: Session, pid: uuid.UUID) -> tuple[Decimal, list[dict]]:
     stages = db.scalars(select(Stage).where(Stage.project_id == pid).order_by(Stage.sort)).all()
+    by_stage = group(db, Task.stage_id, (s.id for s in stages))
     data, detail = [], []
     for s in stages:
-        tasks = db.scalars(select(Task).where(Task.stage_id == s.id)).all()
+        tasks = by_stage[s.id]
         pairs = [(t.weight, t.status == "verified") for t in tasks]
         data.append((s.weight, pairs))
         tw = sum((w for w, _ in pairs), Decimal(0))
@@ -665,13 +703,12 @@ def publish_progress(pid: uuid.UUID, p: Principal = Depends(principal), db: Sess
 @router.get("/projects/{pid}/timeline")
 def timeline(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     ensure_project(db, p, pid)
-    names = {u.id: u.display_name for u in db.scalars(select(User))}
     stages = db.scalars(select(Stage).where(Stage.project_id == pid).order_by(Stage.sort)).all()
-    out = []
-    for s in stages:
-        tasks = [_task_out(db, t, names) for t in db.scalars(select(Task).where(Task.stage_id == s.id)
-                                                             .order_by(Task.planned_start.nulls_last()))]
-        out.append(dump(s, tasks=tasks))
+    tasks: dict[str, list] = {str(s.id): [] for s in stages}
+    for t in _tasks_out(db, db.scalars(select(Task).where(Task.stage_id.in_([s.id for s in stages]))
+                                       .order_by(Task.planned_start.nulls_last())).all()):
+        tasks[t["stage_id"]].append(t)
+    out = [dump(s, tasks=tasks[str(s.id)]) for s in stages]
     pr = db.get(Project, pid)
     baselines = [dump(b) for b in db.scalars(select(Baseline).where(Baseline.project_id == pid)
                                              .order_by(Baseline.version))]
@@ -714,7 +751,7 @@ def submit_daily(pid: uuid.UUID, body: DailyIn, p: Principal = Depends(principal
     db.add(r)
     db.flush()
     notify(db, users_with_permission(db, "updates.publish", pid), "daily_report.submitted",
-           f"Daily report {body.report_date}", link=f"/projects/{pid}/updates", project_id=pid, exclude=p.id)
+           f"Daily report {body.report_date}", link=f"/daily-reports/{r.id}", project_id=pid, exclude=p.id)
     audit(db, "daily_report.submitted", "daily_report", r.id, actor=p, authority=authority, project_id=pid)
     db.commit()
     return dump(r)

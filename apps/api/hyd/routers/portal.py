@@ -15,7 +15,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, Request, Response, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -33,8 +33,10 @@ from hyd.models import (
     AccessGrant,
     ChangeOrder,
     ChangeOrderLine,
+    Client,
     ClientFeedback,
     ClientSession,
+    CreditNote,
     DecisionRequest,
     DesignVersion,
     DocumentRecord,
@@ -58,11 +60,14 @@ from hyd.models import (
     Task,
     User,
     WarrantyItem,
+    WorkUpdate,
 )
 from hyd.routers.client_access import code_hash
 from hyd.routers.estimates import apply_client_co_decision
 from hyd.routers.media import read_upload, stream_media
 from hyd.routers.quotes import accept_version, client_safe, pdf_response
+from hyd.services.documents import with_paid_stamp
+from hyd.services.invoicing import credit_notes_of
 from hyd.services.media import store_upload
 from hyd.services.storage import get_storage
 
@@ -109,6 +114,10 @@ def verify(body: VerifyIn, request: Request, response: Response, db: Session = D
         db.add(AccessAttempt(grant_id=g.id, source_hash=src, success=False))
         db.commit()
         raise TooMany()
+    if g is not None:  # one at a time: a family may open the link together, and every wrong code has to count
+        db.refresh(g, with_for_update=True)
+        if g.locked_until and g.locked_until > now:
+            raise TooMany()
     ok = (g is not None and g.status == "active" and g.expires_at > now
           and constant_eq(code_hash(g.id, body.code), g.code_hash))
     db.add(AccessAttempt(grant_id=g.id if g else None, source_hash=src, success=ok))
@@ -229,13 +238,20 @@ def _org(db: Session) -> dict:
 def project(c: ClientCtx = Depends(client), db: Session = Depends(get_db)):
     pr = db.get(Project, c.project_id)
     manager = db.get(User, pr.manager_user_id) if pr.manager_user_id else None
+    # Per stage the client sees what was verified when the progress was last published, never what has happened since.
+    verified_at = (select(func.max(WorkUpdate.reviewed_at))
+                   .where(WorkUpdate.task_id == Task.id, WorkUpdate.decision == "verified").correlate(Task).scalar_subquery())
+    shown = and_(Task.status == "verified", verified_at <= (pr.published_progress_at or pr.created_at))
+    done = dict(db.execute(
+        select(Task.stage_id, func.coalesce(func.sum(Task.weight).filter(shown), 0) * 100 / func.sum(Task.weight))
+        .where(Task.project_id == pr.id).group_by(Task.stage_id)).tuples().all())
     stages = []
     for s in db.scalars(select(Stage).where(Stage.project_id == pr.id).order_by(Stage.sort)):
         window = db.execute(select(func.min(Task.planned_start), func.max(func.coalesce(Task.revised_due,
                                                                                         Task.planned_due)))
                             .where(Task.stage_id == s.id)).one()
         stages.append({"id": str(s.id), "name": s.name, "planned_start": window[0], "planned_end": window[1],
-                       "milestone_status": s.milestone_status})
+                       "milestone_status": s.milestone_status, "completion": round(done.get(s.id) or 0)})
     decisions = db.scalar(select(func.count()).select_from(DecisionRequest).where(
         DecisionRequest.project_id == pr.id, DecisionRequest.status == "pending"))
     quotes_pending = db.scalar(select(func.count()).select_from(QuotationVersion).where(
@@ -265,14 +281,14 @@ def _deadlines(db: Session, pid: uuid.UUID) -> list[dict]:
     for inv in db.scalars(select(Invoice).where(Invoice.project_id == pid,
                                                 Invoice.status.in_(["issued", "partially_paid"]))):
         out.append({"kind": "invoice", "title": inv.number, "due": inv.due_date, "ref": str(inv.id),
-                    "amount": inv.total - inv.paid})
+                    "amount": inv.payable - inv.paid})
     return sorted(out, key=lambda x: (x["due"] is None, x["due"] or date.max))
 
 
 def _payment_summary(db: Session, pr: Project) -> dict:
     invoices = db.scalars(select(Invoice).where(Invoice.project_id == pr.id,
                                                 Invoice.status.in_(["issued", "partially_paid", "paid"]))).all()
-    invoiced = sum((i.total for i in invoices), Decimal(0))
+    invoiced = sum((i.payable for i in invoices), Decimal(0))
     paid = sum((i.paid for i in invoices), Decimal(0))
     return {"contract_value": pr.contract_value, "invoiced": invoiced, "verified_paid": paid,
             "outstanding": invoiced - paid}
@@ -310,7 +326,8 @@ def _quote_out(db: Session, v: QuotationVersion, pr: Project) -> dict:
             else v.status, "valid_until": v.valid_until, "issued_at": v.issued_at, "row_version": v.row_version,
             "snapshot": client_safe(v.issued_snapshot), "has_pdf": v.document_media_id is not None,
             "allowed_actions": list(QUOTE_ACTIONS) if actionable else [],
-            "response": pick(resp, ["action", "note", "created_at", "staff_reply"]) if resp else None}
+            "response": pick(resp, ["action", "note", "requested_discount_percent", "created_at", "staff_reply"])
+            if resp else None}
 
 
 @router.get("/quotations")
@@ -347,6 +364,8 @@ class QuoteResponseIn(BaseModel):
     note: str | None = Field(default=None, max_length=4000)
     referenced_line_ids: list[uuid.UUID] = Field(default_factory=list, max_length=200)
     proposed_total: Decimal | None = Field(default=None, ge=0)
+    # Asking for a discount is a correction request that names a percentage; it is not a fourth action.
+    requested_discount_percent: Decimal | None = Field(default=None, gt=0, lt=100, decimal_places=2)
     confirm: bool = False
 
 
@@ -362,6 +381,9 @@ def respond_quotation(vid: uuid.UUID, body: QuoteResponseIn, c: ClientCtx = Depe
     if db.scalar(select(QuotationResponse.id).where(QuotationResponse.version_id == v.id)):
         raise Conflict("already_responded", "A response was already recorded for this revision")
     pr = db.get(Project, v.project_id)
+    asked = body.requested_discount_percent
+    if asked is not None and body.action != "REQUEST_CORRECTION":
+        raise Validation("A discount is asked for as a correction", {"requested_discount_percent": "invalid"})
     if body.action == "APPROVE":
         if not body.confirm:
             raise Validation("Confirm that you approve this exact revision", {"confirm": "required"})
@@ -374,21 +396,26 @@ def respond_quotation(vid: uuid.UUID, body: QuoteResponseIn, c: ClientCtx = Depe
         if v.valid_until and v.valid_until < date.today():
             raise Validation("This quotation has expired; request a new quotation from the team",
                              code="quote_expired")
-        if not (body.note or "").strip():
+        if asked is None and not (body.note or "").strip():
             raise Validation("Describe what should change", {"note": "required"})
         valid_lines = {str(x) for x in (ln.get("id") for ln in v.issued_snapshot.get("lines", [])) if x}
         if any(str(x) not in valid_lines for x in body.referenced_line_ids):
             raise Validation("Referenced items do not belong to this quotation", {"referenced_line_ids": "invalid"})
         target = "correction_requested" if body.action == "REQUEST_CORRECTION" else "new_requested"
         advance("quotation", v, target, body.action.lower())
-        db.add(QuotationResponse(version_id=v.id, project_id=v.project_id, action=body.action, note=body.note,
-                                 proposed_total=body.proposed_total,
+        resp = QuotationResponse(id=uuid.uuid4(), version_id=v.id, project_id=v.project_id, action=body.action,
+                                 note=body.note, proposed_total=body.proposed_total, requested_discount_percent=asked,
                                  referenced_line_ids=[str(x) for x in body.referenced_line_ids],
                                  grant_id=c.grant.id, client_session_id=c.session.id,
-                                 document_sha256=v.document_sha256))
-        notify(db, users_with_permission(db, "quote.manage", pr.id), "quotation.client_request",
-               "Client requested a quotation change", body=body.note[:300], link="/quotations/requests",
-               project_id=pr.id)
+                                 document_sha256=v.document_sha256)
+        db.add(resp)
+        percent = f"{asked.normalize():f}%" if asked is not None else None
+        detail = " · ".join(x for x in (percent, db.get(Client, pr.client_id).name, v.issued_snapshot.get("number"),
+                                        (body.note or "").strip()[:200]) if x)
+        kind, title = (("quotation.discount_request", f"Client asked for a {percent} discount") if percent else
+                       ("quotation.client_request", "Client requested a quotation change"))
+        notify(db, users_with_permission(db, "quote.manage", pr.id) + users_with_permission(db, "quote.issue", pr.id),
+               kind, title, body=detail, link=f"/quotation-requests/{resp.id}", project_id=pr.id)
     try:
         db.flush()
     except IntegrityError as e:
@@ -406,15 +433,19 @@ def respond_quotation(vid: uuid.UUID, body: QuoteResponseIn, c: ClientCtx = Depe
 @router.get("/invoices")
 def invoices(c: ClientCtx = Depends(client), db: Session = Depends(get_db)):
     out = []
-    for inv in db.scalars(select(Invoice).where(Invoice.project_id == c.project_id,
-                                                Invoice.status.in_(["issued", "partially_paid", "paid"]))
-                          .order_by(Invoice.invoice_date)):
+    sent = db.scalars(select(Invoice).where(Invoice.project_id == c.project_id,
+                                            Invoice.status.in_(["issued", "partially_paid", "paid"]))
+                      .order_by(Invoice.invoice_date)).all()
+    notes = credit_notes_of(db, [i.id for i in sent])
+    for inv in sent:
         lines = [pick(ln, ["description", "net", "tax_rate", "tax"])
                  for ln in db.scalars(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id))]
         overdue = inv.status != "paid" and inv.due_date and inv.due_date < date.today()
         out.append({**pick(inv, ["id", "number", "kind", "label", "status", "invoice_date", "due_date", "net", "tax",
-                                 "total", "paid", "payment_instructions"]),
-                    "balance": inv.total - inv.paid, "overdue": bool(overdue), "lines": lines})
+                                 "total", "credited", "paid", "payment_instructions"]),
+                    "balance": inv.payable - inv.paid, "overdue": bool(overdue), "lines": lines,
+                    "credit_notes": [pick(n, ["id", "number", "note_date", "total", "reason"])
+                                     for n in notes[inv.id] if n.status == "issued"]})
     payments = []
     for pay in db.scalars(select(Payment).where(Payment.project_id == c.project_id, Payment.kind == "payment",
                                                 Payment.status == "verified").order_by(Payment.paid_on)):
@@ -436,7 +467,15 @@ def invoice_pdf(iid: uuid.UUID, inline: bool = False, c: ClientCtx = Depends(cli
             or not inv.document_media_id):
         raise NotFound("Invoice")
     m = db.get(MediaAsset, inv.document_media_id)
-    return pdf_response(get_storage().get(m.storage_key), f"{inv.number}.pdf", inline)
+    return pdf_response(with_paid_stamp(db, inv, get_storage().get(m.storage_key)), f"{inv.number}.pdf", inline)
+
+
+@router.get("/credit-notes/{cid}/pdf")
+def credit_note_pdf(cid: uuid.UUID, inline: bool = False, c: ClientCtx = Depends(client), db: Session = Depends(get_db)):
+    n = db.get(CreditNote, cid)
+    if n is None or n.project_id != c.project_id or n.status != "issued" or not n.document_media_id:
+        raise NotFound("Credit note")
+    return pdf_response(get_storage().get(db.get(MediaAsset, n.document_media_id).storage_key), f"{n.number}.pdf", inline)
 
 
 @router.get("/receipts/{rid}/pdf")
@@ -519,7 +558,8 @@ def respond_decision(did: uuid.UUID, body: DecisionIn, c: ClientCtx = Depends(cl
         d.status = "approved" if body.decision == "approve" else "changes_requested"
         d.response_note, d.responded_at, d.grant_id = body.note, now, c.grant.id
         notify(db, users_with_permission(db, "design.manage", d.project_id), "decision.client_response",
-               f"Client responded: {d.title}", body=body.note, link=f"/projects/{d.project_id}/design",
+               f"Client responded: {d.title}", body=body.note,
+               link=f"/designs/{d.design_version_id}" if d.design_version_id else f"/decisions/{d.id}",
                project_id=d.project_id)
     if body.decision == "approve":
         db.add(AcceptanceRecord(project_id=d.project_id, kind="change_order" if d.kind == "change_order" else "design",
@@ -577,7 +617,7 @@ def send_feedback(body: FeedbackIn, c: ClientCtx = Depends(client), db: Session 
     db.flush()
     pr = db.get(Project, c.project_id)
     notify(db, [pr.manager_user_id] + users_with_permission(db, "projects.manage", pr.id), "client.feedback",
-           "New message from the client", body=body.message[:300], link=f"/projects/{pr.id}/client",
+           "New message from the client", body=body.message[:300], link=f"/client-messages/{f.id}",
            project_id=pr.id)
     audit(db, "client.feedback", "client_feedback", f.id, grant_id=c.grant.id, project_id=pr.id)
     db.commit()
@@ -596,7 +636,7 @@ def upload_reference(file: UploadFile = File(...), caption: str | None = Form(No
                      grant_id=c.grant.id, caption=caption)
     pr = db.get(Project, c.project_id)
     notify(db, [pr.manager_user_id] + users_with_permission(db, "design.manage", pr.id), "client.reference_upload",
-           "Client uploaded a reference photo", link=f"/projects/{pr.id}/photos", project_id=pr.id)
+           "Client uploaded a reference photo", link=f"/client-uploads/{m.id}", project_id=pr.id)
     audit(db, "client.reference_uploaded", "media", m.id, grant_id=c.grant.id, project_id=pr.id)
     db.commit()
     return {"id": str(m.id), "media": _media_ref(m.id), "caption": m.caption}

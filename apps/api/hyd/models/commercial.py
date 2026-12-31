@@ -244,6 +244,20 @@ class TermsTemplate(Entity, Base):
     approved_by: Mapped[uuid.UUID | None] = user_fk()
 
 
+class TermsItem(Entity, Base):
+    """One saved term or condition, to be ticked on quotations and invoices. ``{tax}`` in it stands for the sentence that
+    follows from the GST choice."""
+
+    __tablename__ = "terms_items"
+    title: Mapped[str] = string(120, nullable=False)
+    body: Mapped[str] = req_text()
+    locale: Mapped[str] = string(5, nullable=False, default="en")
+    sort: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    on_quotation: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)  # ticked from the start
+    on_invoice: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
 # ---------------------------------------------------------------- quotation
 
 
@@ -277,8 +291,11 @@ class QuotationVersion(Entity, Base):
     fees: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"), nullable=False)
     fees_label: Mapped[str | None] = string(120)
     fee_tax_rate_id: Mapped[uuid.UUID | None] = fk("tax_rates.id", index=False)
+    default_tax_rate_id: Mapped[uuid.UUID | None] = fk("tax_rates.id", index=False)  # the GST new lines start with
     terms: Mapped[str | None] = text()
     terms_template_id: Mapped[uuid.UUID | None] = fk("terms_templates.id", index=False)
+    terms_list: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)  # ticked terms: [{id, title, body}]
+    intro: Mapped[str | None] = text()  # instead of the opening text of the template
     exclusions: Mapped[str | None] = text()
     warranty_text: Mapped[str | None] = text()
     notes: Mapped[str | None] = text()
@@ -346,6 +363,7 @@ class QuotationResponse(Entity, Base):
     action: Mapped[str] = string(30, nullable=False)
     note: Mapped[str | None] = text()
     proposed_total: Mapped[Decimal | None] = mapped_column(MONEY)
+    requested_discount_percent: Mapped[Decimal | None] = mapped_column(RATE)  # asked for on the whole quotation
     referenced_line_ids: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
     grant_id: Mapped[uuid.UUID | None] = fk("access_grants.id", index=False)
     client_session_id: Mapped[uuid.UUID | None] = fk("client_sessions.id", index=False)
@@ -359,6 +377,9 @@ class QuotationResponse(Entity, Base):
     __table_args__ = (
         CheckConstraint("action in ('APPROVE','REQUEST_CORRECTION','REQUEST_NEW_QUOTATION')", name="action"),
         CheckConstraint("proposed_total IS NULL OR proposed_total >= 0", name="proposed"),
+        CheckConstraint("requested_discount_percent IS NULL OR "
+                        "(requested_discount_percent > 0 AND requested_discount_percent < 100)",
+                        name="requested_discount"),
         Index("uq_one_response_per_version", "version_id", unique=True),
     )
 

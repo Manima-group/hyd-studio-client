@@ -95,20 +95,16 @@ def test_payment_reversal_needs_a_second_person(app, make_user, project):
 
 
 def test_granted_permission_appears_and_revoked_permission_is_denied(app, make_user, project):
-    owner, manager = make_user("owner"), make_user("manager")
-    pr = project(owner, manager)
+    owner, designer = make_user("owner"), make_user("designer")
+    pr = project(owner, designer)
     url = f"/projects/{pr.id}/invoices"
-    if manager.get(url).status_code == 200:
-        # Managers may already see invoices in this preset; use a stricter permission instead.
-        url, perm = "/audit-events", "audit.view"
-    else:
-        perm = "finance.view"
-    assert manager.get(url).status_code in (403, 404)
-    o = ok(owner.post(f"/users/{manager.user.id}/overrides", json={"permission": perm, "effect": "grant",
+    perm = "finance.view"
+    assert designer.get(url).status_code in (403, 404)
+    o = ok(owner.post(f"/users/{designer.user.id}/overrides", json={"permission": perm, "effect": "grant",
                                                                    "reason": "Covering finance (test)"}), 201)
-    me = ok(manager.get("/me"))
+    me = ok(designer.get("/me"))
     assert perm in me["permissions"]  # the module appears after the permission refresh
-    assert manager.get(url).status_code == 200
-    ok(owner.post(f"/users/{manager.user.id}/overrides/{o['id']}/revoke"))
-    assert manager.get(url).status_code in (403, 404)
-    assert perm not in ok(manager.get("/me"))["permissions"]
+    assert designer.get(url).status_code == 200
+    ok(owner.post(f"/users/{designer.user.id}/overrides/{o['id']}/revoke"))
+    assert designer.get(url).status_code in (403, 404)
+    assert perm not in ok(designer.get("/me"))["permissions"]
