@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, EmailStr, Field
@@ -61,6 +61,16 @@ def _start_session(db: Session, user: User, request: Request, response: Response
     return sess
 
 
+def _count_failure(user: User, now: datetime) -> None:
+    user.failed_logins += 1
+    if user.failed_logins >= MAX_FAILED:
+        user.locked_until, user.failed_logins = now + timedelta(minutes=LOCK_MINUTES), 0
+
+
+def _mfa_required(db: Session, permissions: set[str]) -> bool:
+    return bool(setting(db, "security.require_mfa_for_admins")) and "admin.users" in permissions
+
+
 @router.post("/login")
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(func.lower(User.email) == body.email.lower()))
@@ -77,9 +87,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
             raise AppError("account_locked", "Too many attempts. Try again later.", status=429)
     if not ok:
         if user is not None:
-            user.failed_logins += 1
-            if user.failed_logins >= MAX_FAILED:
-                user.locked_until, user.failed_logins = now + timedelta(minutes=LOCK_MINUTES), 0
+            _count_failure(user, now)
             audit(db, "auth.login_failed", "user", user.id)
             db.commit()
         raise generic
@@ -156,6 +164,37 @@ def mfa_enable(body: MfaIn, p: Principal = Depends(principal), db: Session = Dep
     return {"ok": True}
 
 
+class MfaOff(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    code: str = Field(min_length=6, max_length=8)
+
+
+@router.post("/mfa/disable")
+def mfa_disable(body: MfaOff, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """Asks for both again, so that a device left signed in is not enough. Wrong attempts count like wrong sign-ins."""
+    user, now = p.user, utcnow()
+    db.refresh(user, with_for_update=True)
+    if not user.mfa_enabled or not user.mfa_secret:
+        raise Validation("Two-step sign-in is already off", code="mfa_already_off")
+    if _mfa_required(db, p.permissions):
+        raise Forbidden("Two-step sign-in is required for administrators", code="mfa_must_stay_on")
+    if user.locked_until and user.locked_until > now:
+        raise AppError("account_locked", "Too many attempts. Try again later.", status=429)
+    password_ok = verify_password(user.password_hash, body.current_password)
+    if not password_ok or not verify_totp(user.mfa_secret, body.code):
+        _count_failure(user, now)
+        audit(db, "auth.mfa_disable_failed", "user", p.id, actor=p)
+        db.commit()
+        if not password_ok:
+            raise Validation("Current password is incorrect", {"current_password": "incorrect"},
+                             code="current_password_wrong")
+        raise AppError("invalid_mfa_code", "The verification code is incorrect", status=422)
+    user.mfa_enabled, user.mfa_secret, user.failed_logins = False, None, 0
+    audit(db, "auth.mfa_disabled", "user", p.id, actor=p)
+    db.commit()
+    return {"ok": True}
+
+
 class PasswordChange(BaseModel):
     current_password: str
     new_password: str = Field(max_length=256)
@@ -221,13 +260,14 @@ def me_payload(db: Session, user: User, sess: StaffSession) -> dict:
     perms, grants, denies, roles = effective_permissions(db, user)
     modules = sorted(m for m, need in MODULES.items()
                      if any(x in perms for x in need) or any(x in g for g in grants.values() for x in need))
-    require_mfa = bool(setting(db, "security.require_mfa_for_admins")) and "admin.users" in perms
+    require_mfa = _mfa_required(db, perms)
     return {
         "id": str(user.id), "email": user.email, "display_name": user.display_name, "locale": user.locale,
         "roles": roles, "permissions": sorted(perms), "modules": modules,
         "project_permissions": {str(k): sorted(v) for k, v in grants.items()},
         "permission_version": user.permission_version, "mfa_enabled": user.mfa_enabled,
-        "mfa_pending": user.mfa_enabled and not sess.mfa_passed, "mfa_setup_required": require_mfa and not user.mfa_enabled,
+        "mfa_pending": user.mfa_enabled and not sess.mfa_passed, "mfa_required": require_mfa,
+        "mfa_setup_required": require_mfa and not user.mfa_enabled,
         "must_change_password": user.must_change_password, "csrf_token": sess.csrf_token,
     }
 

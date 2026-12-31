@@ -159,6 +159,25 @@ def revoke_sessions(user_id: uuid.UUID, p: Principal = Depends(principal), db: S
     return {"revoked": n}
 
 
+@router.post("/users/{user_id}/reset-mfa")
+def reset_mfa(user_id: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """For somebody who lost their phone: turns two-step sign-in off, and signs them out everywhere, the lost phone too."""
+    authority = p.require("admin.users")
+    u = get_or_404(db, User, user_id)
+    may_change(db, p, u)
+    if u.id == p.id:  # their own asks for the password and a code
+        raise Forbidden("Turn off your own two-step sign-in in My account", code="mfa_reset_self")
+    if not u.mfa_enabled:
+        raise Validation("Two-step sign-in is already off", code="mfa_already_off")
+    u.mfa_enabled, u.mfa_secret = False, None
+    now = utcnow()
+    for s in db.scalars(select(StaffSession).where(StaffSession.user_id == u.id, StaffSession.revoked_at.is_(None))):
+        s.revoked_at = now
+    audit(db, "user.mfa_reset", "user", u.id, actor=p, authority=authority)
+    db.commit()
+    return _user_out(db, u)
+
+
 def _assign_role(db: Session, p: Principal, u: User, key: str) -> None:
     role = db.scalar(select(Role).where(Role.key == key))
     if role is None:

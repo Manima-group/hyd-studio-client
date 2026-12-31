@@ -8,7 +8,7 @@ Staff reaching projects they are not assigned to; staff approving their own mone
 
 | Area | Control | Where |
 |---|---|---|
-| Staff sign-in | Argon2id password hashes, minimum 12 characters with 3 character classes, generic error messages, lockout after repeated failures (HTTP 429; attempts sent at the same moment are all counted), at most two password checks at once per process, optional TOTP two-step sign-in (can be required for administrators) | `core/security.py`, `routers/auth.py` |
+| Staff sign-in | Argon2id password hashes, minimum 12 characters with 3 character classes, generic error messages, lockout after repeated failures (HTTP 429; attempts sent at the same moment are all counted), at most two password checks at once per process, optional TOTP two-step sign-in (can be required for administrators; turning it off needs the password and a code, wrong attempts count towards the lockout, and a reset by an administrator ends the person's sessions; both are audited) | `core/security.py`, `routers/auth.py` |
 | Staff sessions | Random token in an HttpOnly, Secure, SameSite=Lax cookie, stored hashed; absolute (12 h) and idle (2 h) expiry; sign out this device or everywhere; administrators can revoke a person's sessions | `routers/auth.py`, `routers/admin.py` |
 | CSRF | Every unsafe request needs the `x-csrf-token` header bound to the session | `core/deps.py` |
 | Authorization | Permission union across roles, grant/deny overrides (deny wins), project membership checks, 404 for out-of-scope records, cost fields stripped without `costing.view` | `core/deps.py`, `core/serialize.py` |
