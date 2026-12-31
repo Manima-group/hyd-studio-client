@@ -34,6 +34,7 @@ from hyd.models import (
     SurveyRevision,
     TaxRate,
 )
+from hyd.services import invoicing
 
 router = APIRouter(tags=["estimates", "design", "change-orders"])
 
@@ -602,7 +603,7 @@ def apply_co(cid: uuid.UUID, p: Principal = Depends(principal), db: Session = De
     co, authority = load_scoped(db, p, ChangeOrder, cid, "changeorder.approve")
     advance("change_order", co, "applied", "apply")
     co.applied_at = utcnow()
-    pr = db.get(Project, co.project_id)
+    pr = db.scalar(select(Project).where(Project.id == co.project_id).with_for_update())
     pr.contract_net += co.net_impact
     pr.contract_tax += co.tax_impact
     pr.contract_value = pr.contract_net + pr.contract_tax
@@ -622,6 +623,8 @@ def apply_co(cid: uuid.UUID, p: Principal = Depends(principal), db: Session = De
                     budget_total=new_budget_total if budget else None,
                     target_handover=pr.revised_handover or pr.target_handover, source_type="change_order",
                     source_id=co.id, created_by=p.id))
+    db.flush()
+    invoicing.follow_contract(db, pr, f"Change order {co.number}")
     audit(db, "change_order.applied", "change_order", co.id, actor=p, authority=authority, project_id=pr.id,
           contract_value=pr.contract_value)
     db.commit()

@@ -17,7 +17,7 @@ from hyd.db import utcnow
 from hyd.models import DocumentSequence, IdempotencyRecord, Notification, Setting
 
 DEFAULT_PREFIXES = {
-    "project": "PRJ-", "quotation": "Q-", "invoice": "INV-", "receipt": "RCP-", "change_order": "CO-",
+    "project": "PRJ-", "quotation": "Q-", "invoice": "INV-", "receipt": "RCP-", "credit_note": "CN-", "change_order": "CO-",
     "material_request": "MR-", "purchase_order": "PO-", "service_ticket": "SR-",
 }
 
@@ -26,6 +26,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "approval.bill_threshold": "25000",
     "security.require_mfa_for_admins": False,
     "quote.default_validity_days": 30,
+    "quote.payment_splits": "20/80, 50/50, 20/50/30",  # offered when a quotation is prepared
+    "invoice.default_due_days": 7,
+    "invoice.payment_instructions": "",  # bank or UPI details printed on every invoice, unless changed on it
     "units.metric_enabled": True,
     "attendance.default_radius_m": 150,
     "attendance.default_max_accuracy_m": 60,

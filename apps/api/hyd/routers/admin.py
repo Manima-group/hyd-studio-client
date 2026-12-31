@@ -443,11 +443,22 @@ async def upload_logo(file: UploadFile = File(...), p: Principal = Depends(princ
 def get_settings_all(p: Principal = Depends(principal), db: Session = Depends(get_db)):
     rows = {s.key: s.value for s in db.scalars(select(Setting))}
     return {k: rows.get(k, v) for k, v in DEFAULT_SETTINGS.items()} | {
-        k: v for k, v in rows.items() if k not in DEFAULT_SETTINGS}
+        k: v for k, v in rows.items() if k not in DEFAULT_SETTINGS and not k.startswith("document.")}  # has its own screen
 
 
 class SettingIn(BaseModel):
     value: str | int | float | bool | dict | list | None
+
+
+def _splits(value) -> str:
+    """Payment splits offered on a quotation, such as "20/80, 50/50"."""
+    try:
+        out = [[Decimal(n) for n in one.split("/")] for one in str(value or "").split(",") if one.strip()]
+        if not all(sum(one) == 100 and min(one) > 0 for one in out):
+            raise ValueError
+    except (ArithmeticError, ValueError) as e:
+        raise Validation("Write each split as percentages that add up to 100, such as 20/80, 50/50", {"value": "invalid"}) from e
+    return ", ".join("/".join(f"{n.normalize():f}" for n in one) for one in out)
 
 
 @router.put("/settings/{key}")
@@ -461,6 +472,10 @@ def put_setting(key: str, body: SettingIn, p: Principal = Depends(principal), db
                 raise ValueError
         except Exception as e:
             raise Validation("Threshold must be a non-negative amount", {"value": "invalid"}) from e
+    if key == "quote.payment_splits":
+        body.value = _splits(body.value)
+    if key == "invoice.default_due_days" and not (isinstance(body.value, int) and 0 <= body.value <= 365):
+        raise Validation("Give a number of days from 0 to 365", {"value": "invalid"})
     row = db.scalar(select(Setting).where(Setting.key == key))
     if row is None:
         db.add(Setting(key=key, value=body.value))

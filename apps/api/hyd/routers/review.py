@@ -24,6 +24,7 @@ from hyd.models import (
     BudgetVersion,
     ChangeOrder,
     Client,
+    CreditNote,
     DailyReport,
     Design,
     DesignVersion,
@@ -50,7 +51,7 @@ from hyd.models import (
     WorkUpdate,
 )
 from hyd.routers.estimates import budget_out, co_out, est_out
-from hyd.routers.finance import invoice_out, payment_out
+from hyd.routers.finance import _buyer, _quotation_ref, invoice_out, payment_out
 from hyd.routers.media import can_view_media, media_out
 from hyd.routers.procurement import mr_out, po_out
 from hyd.routers.quotes import version_out
@@ -350,8 +351,11 @@ def _payment(db, p, o: Payment) -> Sheet:
 
 def _invoice(db, p, o: Invoice) -> Sheet:
     s = Sheet(db, " · ".join(x for x in (o.number, o.label) if x))
-    s.fact("client", (o.buyer or {}).get("name"))
+    buyer = _buyer(db, o)
+    s.fact("client", buyer["name"])
+    s.fact("client_gstin", buyer.get("gstin"))
     s.fact("kind", o.kind, "invoice_kind")
+    s.fact("quotation", _quotation_ref(db.get(QuotationVersion, o.quotation_version_id), db))
     s.fact("invoice_date", o.invoice_date, "date")
     s.fact("due_date", o.due_date, "date")
     s.fact("net", o.net, "money")
@@ -359,9 +363,28 @@ def _invoice(db, p, o: Invoice) -> Sheet:
     s.fact("total", o.total, "money")
     s.note("notes", o.notes)
     s.note("payment_instructions", o.payment_instructions)
-    s.rows([("description", "text"), ("net", "money"), ("tax", "money")],
-           ((ln["description"], ln["net"], ln["tax"]) for ln in invoice_out(db, o)["lines"]))
+    s.rows([("description", "text"), ("net", "money"), ("tax_rate", "percent"), ("tax", "money")],
+           ((ln["description"], ln["net"], ln["tax_rate"], ln["tax"]) for ln in invoice_out(db, o)["lines"]))
+    if o.status == "draft" and not o.tax:
+        s.warnings.append("no_gst")
     s.person("sent_by", o.prepared_by, o.created_at)
+    s.person("issued_by", o.issued_by, o.issued_at)
+    return s
+
+
+def _credit_note(db, p, o: CreditNote) -> Sheet:
+    inv = db.get(Invoice, o.invoice_id)
+    s = Sheet(db, " · ".join(x for x in (o.number, o.reason) if x))
+    s.fact("client", (inv.buyer or {}).get("name"))
+    s.fact("invoice", inv.number)
+    s.fact("invoice_total", inv.total, "money")
+    s.fact("paid", inv.paid or None, "money")
+    s.fact("net", o.net, "money")
+    s.fact("tax", o.tax, "money")
+    s.fact("credit_total", o.total, "money")
+    s.rows([("tax_rate", "percent"), ("net", "money"), ("tax", "money")], ((x["tax_rate"], x["net"], x["tax"]) for x in o.lines))
+    if o.status == "draft" and inv.paid + inv.credited + o.total > inv.total:
+        s.warnings.append("refund_due")
     s.person("issued_by", o.issued_by, o.issued_at)
     return s
 
@@ -484,6 +507,7 @@ KINDS: dict[str, Kind] = {
     "payment": Kind(Payment, _payment, (), ("payments.record", "payments.verify", "finance.view")),
     "payment_reversal": Kind(Payment, _payment, (), ("payments.record", "payments.verify", "finance.view")),
     "invoice": Kind(Invoice, _invoice, (), ("invoices.manage", "finance.view", "payments.record", "payments.verify")),
+    "credit_note": Kind(CreditNote, _credit_note, (), ("invoices.manage", "finance.view", "payments.record", "payments.verify")),
     "attendance_exception": Kind(AttendanceException, _attendance, ("user_id",), ("attendance.review", "attendance.adjust")),
     "publication": Kind(Publication, _publication, ("requested_by",), ("updates.publish", "media.upload")),
     "daily_report": Kind(DailyReport, _daily_report, ("author_id",), ("reports.daily", "updates.publish")),
