@@ -146,7 +146,8 @@ def update_project(pid: uuid.UUID, body: ProjectPatch, p: Principal = Depends(pr
 
         raise Conflict("stale_revision", "This project was changed by someone else")
     if "target_handover" in data and pr.accepted_quotation_version_id:
-        raise Validation("After contract acceptance, handover dates change through a change order or revised baseline")
+        raise Validation("After contract acceptance, handover dates change through a change order or revised baseline",
+                         code="handover_date_fixed")
     for k, v in data.items():
         setattr(pr, k, v)
     audit(db, "project.updated", "project", pr.id, actor=p, authority=authority, project_id=pr.id, changes=data)
@@ -182,7 +183,7 @@ def transition_project(pid: uuid.UUID, body: ProjectTransition, p: Principal = D
     if body.to == "handed_over":
         raise Validation("Handover is completed through the handover checklist", code="use_handover")
     if body.to in ("on_hold", "cancelled") and not body.reason:
-        raise Validation("A reason is required", {"reason": "required"})
+        raise Validation("A reason is required", {"reason": "required"}, code="reason_required")
     if body.to == "cancelled":
         p.require("estimate.approve", project_id=pid)  # owner-level authority
     if body.to == "handover_ready":
@@ -246,7 +247,7 @@ def remove_member(pid: uuid.UUID, user_id: uuid.UUID, p: Principal = Depends(pri
     m = db.scalar(select(ProjectMember).where(ProjectMember.project_id == pid, ProjectMember.user_id == user_id,
                                               ProjectMember.removed_at.is_(None)))
     if m is None:
-        raise Validation("Not a member")
+        raise Validation("Not a member", code="not_a_member")
     m.removed_at, m.removed_by = utcnow(), p.id
     db.get(User, user_id).permission_version += 1
     audit(db, "project.member_removed", "project", pid, actor=p, project_id=pid, user=str(user_id))
@@ -273,7 +274,7 @@ def list_rooms(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = 
 def add_room(pid: uuid.UUID, body: RoomIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     authority = ensure_project(db, p, pid, "projects.manage", "survey.edit", "tasks.manage")
     if body.room_type not in ROOM_TYPES:
-        raise Validation("Unknown room type", {"room_type": body.room_type})
+        raise Validation("Unknown room type", {"room_type": body.room_type}, code="unknown_choice")
     r = Room(project_id=pid, **body.model_dump())
     db.add(r)
     db.flush()
@@ -286,7 +287,7 @@ def add_room(pid: uuid.UUID, body: RoomIn, p: Principal = Depends(principal), db
 def update_room(rid: uuid.UUID, body: RoomIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     r, authority = load_scoped(db, p, Room, rid, "projects.manage", "survey.edit", "tasks.manage")
     if body.room_type not in ROOM_TYPES:
-        raise Validation("Unknown room type", {"room_type": body.room_type})
+        raise Validation("Unknown room type", {"room_type": body.room_type}, code="unknown_choice")
     for k, v in body.model_dump().items():
         setattr(r, k, v)
     audit(db, "room.updated", "room", r.id, actor=p, authority=authority, project_id=r.project_id)
@@ -435,7 +436,7 @@ def _check_assignee(db: Session, pid: uuid.UUID, uid: uuid.UUID | None) -> None:
     if uid and not db.scalar(select(ProjectMember.id).where(ProjectMember.project_id == pid,
                                                             ProjectMember.user_id == uid,
                                                             ProjectMember.removed_at.is_(None))):
-        raise Validation("Assignee must be a member of the project", {"assignee_id": "not a member"})
+        raise Validation("Assignee must be a member of the project", {"assignee_id": "not_member"}, code="not_a_member")
 
 
 def _set_predecessors(db: Session, t: Task, pred_ids: list[uuid.UUID]) -> None:
@@ -445,7 +446,8 @@ def _set_predecessors(db: Session, t: Task, pred_ids: list[uuid.UUID]) -> None:
     for pid_ in set(pred_ids):
         other = db.get(Task, pid_)
         if other is None or other.project_id != t.project_id:
-            raise Validation("Predecessor must be a task in the same project", {"predecessor_ids": str(pid_)})
+            raise Validation("Predecessor must be a task in the same project", {"predecessor_ids": str(pid_)},
+                             code="wrong_project")
         db.add(TaskDependency(task_id=t.id, predecessor_id=pid_))
     db.flush()
     edges: dict[str, set[str]] = {}
@@ -461,11 +463,11 @@ def create_task(pid: uuid.UUID, body: TaskIn, p: Principal = Depends(principal),
     authority = ensure_project(db, p, pid, "tasks.manage")
     stage = get_or_404(db, Stage, body.stage_id)
     if stage.project_id != pid:
-        raise Validation("Stage belongs to another project")
+        raise Validation("Stage belongs to another project", code="wrong_project")
     if body.room_id and get_or_404(db, Room, body.room_id).project_id != pid:
-        raise Validation("Room belongs to another project")
+        raise Validation("Room belongs to another project", code="wrong_project")
     if body.planned_start and body.planned_due and body.planned_due < body.planned_start:
-        raise Validation("Due date is before start date", {"planned_due": "invalid"})
+        raise Validation("Due date is before start date", {"planned_due": "invalid"}, code="end_before_start")
     _check_assignee(db, pid, body.assignee_id)
     data = body.model_dump(exclude={"predecessor_ids"})
     t = Task(project_id=pid, **data)
@@ -508,7 +510,7 @@ def update_task(tid: uuid.UUID, body: TaskPatch, p: Principal = Depends(principa
 
         raise Conflict("stale_revision", "This task was changed by someone else")
     if "revised_due" in data and not (data.get("revision_reason") or "").strip():
-        raise Validation("A reason is required to revise a due date", {"revision_reason": "required"})
+        raise Validation("A reason is required to revise a due date", {"revision_reason": "required"}, code="reason_required")
     if "assignee_id" in data:
         _check_assignee(db, t.project_id, data["assignee_id"])
     preds = data.pop("predecessor_ids", None)
@@ -559,19 +561,19 @@ def submit_update(tid: uuid.UUID, body: WorkUpdateIn, p: Principal = Depends(pri
     if body.on_behalf_of:
         authority = p.require("tasks.verify", project_id=t.project_id)  # supervisor submits for team
         if body.on_behalf_of != t.assignee_id:
-            raise Validation("On-behalf submissions must be for the assigned worker")
+            raise Validation("On-behalf submissions must be for the assigned worker", code="not_the_assignee")
     else:
         authority = p.require("tasks.submit", project_id=t.project_id)
         if t.assignee_id != p.id:
             from hyd.core.errors import Forbidden
 
-            raise Forbidden("Only the assignee can submit updates for this task")
+            raise Forbidden("Only the assignee can submit updates for this task", code="not_the_assignee")
     if body.status == "blocked" and not body.note:
-        raise Validation("Describe the blocker", {"note": "required"})
+        raise Validation("Describe the blocker", {"note": "required"}, code="blocker_needed")
     for mid in body.media_ids:
         m = get_or_404(db, MediaAsset, mid)
         if m.project_id != t.project_id:
-            raise Validation("Evidence belongs to another project")
+            raise Validation("Evidence belongs to another project", code="wrong_project")
     if body.status == "submitted" and t.evidence_required and not body.media_ids:
         raise Validation("Photo evidence is required for this task", {"media_ids": "required"},
                          code="evidence_required")
@@ -626,7 +628,7 @@ def return_update(wid: uuid.UUID, body: ReviewIn, p: Principal = Depends(princip
     wu, authority = load_scoped(db, p, WorkUpdate, wid, "tasks.verify")
     t = db.get(Task, wu.task_id)
     if not body.reason:
-        raise Validation("A reason is required", {"reason": "required"})
+        raise Validation("A reason is required", {"reason": "required"}, code="reason_required")
     ensure_independent(p, wu.submitted_by, t.assignee_id, what="this work")
     if wu.decision != "pending" or t.status != "submitted":
         raise Validation("This submission is not awaiting verification", code="invalid_state")
@@ -645,7 +647,7 @@ def return_update(wid: uuid.UUID, body: ReviewIn, p: Principal = Depends(princip
 def reopen_task(tid: uuid.UUID, body: ReviewIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     t, authority = load_scoped(db, p, Task, tid, "tasks.verify", "tasks.manage")
     if not body.reason:
-        raise Validation("A reason is required to reopen verified work", {"reason": "required"})
+        raise Validation("A reason is required to reopen verified work", {"reason": "required"}, code="reason_required")
     advance("task", t, "rework", "reopen")
     t.actual_end = None
     db.add(TaskEvent(task_id=t.id, actor_id=p.id, from_status="verified", to_status="rework", reason=body.reason))
@@ -776,14 +778,15 @@ class DailyReview(BaseModel):
 def review_daily(rid: uuid.UUID, body: DailyReview, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     r, authority = load_scoped(db, p, DailyReport, rid, "updates.publish")
     if r.status != "submitted":
-        raise Validation("Report already reviewed")
+        raise Validation("Report already reviewed", code="invalid_state")
     ensure_independent(p, r.author_id, what="this report")
     if body.decision == "returned" and not body.note:
-        raise Validation("A note is required when returning", {"note": "required"})
+        raise Validation("A note is required when returning", {"note": "required"}, code="reason_required")
     r.status, r.reviewed_by, r.review_note = body.decision, p.id, body.note
     if body.decision == "approved" and body.publish:
         if not (body.client_summary or "").strip():
-            raise Validation("Write the client-facing summary to publish", {"client_summary": "required"})
+            raise Validation("Write the client-facing summary to publish", {"client_summary": "required"},
+                             code="client_summary_needed")
         r.client_summary, r.published_at = body.client_summary, utcnow()
         db.add(Publication(project_id=r.project_id, kind="update", daily_report_id=r.id,
                            title=str(r.report_date), body=body.client_summary, status="published",

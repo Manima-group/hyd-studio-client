@@ -217,11 +217,11 @@ def request_correction(body: CorrectionIn, p: Principal = Depends(principal), db
     if body.session_id:
         s = get_or_404(db, AttendanceSession, body.session_id)
         if s.user_id != p.id or s.project_id != body.project_id:
-            raise Validation("This attendance record is not yours")
+            raise Validation("This attendance record is not yours", code="not_yours")
     if body.requested_start and body.requested_end and body.requested_end <= body.requested_start:
-        raise Validation("End must be after start", {"requested_end": "invalid"})
+        raise Validation("End must be after start", {"requested_end": "invalid"}, code="end_before_start")
     if body.evidence_media_id and get_or_404(db, MediaAsset, body.evidence_media_id).project_id != body.project_id:
-        raise Validation("Evidence belongs to another project")
+        raise Validation("Evidence belongs to another project", code="wrong_project")
     ex = AttendanceException(project_id=body.project_id, user_id=p.id, session_id=body.session_id,
                              kind="correction_request", reasons=["correction_requested"], note=body.note,
                              requested_start=body.requested_start, requested_end=body.requested_end,

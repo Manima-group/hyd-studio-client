@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW } from "@/components/project/common";
 import { Directions } from "@/components/site-location";
+import { useToast } from "@/components/toast";
 import { Button, ErrorNote, Loading, Modal, PageHead, Panel, StatusTag, TextArea, useAction, useLoad } from "@/components/ui";
 import { VisitRooms } from "@/components/visit-rooms";
 import { ScheduleVisit, Steps, VisitReport, type VisitDetail } from "@/components/visits";
@@ -19,13 +20,18 @@ import { useSession } from "@/lib/session";
 type StepProps = { visit: VisitDetail; reload: () => void };
 function Start({ visit, reload }: StepProps) {
   const { t } = useI18n();
+  const toast = useToast();
   const { run, busy } = useAction();
   const start = async () => {
     const r = await run(async () => {
       const { latitude, longitude, accuracy_m } = await readLocation();
-      return api.post(`/site-visits/${visit.id}/start`, { latitude, longitude, accuracy_m });
-    }, t("common.saved"));
-    if (r) reload();
+      await api.post(`/site-visits/${visit.id}/start`, { latitude, longitude, accuracy_m });
+      return { located: latitude !== null };
+    });
+    if (!r) return;
+    if (r.located) toast.success(t("saved.visit_started"));
+    else toast.warning(t("saved.visit_started"), t("visits.location_missing"));
+    reload();
   };
   return (
     <Panel title={t("visits.step_start")}>

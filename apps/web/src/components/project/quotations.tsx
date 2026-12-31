@@ -73,7 +73,7 @@ function HeaderForm({ v, onDone }: { v: QVersion; onDone: () => void }) {
         ...clean(rest), buyer: { name: buyer_name, phone: buyer_phone || null, email: buyer_email || null, gstin: buyer_gstin || null, address: buyer_address || null },
         ...(fee_tax_rate_id ? { fee_tax_rate_id } : {}), row_version: v.row_version,
       };
-      if (await run(() => api.patch(`/quotation-versions/${v.id}`, body), t("common.saved"))) onDone();
+      if (await run(() => api.patch(`/quotation-versions/${v.id}`, body), t("saved.quotation"))) onDone();
     }}>
       <TextField label={t("quote.buyer_name")} required value={f.buyer_name} onChange={set("buyer_name")} error={fieldErrors["buyer.name"]} />
       <TextField label={t("common.phone")} value={f.buyer_phone} onChange={set("buyer_phone")} />
@@ -165,7 +165,7 @@ function LinesEditor({ v, onDone }: { v: QVersion; onDone: () => void }) {
           setLines([...lines, blank(name)]);
         }}>{t("quote.add_room")}</Button>
         <Button busy={busy} onClick={async () => {
-          if (await run(() => api.put(`/quotation-versions/${v.id}/lines`, { lines, row_version: v.row_version }), t("common.saved"))) onDone();
+          if (await run(() => api.put(`/quotation-versions/${v.id}/lines`, { lines, row_version: v.row_version }), t("saved.quotation"))) onDone();
         }}>{t("quote.save_lines")}</Button>
       </div>
     </div>
@@ -181,7 +181,7 @@ function PackageForm({ v, onDone }: { v: QVersion; onDone: () => void }) {
   return (
     <form className="grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
       e.preventDefault();
-      if (await run(() => api.post(`/quotation-versions/${v.id}/package`, clean(f)), t("common.saved"))) onDone();
+      if (await run(() => api.post(`/quotation-versions/${v.id}/package`, clean(f)), t("saved.quotation"))) onDone();
     }}>
       <p className="muted sm:col-span-2">{t("quote.package_hint")}</p>
       <TextField label={t("quote.area")} type="number" min="0" step="any" required value={f.area} onChange={set("area")} />
@@ -226,7 +226,7 @@ function BillingForm({ v, onDone }: { v: QVersion; onDone: () => void }) {
   return (
     <form className="grid gap-4" onSubmit={async (e) => {
       e.preventDefault();
-      if (await run(() => api.put(`/quotation-versions/${v.id}/billing`, { ...state.body, row_version: v.row_version }), t("common.saved"))) onDone();
+      if (await run(() => api.put(`/quotation-versions/${v.id}/billing`, { ...state.body, row_version: v.row_version }), t("saved.quotation"))) onDone();
     }}>
       <BillingFields state={state} total={Number(v.snapshot.totals.total) || undefined} />
       <Button type="submit" busy={busy} disabled={!state.ok}>{t("common.save")}</Button>
@@ -243,7 +243,7 @@ function TermsForm({ v, onDone }: { v: QVersion; onDone: () => void }) {
   return (
     <form className="grid gap-4" onSubmit={async (e) => {
       e.preventDefault();
-      if (await run(() => api.patch(`/quotation-versions/${v.id}`, { intro: intro.trim() || null, terms_list: terms, row_version: v.row_version }), t("common.saved"))) onDone();
+      if (await run(() => api.patch(`/quotation-versions/${v.id}`, { intro: intro.trim() || null, terms_list: terms, row_version: v.row_version }), t("saved.quotation"))) onDone();
     }}>
       <TermsPicker value={terms} onChange={setTerms} locale={v.locale} />
       <TextArea label={t("quote.intro")} hint={t("quote.intro_hint")} maxLength={4000} value={intro} onChange={(e) => setIntro(e.target.value)} />
@@ -305,7 +305,7 @@ function DiscountForm({ v, onDone }: { v: QVersion; onDone: () => void }) {
   return (
     <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => {
       e.preventDefault();
-      if (await run(() => api.patch(`/quotation-versions/${v.id}`, { discount_percent: percent || "0", row_version: v.row_version }), t("common.saved"))) onDone();
+      if (await run(() => api.patch(`/quotation-versions/${v.id}`, { discount_percent: percent || "0", row_version: v.row_version }), t("saved.quotation"))) onDone();
     }}>
       <TextField className="w-40" label={t("quote.discount_percent")} type="number" inputMode="decimal" min="0" max="100" step="0.01" value={percent}
         onChange={(e) => setPercent(e.target.value)} error={fieldErrors.discount_percent} />
@@ -499,7 +499,7 @@ export function QuotationsTab({ project, reload }: TabProps) {
       <Modal open={creating} onClose={() => setCreating(false)} wide title={t("quote.new")}>
         <form className="grid gap-3" onSubmit={async (e) => {
           e.preventDefault();
-          const r = await run(() => api.post<QVersion>(`/projects/${project.id}/quotations`, { ...clean(f), billing: billing.body }), t("common.saved"));
+          const r = await run(() => api.post<QVersion>(`/projects/${project.id}/quotations`, { ...clean(f), billing: billing.body }), t("saved.quotation_started"));
           if (r) { setCreating(false); setSel(r.id); list.reload(); }
         }}>
           <TextField label={t("quote.title_field")} required value={f.title} onChange={set("title")} />

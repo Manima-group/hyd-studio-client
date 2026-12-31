@@ -17,7 +17,9 @@ export class ApiError extends Error {
   constructor(status: number, body: ApiErrorBody | null, fallback: string) {
     super(body?.error?.message ?? fallback);
     this.status = status;
-    this.code = body?.error?.code ?? (status === 0 ? "network_error" : "http_error");
+    // An answer without a body of ours comes from something in front of the API, e.g. while the app is being updated.
+    this.code = body?.error?.code ?? (status === 0 ? "network_error" : status === 413 ? "upload_too_large" : status === 429 ? "rate_limited"
+      : status >= 502 && status <= 504 ? "service_unavailable" : status >= 500 ? "internal_error" : "http_error");
     this.messageKey = body?.error?.message_key ?? `errors.${this.code}`;
     this.fields = body?.error?.fields ?? {};
     this.correlationId = body?.error?.correlation_id;
@@ -43,6 +45,18 @@ const listeners = new Set<() => void>();
 export function onChange(fn: () => void): () => void {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
+}
+
+const signedOutListeners = new Set<() => void>();
+/** Calls back when the server no longer knows a staff member who was working. */
+export function onSignedOut(fn: () => void): () => void {
+  signedOutListeners.add(fn);
+  return () => { signedOutListeners.delete(fn); };
+}
+function failed(path: string, status: number, body: ApiErrorBody | null, fallback: string): ApiError {
+  const e = new ApiError(status, body, fallback);
+  if (e.code === "unauthenticated" && !path.startsWith("/portal/")) signedOutListeners.forEach((fn) => fn());
+  return e;
 }
 
 type Options = {
@@ -80,7 +94,7 @@ export async function request<T = unknown>(path: string, opts: Options = {}): Pr
     } catch {
       parsed = null;
     }
-    throw new ApiError(res.status, parsed, res.statusText);
+    throw failed(path, res.status, parsed, res.statusText);
   }
   if (method !== "GET" && method !== "HEAD") listeners.forEach((fn) => fn());
   if (opts.raw) return res as unknown as T;
@@ -129,7 +143,7 @@ export function uploadWithProgress<T = unknown>(path: string, form: FormData, on
         parsed = null;
       }
       if (xhr.status >= 200 && xhr.status < 300) resolve(parsed as T);
-      else reject(new ApiError(xhr.status, parsed as ApiErrorBody, xhr.statusText));
+      else reject(failed(path, xhr.status, parsed as ApiErrorBody | null, xhr.statusText));
     };
     xhr.send(form);
   });

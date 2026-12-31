@@ -399,7 +399,7 @@ def date_on_issue(db: Session, inv: Invoice) -> None:
         inv.due_date = inv.invoice_date + timedelta(days=int(setting(db, "invoice.default_due_days") or 0))
     if inv.due_date < inv.invoice_date:
         if "due_date" in inv.own_fields:
-            raise Validation("The due date is before the invoice date", {"due_date": "before invoice date"})
+            raise Validation("The due date is before the invoice date", {"due_date": "before_invoice"}, code="due_before_invoice")
         inv.due_date = inv.invoice_date
 
 

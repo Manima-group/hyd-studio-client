@@ -71,7 +71,7 @@ def _compute(body: LineIn):
         return measure(body.basis, [Segment(**s.model_dump(exclude={"label"})) for s in body.segments],
                        repeat=body.repeat, manual_quantity=body.manual_quantity, manual_reason=body.manual_reason)
     except MeasurementError as e:
-        raise Validation("Measurement is incomplete or invalid", {e.field: str(e)}, code="invalid_measurement") from e
+        raise Validation("Measurement is incomplete or invalid", {e.field: e.code}, code="invalid_measurement") from e
 
 
 def lines_out(db: Session, lines: list[MeasurementLine], costs: bool) -> list[dict]:
@@ -150,7 +150,7 @@ def create_survey(pid: uuid.UUID, body: SurveyIn, p: Principal = Depends(princip
     if body.copy_from_survey_id:
         src, _ = load_scoped(db, p, SurveyRevision, body.copy_from_survey_id)
         if src.project_id != pid:
-            raise Validation("Source survey belongs to another project")
+            raise Validation("Source survey belongs to another project", code="wrong_project")
         s.supersedes_id = src.id
     db.add(s)
     db.flush()
@@ -214,7 +214,7 @@ def add_line(sid: uuid.UUID, body: LineIn, p: Principal = Depends(principal), db
     s, authority = load_scoped(db, p, SurveyRevision, sid, "survey.edit")
     _editable(s)
     if body.cost_rate is not None and not p.has("costing.view", s.project_id):
-        raise Validation("You cannot set internal cost rates", {"cost_rate": "not permitted"})
+        raise Validation("You cannot set internal cost rates", {"cost_rate": "not_allowed"}, code="cost_not_allowed")
     ln = MeasurementLine(survey_id=s.id, room_name=body.room_name, work_type=body.work_type, basis=body.basis,
                          billable_quantity=Decimal("1"))
     db.add(ln)

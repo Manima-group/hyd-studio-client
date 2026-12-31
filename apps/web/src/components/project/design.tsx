@@ -25,7 +25,7 @@ function NewVersion({ design, projectId, onDone }: { design: Design; projectId: 
   return (
     <form className="grid gap-3" onSubmit={async (e) => {
       e.preventDefault();
-      if (await run(() => api.post(`/designs/${design.id}/versions`, { ...clean(f), media_ids: media.map((m) => m.id) }), t("common.saved"))) onDone();
+      if (await run(() => api.post(`/designs/${design.id}/versions`, { ...clean(f), media_ids: media.map((m) => m.id) }), t("saved.design_version"))) onDone();
     }}>
       <MediaUploader projectId={projectId} kind="drawing" label={t("design.add_files")} onUploaded={(m) => setMedia([...media, ...m])} />
       {media.length ? <p className="muted">{media.map((m) => m.original_name).join(", ")}</p> : null}
@@ -54,7 +54,7 @@ export function DesignTab({ project }: TabProps) {
         <Panel title={t("design.new")}>
           <form className="grid gap-2 sm:grid-cols-[1fr_160px_160px_auto] sm:items-end" onSubmit={async (e) => {
             e.preventDefault();
-            if (await run(() => api.post(`/projects/${project.id}/designs`, clean(f)), t("common.saved"))) { setF({ title: "", category: "plan", room_id: "" }); list.reload(); }
+            if (await run(() => api.post(`/projects/${project.id}/designs`, clean(f)), t("saved.design"))) { setF({ title: "", category: "plan", room_id: "" }); list.reload(); }
           }}>
             <TextField label={t("design.title_field")} required value={f.title} onChange={set("title")} />
             <SelectField label={t("design.category")} value={f.category} onChange={set("category")} options={CATEGORIES.map((c) => ({ value: c, label: t(`design_cat.${c}`) }))} />

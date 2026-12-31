@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { signIn, openMenu, openTab } from "./helpers";
 
 test("an unauthenticated visitor is sent to sign in", async ({ page }) => {
   await page.goto("/projects");
@@ -14,15 +14,14 @@ test("owner signs in, sees the dashboard and opens the sample project", async ({
   if (!isMobile) await expect(page.getByText("Technology by")).toBeVisible();
   await page.goto("/projects");
   await page.getByText("Sample 2BHK interior").first().click();
-  await expect(page.getByRole("tab", { name: "Planning" })).toBeVisible();
-  await page.getByRole("tab", { name: "Planning" }).click();
+  await openTab(page, "Planning");
   await expect(page).toHaveURL(/tab=planning/);
   await expect(page.getByText("Living room").first()).toBeVisible();
 });
 
-test("language switch translates the navigation", async ({ page, isMobile }) => {
-  test.skip(isMobile, "language selector is in the desktop sidebar");
+test("language switch translates the navigation", async ({ page }) => {
   await signIn(page);
+  await openMenu(page);
   await page.getByRole("combobox").first().selectOption("te");
   await expect(page.getByRole("navigation", { name: "ప్రధాన నావిగేషన్" })).toBeVisible();
   await page.getByRole("combobox").first().selectOption("en");

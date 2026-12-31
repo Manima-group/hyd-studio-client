@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { apiAs, signIn } from "./helpers";
+import { apiAs, signIn, closeMenu, openMenu, openTab } from "./helpers";
 
 // 1x1 PNG
 const PHOTO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -124,8 +124,9 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await page.goto("/notifications");
   await page.getByRole("link", { name: "Site visit approved: prepare the quotation" }).first().click();
   await expect(page).toHaveURL(/\/quotations\?item=/);
-  const menu = page.getByRole("navigation", { name: "Main navigation" });
+  const menu = await openMenu(page);
   await expect(menu.getByRole("link", { name: /^Quotations.*pending$/ })).toBeVisible();
+  await closeMenu(page);
   await expect(page.locator("[data-found]")).toContainText(lead);
   const details = page.getByRole("region", { name: "Client and site details" });
   await expect(details.getByText("Plot 7")).toBeVisible();
@@ -140,9 +141,11 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await ask.getByRole("button", { name: "Create quotation and invoices" }).click();
   await expect(page.getByText("This is not a project yet.")).toBeVisible();
   await expect(page.getByText("12' 6\" x 10'")).toBeVisible();
-  await expect(page.getByRole("tab")).toHaveCount(5);
+  await expect(page.getByRole("tab", { includeHidden: true })).toHaveCount(5);
   await expect(page.getByText("5 x 3 m")).toBeVisible();
+  await openMenu(page);
   await expect(menu.getByRole("link", { name: /^Quotations/ })).toHaveAttribute("aria-current", "page");
+  await closeMenu(page);
   await shot(page, `${info.project.name}-6b-prepared`);
   await page.getByRole("button", { name: "Edit lines" }).click();
   const box2 = page.getByRole("dialog");
@@ -155,7 +158,6 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await expect(page.getByText("False ceiling")).toBeVisible();
   await page.getByRole("button", { name: "Submit for review" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Submit for review" }).click();
-  page.on("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Issue to client" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Issue to client" }).click();
   await expect(page.getByRole("link", { name: "PDF", exact: true })).toBeVisible();
@@ -170,7 +172,7 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await client.goto(new URL(grant.access_url).pathname);
   await client.getByLabel("Access code").fill(grant.code);
   await client.getByRole("button", { name: "Open" }).click();
-  await client.getByRole("tab", { name: "Quotations" }).click();
+  await openTab(client, "Quotations");
   await client.getByRole("button", { name: /^Approve/ }).click();
   await client.getByRole("dialog").getByRole("checkbox").check();
   await client.getByRole("dialog").getByRole("button", { name: /Approve|Confirm/ }).click();
@@ -186,7 +188,7 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await expect(page).toHaveURL(/\/projects\//);
   await expect(page.getByRole("link", { name: "Directions" }).first()).toHaveAttribute("href", /destination=17\.4401,78\.3489$/);
   await shot(page, `${info.project.name}-7-project`);
-  await page.getByRole("tab", { name: "Planning" }).click();
+  await openTab(page, "Planning");
   await expect(page.getByText("Living room").first()).toBeVisible();
   expect(errors).toEqual([]);
 });

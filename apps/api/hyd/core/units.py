@@ -29,17 +29,18 @@ BASES: dict[str, dict] = {
 
 
 class MeasurementError(ValueError):
-    def __init__(self, field: str, message: str):
+    def __init__(self, field: str, message: str, code: str = "more_than:0"):
         super().__init__(message)
         self.field = field
+        self.code = code  # the web client has words for it, see ``field_code`` in core/errors.py
 
 
 def feet(ft, inches) -> Decimal:
     ft, inches = D(ft or 0), D(inches or 0)
     if ft < 0:
-        raise MeasurementError("feet", "must not be negative")
+        raise MeasurementError("feet", "must not be negative", "at_least:0")
     if inches < 0 or inches >= 12:
-        raise MeasurementError("inches", "inches must be at least 0 and less than 12")
+        raise MeasurementError("inches", "inches must be at least 0 and less than 12", "less_than:12")
     return ft + inches / Decimal(12)
 
 
@@ -68,7 +69,7 @@ def measure(basis: str, segments: list[Segment], *, repeat: Decimal = Decimal(1)
             manual_quantity: Decimal | None = None, manual_reason: str | None = None) -> MeasureResult:
     """Billable quantity for a work line. Never infers dimensions that were not entered."""
     if basis not in BASES:
-        raise MeasurementError("basis", "unsupported unit basis")
+        raise MeasurementError("basis", "unsupported unit basis", "invalid")
     repeat = D(repeat)
     if repeat <= 0:
         raise MeasurementError("repeat", "count must be positive")
@@ -76,18 +77,18 @@ def measure(basis: str, segments: list[Segment], *, repeat: Decimal = Decimal(1)
         if manual_quantity is None or D(manual_quantity) <= 0:
             raise MeasurementError("manual_quantity", "verified quantity must be positive")
         if not (manual_reason or "").strip():
-            raise MeasurementError("manual_reason", "reason required for a manual quantity")
+            raise MeasurementError("manual_reason", "reason required for a manual quantity", "required")
         return MeasureResult(None, _q(D(manual_quantity) * repeat), "manual")
     kind = BASES[basis]["kind"]
     if kind == "count":
         return MeasureResult(None, _q(repeat), basis)
     if not segments:
-        raise MeasurementError("segments", "at least one measured segment is required")
+        raise MeasurementError("segments", "at least one measured segment is required", "required")
     total_len = Decimal(0)
     total_area = Decimal(0)
     for i, s in enumerate(segments):
         if s.length_ft is None and s.length_in is None:
-            raise MeasurementError(f"segments.{i}.length", "length is required")
+            raise MeasurementError(f"segments.{i}.length", "length is required", "required")
         length = feet(s.length_ft, s.length_in)
         cnt = D(s.count)
         if cnt <= 0:
@@ -95,7 +96,7 @@ def measure(basis: str, segments: list[Segment], *, repeat: Decimal = Decimal(1)
         sign = Decimal(-1) if s.deduct else Decimal(1)
         if kind == "area":
             if s.width_ft is None and s.width_in is None:
-                raise MeasurementError(f"segments.{i}.width", "width is required for area work")
+                raise MeasurementError(f"segments.{i}.width", "width is required for area work", "required")
             width = feet(s.width_ft, s.width_in)
             if length <= 0 or width <= 0:
                 raise MeasurementError(f"segments.{i}", "dimensions must be positive")

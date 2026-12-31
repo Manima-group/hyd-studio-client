@@ -3,11 +3,12 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { ReviewSheet, type ReviewRef } from "@/components/review-sheet";
-import { Button, Check, Modal, SelectField, TextArea, useAction } from "@/components/ui";
+import { Button, Check, ConfirmButton, Modal, SelectField, TextArea, useAction, useUploaded } from "@/components/ui";
 import { useCardLabels } from "@/components/ui/table";
 import type { Project } from "@/app/(staff)/projects/page";
 import { api, uploadWithProgress } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { doneText } from "@/lib/messages";
 import { lighterPhoto } from "@/lib/photo";
 
 export type TabProps = { project: Project; reload: () => void };
@@ -54,7 +55,7 @@ export function ActionButton({ path, body, label, success, onDone, reason, reaso
   const [ticked, setTicked] = useState(false);
   const tickBox = tick ? <div className="w-full"><Check label={tick.label} checked={ticked} onChange={(e) => setTicked(e.target.checked)} /></div> : null;
   const send = async (extra: Record<string, unknown> = {}) => {
-    const r = await run(() => api.post(path, { ...(body ?? {}), ...(tick ? { [tick.key]: ticked } : {}), ...extra }), success ?? t("common.saved"));
+    const r = await run(() => api.post(path, { ...(body ?? {}), ...(tick ? { [tick.key]: ticked } : {}), ...extra }), success ?? doneText(t, path, { ...(body ?? {}), ...extra }));
     if (r !== undefined) {
       setOpen(false);
       setText("");
@@ -82,8 +83,8 @@ export function ActionButton({ path, body, label, success, onDone, reason, reaso
     return (
       <>
         {tickBox}
-        <Button variant={variant} busy={busy} disabled={Boolean(tick) && !ticked} className="min-h-8 px-2.5 text-xs"
-          onClick={() => { if (!confirm || window.confirm(confirm)) void send(); }}>{label}</Button>
+        {confirm ? <ConfirmButton variant={variant} busy={busy} disabled={Boolean(tick) && !ticked} className="min-h-8 px-2.5 text-xs" label={label} text={confirm} onConfirm={() => send()} />
+          : <Button variant={variant} busy={busy} disabled={Boolean(tick) && !ticked} className="min-h-8 px-2.5 text-xs" onClick={() => void send()}>{label}</Button>}
       </>
     );
   }
@@ -107,10 +108,12 @@ export function MediaUploader({ projectId, kind = "photo", accept = "image/*,app
 }) {
   const { t } = useI18n();
   const { run } = useAction();
+  const uploaded = useUploaded();
   const input = useRef<HTMLInputElement>(null);
   const [pct, setPct] = useState<number | null>(null);
   const upload = async (files: FileList | null) => {
     if (!files?.length) return;
+    const total = files.length; // the list empties with the input
     const done: Media[] = [];
     for (const file of Array.from(files)) {
       const form = new FormData();
@@ -122,6 +125,7 @@ export function MediaUploader({ projectId, kind = "photo", accept = "image/*,app
     }
     setPct(null);
     if (input.current) input.current.value = "";
+    uploaded(done.length, total);
     if (done.length) onUploaded(done);
   };
   return (

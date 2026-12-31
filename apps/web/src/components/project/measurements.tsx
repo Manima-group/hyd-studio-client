@@ -78,8 +78,8 @@ function LineEditor({ survey, line, onDone }: { survey: Survey; line?: MLine; on
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const r = line ? await run(() => api.put(`/measurement-lines/${line.id}`, body()), t("common.saved"))
-      : await run(() => api.post(`/surveys/${survey.id}/lines`, body()), t("common.saved"));
+    const r = line ? await run(() => api.put(`/measurement-lines/${line.id}`, body()), t("saved.measurement"))
+      : await run(() => api.post(`/surveys/${survey.id}/lines`, body()), t("saved.measurement"));
     if (r) onDone();
   };
   const setSeg = (i: number, k: keyof Segment, v: string | boolean) => setSegs(segs.map((s, j) => (j === i ? { ...s, [k]: v } : s)));
@@ -206,7 +206,7 @@ function NewSurvey({ project, from, onDone }: { project: TabProps["project"]; fr
   return (
     <form className="grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
       e.preventDefault();
-      const r = await run(() => api.post<Survey>(`/projects/${project.id}/surveys`, { ...clean(f), copy_from_survey_id: from?.id ?? null }), t("common.saved"));
+      const r = await run(() => api.post<Survey>(`/projects/${project.id}/surveys`, { ...clean(f), copy_from_survey_id: from?.id ?? null }), t("saved.survey"));
       if (r) onDone(r.id);
     }}>
       <TextField label={t("measure.measured_on")} type="date" value={f.measured_on} onChange={set("measured_on")} />

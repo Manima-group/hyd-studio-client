@@ -33,7 +33,7 @@ function TicketAction({ ticket, to, onDone }: { ticket: Ticket; to: string; onDo
       e.preventDefault();
       const body = { to, ...clean(f), chargeable: to === "verified" ? Boolean(f.chargeable) : null,
         scheduled_for: f.scheduled_for ? new Date(f.scheduled_for as string).toISOString() : null };
-      if (await run(() => api.post(`/service-tickets/${ticket.id}/transition`, body), t("common.saved"))) onDone();
+      if (await run(() => api.post(`/service-tickets/${ticket.id}/transition`, body), t("saved.request"))) onDone();
     }}>
       {to === "assigned" ? <SelectField label={t("tasks.assignee")} required value={f.assignee_id as string} onChange={set("assignee_id")} placeholder={t("common.choose")}
         options={users.map((u) => ({ value: u.id, label: u.display_name }))} error={fieldErrors.assignee_id} /> : null}

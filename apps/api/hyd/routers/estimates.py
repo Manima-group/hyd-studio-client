@@ -112,7 +112,7 @@ def create_estimate(pid: uuid.UUID, body: EstimateIn, p: Principal = Depends(pri
     if body.source_survey_id:
         s = get_or_404(db, SurveyRevision, body.source_survey_id)
         if s.project_id != pid or s.status not in ("verified", "published"):
-            raise Validation("Use a verified survey of this project", {"source_survey_id": "invalid"})
+            raise Validation("Use a verified survey of this project", {"source_survey_id": "invalid"}, code="wrong_project")
         for i, ln in enumerate(db.scalars(select(MeasurementLine).where(MeasurementLine.survey_id == s.id))):
             db.add(EstimateLine(estimate_id=e.id, sort=i, room=ln.room_name, category=ln.work_type,
                                 description=ln.description or ln.work_type.replace("_", " "),
@@ -243,7 +243,7 @@ def approve_estimate(eid: uuid.UUID, p: Principal = Depends(principal), db: Sess
 def return_estimate(eid: uuid.UUID, body: Decision, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     e, authority = load_scoped(db, p, EstimateVersion, eid, "estimate.approve")
     if not body.reason:
-        raise Validation("A reason is required", {"reason": "required"})
+        raise Validation("A reason is required", {"reason": "required"}, code="reason_required")
     advance("estimate", e, "returned", "return")
     e.return_reason = body.reason
     audit(db, "estimate.returned", "estimate", e.id, actor=p, authority=authority, project_id=e.project_id)
@@ -343,7 +343,7 @@ def propose_budget(pid: uuid.UUID, body: BudgetIn, p: Principal = Depends(princi
 def approve_budget(bid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     b, authority = load_scoped(db, p, BudgetVersion, bid, "estimate.approve")
     if b.status != "draft":
-        raise Validation("Only draft budgets can be approved")
+        raise Validation("Only draft budgets can be approved", code="invalid_state")
     _approve_budget(db, p, b)
     audit(db, "budget.approved", "budget", b.id, actor=p, authority=authority, project_id=b.project_id,
           self_prepared=b.prepared_by == p.id)
@@ -390,7 +390,7 @@ def add_design_version(did: uuid.UUID, body: DesignVersionIn, p: Principal = Dep
     d, authority = load_scoped(db, p, Design, did, "design.manage")
     for mid in body.media_ids:
         if get_or_404(db, MediaAsset, mid).project_id != d.project_id:
-            raise Validation("File belongs to another project")
+            raise Validation("File belongs to another project", code="wrong_project")
     n = (db.scalar(select(func.max(DesignVersion.version)).where(DesignVersion.design_id == d.id)) or 0) + 1
     v = DesignVersion(design_id=d.id, project_id=d.project_id, version=n, notes=body.notes,
                       internal_notes=body.internal_notes, media_ids=[str(m) for m in body.media_ids],
@@ -527,9 +527,9 @@ def create_co(pid: uuid.UUID, body: ChangeOrderIn, p: Principal = Depends(princi
 def estimate_co(cid: uuid.UUID, body: ChangeOrderIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     co, authority = load_scoped(db, p, ChangeOrder, cid, "changeorder.request")
     if co.status not in ("requested", "owner_returned"):
-        raise Validation("Impact can only be estimated before owner approval")
+        raise Validation("Impact can only be estimated before owner approval", code="co_already_approved")
     if not body.lines:
-        raise Validation("Add at least one priced line", {"lines": "required"})
+        raise Validation("Add at least one priced line", {"lines": "required"}, code="no_priced_lines")
     co.title, co.description, co.kind = body.title, body.description, body.kind
     co.schedule_impact_days = body.schedule_impact_days
     _replace_lines(db, co, body.lines)
@@ -555,7 +555,7 @@ def owner_decide_co(cid: uuid.UUID, body: OwnerDecision, p: Principal = Depends(
     co, authority = load_scoped(db, p, ChangeOrder, cid, "changeorder.approve")
     ensure_independent(p, co.requested_by, co.estimated_by, what="this change order")
     if body.decision == "return" and not body.note:
-        raise Validation("A note is required", {"note": "required"})
+        raise Validation("A note is required", {"note": "required"}, code="reason_required")
     advance("change_order", co, "owner_approved" if body.decision == "approve" else "owner_returned", body.decision)
     co.owner_decided_by, co.owner_note = p.id, body.note
     if body.decision == "approve":
@@ -579,7 +579,7 @@ def record_client_co(cid: uuid.UUID, body: OfflineClientDecision, p: Principal =
                      db: Session = Depends(get_db)):
     co, authority = load_scoped(db, p, ChangeOrder, cid, "quote.issue")
     if get_or_404(db, MediaAsset, body.evidence_media_id).project_id != co.project_id:
-        raise Validation("Evidence belongs to another project")
+        raise Validation("Evidence belongs to another project", code="wrong_project")
     apply_client_co_decision(db, co, body.decision, body.note, grant_id=None)
     audit(db, "change_order.client_decision_recorded", "change_order", co.id, actor=p, authority=authority,
           project_id=co.project_id, decision=body.decision, evidence=str(body.evidence_media_id))

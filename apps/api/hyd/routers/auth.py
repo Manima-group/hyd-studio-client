@@ -123,7 +123,7 @@ class MfaIn(BaseModel):
 def mfa_verify(body: MfaIn, ctx=Depends(current_session_user), db: Session = Depends(get_db)):
     sess, user = ctx
     if not user.mfa_enabled or not user.mfa_secret:
-        raise Validation("Multi-factor authentication is not enabled")
+        raise Validation("Multi-factor authentication is not enabled", code="mfa_not_on")
     if not verify_totp(user.mfa_secret, body.code):
         audit(db, "auth.mfa_failed", "user", user.id)
         db.commit()
@@ -137,7 +137,7 @@ def mfa_verify(body: MfaIn, ctx=Depends(current_session_user), db: Session = Dep
 @router.post("/mfa/setup")
 def mfa_setup(p: Principal = Depends(principal), db: Session = Depends(get_db)):
     if p.user.mfa_enabled:
-        raise Validation("Multi-factor authentication is already enabled")
+        raise Validation("Multi-factor authentication is already enabled", code="mfa_already_on")
     p.user.mfa_secret = new_totp_secret()
     org = db.scalar(select(Organization))
     db.commit()
@@ -164,14 +164,14 @@ class PasswordChange(BaseModel):
 def _check_new_password(raw: str) -> None:
     problems = password_problems(raw)
     if problems:
-        raise Validation("Password is too weak", {"new_password": "Needs " + ", ".join(problems)},
+        raise Validation("Password is too weak: needs " + ", ".join(problems), {"new_password": "weak_password"},
                          code="weak_password")
 
 
 @router.post("/password")
 def change_password(body: PasswordChange, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     if not verify_password(p.user.password_hash, body.current_password):
-        raise Validation("Current password is incorrect", {"current_password": "incorrect"})
+        raise Validation("Current password is incorrect", {"current_password": "incorrect"}, code="current_password_wrong")
     _check_new_password(body.new_password)
     p.user.password_hash = hash_password(body.new_password)
     p.user.must_change_password = False

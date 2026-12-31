@@ -168,7 +168,7 @@ def create_enquiry(body: EnquiryIn, p: Principal = Depends(principal), db: Sessi
     authority = p.require("crm.manage")
     get_or_404(db, Client, body.client_id)
     if body.budget_min and body.budget_max and body.budget_min > body.budget_max:
-        raise Validation("Minimum budget exceeds maximum", {"budget_min": "invalid"})
+        raise Validation("Minimum budget exceeds maximum", {"budget_min": "invalid"}, code="budget_range")
     e = Enquiry(**body.model_dump(exclude={"owner_user_id", "site_location"}), owner_user_id=body.owner_user_id or p.id)
     set_location(e, body.site_location)
     db.add(e)
@@ -243,13 +243,13 @@ def transition_enquiry(eid: uuid.UUID, body: TransitionIn, p: Principal = Depend
     authority = p.require("crm.manage")
     e = get_or_404(db, Enquiry, eid)
     if body.to == "converted":
-        raise Validation("Use the convert action to create a project")
+        raise Validation("Use the convert action to create a project", code="convert_instead")
     if body.to.startswith("site_visit_") or (e.status.startswith("site_visit_") and body.to == "contacted"):
         raise Validation("This stage is set by the site visit itself", code="stage_set_by_visit")
     if body.to == "won" or body.to.startswith("quotation_"):
         raise Validation("The lead is won when the client approves its quotation", code="stage_set_by_quotation")
     if body.to in ("lost", "cancelled") and not body.reason:
-        raise Validation("A reason is required", {"reason": "required"})
+        raise Validation("A reason is required", {"reason": "required"}, code="reason_required")
     old = advance("enquiry", e, body.to)
     if body.reason:
         e.closed_reason = body.reason
@@ -316,7 +316,7 @@ def log_communication(body: CommIn, p: Principal = Depends(principal), db: Sessi
     else:
         authority = p.require("crm.manage")
     if not (body.enquiry_id or body.project_id or body.client_id):
-        raise Validation("Link the note to an enquiry, project or client")
+        raise Validation("Link the note to an enquiry, project or client", code="unknown_choice")
     log = CommunicationLog(**body.model_dump(), actor_id=p.id)
     db.add(log)
     if body.enquiry_id and body.next_followup_at:

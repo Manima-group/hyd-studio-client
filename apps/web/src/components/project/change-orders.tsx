@@ -78,7 +78,7 @@ function OfflineDecision({ co, projectId, onDone }: { co: CO; projectId: string;
   return (
     <form className="grid gap-3" onSubmit={async (e) => {
       e.preventDefault();
-      if (await run(() => api.post(`/change-orders/${co.id}/record-client-decision`, { decision, note: note || null, evidence_media_id: evidence?.id }), t("common.saved"))) onDone();
+      if (await run(() => api.post(`/change-orders/${co.id}/record-client-decision`, { decision, note: note || null, evidence_media_id: evidence?.id }), t("saved.client_decision"))) onDone();
     }}>
       <p className="muted">{t("co.offline_hint")}</p>
       <SelectField label={t("co.client_decision")} value={decision} onChange={(e) => setDecision(e.target.value)}

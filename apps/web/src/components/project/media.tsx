@@ -6,7 +6,7 @@ import { ActionButton, ACTIONS_ROW, clean, useForm, type Media, type Room, type 
 import { useToast } from "@/components/toast";
 import { ReviewSheet, ViewButton } from "@/components/review-sheet";
 import {
-  Button, Check, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Check, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad, useUploaded,
 } from "@/components/ui";
 import { api, items, newIdempotencyKey, uploadWithProgress, type Page } from "@/lib/api";
 import { fmtDate, fmtDateTime, todayISO } from "@/lib/format";
@@ -26,6 +26,7 @@ function Photos({ project }: TabProps) {
   const { t, locale } = useI18n();
   const { can } = useSession();
   const { run } = useAction();
+  const uploaded = useUploaded();
   const rooms = useLoad((s) => api.get<Room[]>(`/projects/${project.id}/rooms`, s), [project.id]);
   const stages = useLoad((s) => api.get<Stage[]>(`/projects/${project.id}/stages`, s), [project.id]);
   const [room, setRoom] = useState("");
@@ -36,6 +37,7 @@ function Photos({ project }: TabProps) {
   const list = useLoad((s) => api.get<Page<Media>>(`/projects/${project.id}/media?kind=photo&limit=60${room ? `&room_id=${room}` : ""}${stage ? `&stage_id=${stage}` : ""}`, s),
     [project.id, room, stage]);
   const upload = async (files: FileList | null) => {
+    let done = 0;
     for (const file of Array.from(files ?? [])) {
       const form = new FormData();
       form.set("file", await lighterPhoto(file));
@@ -45,8 +47,9 @@ function Photos({ project }: TabProps) {
       if (stage) form.set("stage_id", stage);
       form.set("request_publication", String(request));
       if (file.lastModified) form.set("taken_at", new Date(file.lastModified).toISOString());
-      await run(() => uploadWithProgress(`/projects/${project.id}/media`, form, setPct));
+      if (await run(() => uploadWithProgress(`/projects/${project.id}/media`, form, setPct))) done += 1;
     }
+    uploaded(done, files?.length ?? 0);
     setPct(null);
     setCaption("");
     list.reload();
@@ -190,7 +193,7 @@ function DailyReports({ project }: TabProps) {
         {review ? <div className="mb-4 border-b border-line pb-4"><ReviewSheet of={{ kind: "daily_report", id: review.id }} /></div> : null}
         {review ? <form className="grid gap-3" onSubmit={async (e) => {
           e.preventDefault();
-          if (await run(() => api.post(`/daily-reports/${review.id}/review`, { ...clean(rv), publish: Boolean(rv.publish) }), t("common.saved"))) { setReview(null); list.reload(); }
+          if (await run(() => api.post(`/daily-reports/${review.id}/review`, { ...clean(rv), publish: Boolean(rv.publish) }), t("saved.report_review"))) { setReview(null); list.reload(); }
         }}>
           <SelectField label={t("common.decision")} value={rv.decision as string} onChange={setRv("decision")}
             options={[{ value: "approved", label: t("common.approve") }, { value: "returned", label: t("common.return") }]} />
@@ -223,7 +226,7 @@ function Documents({ project }: TabProps) {
     form.set("category", f.category as string);
     form.set("client_visible", String(Boolean(f.client_visible)));
     if (f.previous_id) form.set("previous_id", f.previous_id as string);
-    if (await run(() => uploadWithProgress(`/projects/${project.id}/documents`, form, setPct), t("common.saved"))) {
+    if (await run(() => uploadWithProgress(`/projects/${project.id}/documents`, form, setPct), t("saved.document"))) {
       setF({ title: "", category: "drawing", client_visible: false, previous_id: "" });
       list.reload();
     }

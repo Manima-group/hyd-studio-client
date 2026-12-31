@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import { clean, useForm } from "@/components/project/common";
 import { ROOM_TYPES } from "@/components/project/planning";
-import { Button, Empty, Modal, SelectField, TextField, useAction } from "@/components/ui";
+import { Button, ConfirmButton, Empty, Modal, SelectField, TextField, useAction, useUploaded } from "@/components/ui";
 import type { Measurement, VisitDetail, VisitPhoto } from "@/components/visits";
 import { api, uploadWithProgress } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -33,17 +33,20 @@ function useSizes() {
 
 /** Uploads one or more photos, of one room or of the site in general. */
 function usePhotoUpload(visitId: string, onDone: () => void) {
+  const uploaded = useUploaded();
   const { run } = useAction();
   const [pct, setPct] = useState<number | null>(null);
   const upload = async (files: File[], roomId?: string) => {
+    let done = 0;
     for (const file of files) {
       const form = new FormData();
       form.set("file", await lighterPhoto(file));
       if (roomId) form.set("measurement_id", roomId);
       if (file.lastModified) form.set("taken_at", new Date(file.lastModified).toISOString());
       setPct(0);
-      await run(() => uploadWithProgress(`/site-visits/${visitId}/photos`, form, setPct));
+      if (await run(() => uploadWithProgress(`/site-visits/${visitId}/photos`, form, setPct))) done += 1;
     }
+    uploaded(done, files.length);
     setPct(null);
     onDone();
   };
@@ -97,7 +100,7 @@ function RoomForm({ visitId, room, onDone }: { visitId: string; room?: Measureme
     const sizes = feet ? { length_ft: length_ft || "0", length_in: length_in || "0", width_ft: width_ft || "0", width_in: width_in || "0", height_ft, height_in } : { length, width, height };
     const body = clean({ ...rest, ...sizes });
     const path = `/site-visits/${visitId}/measurements`;
-    const r = await run(() => (room ? api.put<VisitDetail>(`${path}/${room.id}`, body) : api.post<VisitDetail & { measurement_id: string }>(path, body)), t("common.saved"));
+    const r = await run(() => (room ? api.put<VisitDetail>(`${path}/${room.id}`, body) : api.post<VisitDetail & { measurement_id: string }>(path, body)), t("saved.room"));
     if (!r) return;
     if (!room) setF({ ...BLANK, unit: f.unit });
     setFiles([]);
@@ -145,13 +148,14 @@ function PhotoForm({ visit, photo, onDone }: { visit: VisitDetail; photo: VisitP
   return (
     <form className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto_auto]" onSubmit={async (e) => {
       e.preventDefault();
-      if (await run(() => api.put(path, clean(f)), t("common.saved"))) onDone();
+      if (await run(() => api.put(path, clean(f)), t("saved.photo"))) onDone();
     }}>
       <TextField label={t("media.caption")} value={f.caption} onChange={set("caption")} />
       <SelectField label={t("measure.room_name")} value={f.measurement_id} onChange={set("measurement_id")} placeholder={t("visits.not_one_room")}
         options={visit.measurements.map((m) => ({ value: m.id, label: m.room_name }))} />
       <Button type="submit" busy={busy}>{t("common.save")}</Button>
-      <Button variant="ghost" busy={busy} onClick={async () => { if (await run(() => api.post(`${path}/delete`))) onDone(); }}>{t("common.remove")}</Button>
+      <ConfirmButton variant="ghost" busy={busy} label={t("common.remove")} text={t("common.confirm_remove")}
+        onConfirm={async () => { if (await run(() => api.post(`${path}/delete`), t("saved.photo_removed"))) onDone(); }} />
     </form>
   );
 }
@@ -213,7 +217,8 @@ function RoomCard({ visit, room, photos, edit }: { visit: VisitDetail; room: Mea
         <Modal open={dialog === "edit"} onClose={() => setDialog(null)} title={`${t("visits.edit_room")}: ${name}`} wide>
           <RoomForm visitId={visit.id} room={room} onDone={() => { setDialog(null); edit(); }} />
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-            <Button variant="ghost" busy={busy} onClick={async () => { if (await run(() => api.post(`/site-visits/${visit.id}/measurements/${room.id}/delete`))) { setDialog(null); edit(); } }}>{t("visits.remove_room")}</Button>
+            <ConfirmButton variant="ghost" busy={busy} label={t("visits.remove_room")} text={`${t("common.confirm_remove")} ${t("visits.remove_room_hint")}`}
+              onConfirm={async () => { if (await run(() => api.post(`/site-visits/${visit.id}/measurements/${room.id}/delete`), t("saved.room_removed"))) { setDialog(null); edit(); } }} />
             <span className="muted">{t("visits.remove_room_hint")}</span>
           </div>
         </Modal>

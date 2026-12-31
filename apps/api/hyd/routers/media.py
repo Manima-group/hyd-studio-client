@@ -124,7 +124,7 @@ def _check_links(db: Session, pid: uuid.UUID, room_id, stage_id, task_id) -> Non
         if oid is not None:
             obj = db.get(model, oid)
             if obj is None or obj.project_id != pid:
-                raise Validation(f"{model.__name__} does not belong to this project")
+                raise Validation(f"{model.__name__} does not belong to this project", code="wrong_project")
 
 
 @router.post("/projects/{pid}/media", status_code=201)
@@ -138,7 +138,7 @@ def upload_media(pid: uuid.UUID, file: UploadFile = File(...), kind: str = Form(
     authority = ensure_project(db, p, pid, "media.upload", "design.manage", "survey.edit", "quality.manage")
     _check_links(db, pid, room_id, stage_id, task_id)
     if caption and len(caption) > 2000:
-        raise Validation("Caption is too long", {"caption": "max 2000"})
+        raise Validation("Caption is too long", {"caption": "too_long:2000"}, code="caption_too_long")
     m = store_upload(db, data=read_upload(file), filename=file.filename, kind=kind, project_id=pid,
                      uploaded_by=p.id, caption=caption, room_id=room_id, stage_id=stage_id, task_id=task_id)
     m.taken_at = taken_at
@@ -205,7 +205,7 @@ def update_media(mid: uuid.UUID, body: MediaPatch, p: Principal = Depends(princi
     if m.kind in FINANCE_KINDS:
         raise Forbidden()
     if m.uploaded_by != p.id and not p.has("updates.publish", m.project_id):
-        raise Forbidden("Only the uploader or a publisher can edit this file")
+        raise Forbidden("Only the uploader or a publisher can edit this file", code="not_the_uploader")
     _check_links(db, m.project_id, body.room_id, body.stage_id, None)
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(m, k, [t.strip()[:40] for t in v if t.strip()] if k == "tags" else v)
@@ -241,9 +241,9 @@ def request_publication(pid: uuid.UUID, body: PublicationIn, p: Principal = Depe
     if body.media_id:
         m = get_or_404(db, MediaAsset, body.media_id, "File")
         if m.project_id != pid or m.kind in FINANCE_KINDS or m.status != "active":
-            raise Validation("This file cannot be shared with the client")
+            raise Validation("This file cannot be shared with the client", code="not_for_client")
     elif not (body.body or "").strip():
-        raise Validation("Add a file or a message to publish", {"body": "required"})
+        raise Validation("Add a file or a message to publish", {"body": "required"}, code="publish_empty")
     pub = _request_publication(db, p, pid, body.media_id, body.kind, body.title, body.body)
     audit(db, "publication.requested", "publication", pub.id, actor=p, authority=authority, project_id=pid)
     db.commit()
@@ -339,9 +339,9 @@ def upload_document(pid: uuid.UUID, file: UploadFile = File(...), title: str = F
                     p: Principal = Depends(principal), db: Session = Depends(get_db)):
     authority = ensure_project(db, p, pid, "design.manage", "projects.manage", "handover.finalize")
     if category not in DOC_CATEGORIES:
-        raise Validation("Unknown document category", {"category": "invalid"})
+        raise Validation("Unknown document category", {"category": "invalid"}, code="unknown_choice")
     if client_visible and not p.has("updates.publish", pid):
-        raise Forbidden("Publishing to the client requires publication rights")
+        raise Forbidden("Publishing to the client requires publication rights", code="cannot_publish")
     _check_links(db, pid, room_id, None, None)
     version = 1
     if previous_id:

@@ -60,7 +60,7 @@ function Inspections({ project }: TabProps) {
         <form className="mt-3 grid gap-2 border-t border-line pt-3 sm:grid-cols-3" onSubmit={async (e) => {
           e.preventDefault();
           const body = { ...clean({ title: f.title, kind: f.kind, inspected_on: f.inspected_on }), items: (f.items as string).split("\n").map((x) => x.trim()).filter(Boolean) };
-          if (await run(() => api.post(`/projects/${project.id}/inspections`, body), t("common.saved"))) { setF({ title: "", kind: "quality", inspected_on: "", items: "" }); list.reload(); }
+          if (await run(() => api.post(`/projects/${project.id}/inspections`, body), t("saved.inspection"))) { setF({ title: "", kind: "quality", inspected_on: "", items: "" }); list.reload(); }
         }}>
           <TextField label={t("quality.inspection_title")} required value={f.title as string} onChange={set("title")} />
           <SelectField label={t("quality.kind")} value={f.kind as string} onChange={set("kind")} options={["quality", "stage", "walkthrough", "final"].map((k) => ({ value: k, label: t(`inspection_kind.${k}`) }))} />
@@ -99,7 +99,7 @@ function Snags({ project }: TabProps) {
       correct: () => api.post(`/snags/${s!.id}/correct`, { note: f.note, evidence_media_ids: evidence.map((m) => m.id) }),
       verify: () => api.post(`/snags/${s!.id}/verify`, { accepted: Boolean(f.accepted), note: f.note || null }),
     };
-    if (await run(calls[dialog.kind], t("common.saved"))) { setDialog(null); list.reload(); }
+    if (await run(calls[dialog.kind], t("saved.snag"))) { setDialog(null); list.reload(); }
   };
   return (
     <Panel title={t("quality.snags")} actions={can("quality.manage", project.id) ? <Button onClick={() => open("new")}>{t("quality.new_snag")}</Button> : null}>
@@ -188,7 +188,7 @@ function HandoverPanel({ project, reload }: TabProps) {
       <Modal open={accepting} onClose={() => setAccepting(false)} title={t("quality.record_offline_acceptance")}>
         <form className="grid gap-3" onSubmit={async (e) => {
           e.preventDefault();
-          if (await run(() => api.post(`/projects/${project.id}/handover/record-acceptance`, { evidence_media_id: evidence?.id, note: note || null }), t("common.saved"))) {
+          if (await run(() => api.post(`/projects/${project.id}/handover/record-acceptance`, { evidence_media_id: evidence?.id, note: note || null }), t("saved.acceptance"))) {
             setAccepting(false); res.reload();
           }
         }}>
@@ -225,8 +225,8 @@ function WarrantyPanel({ project }: TabProps) {
       <Modal open={editing !== null} onClose={() => setEditing(null)} title={t("quality.warranty")}>
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
           e.preventDefault();
-          const r = editing === "new" ? await run(() => api.post(`/projects/${project.id}/warranty`, clean(f)), t("common.saved"))
-            : await run(() => api.put(`/warranty/${(editing as Warranty).id}`, clean(f)), t("common.saved"));
+          const r = editing === "new" ? await run(() => api.post(`/projects/${project.id}/warranty`, clean(f)), t("saved.warranty"))
+            : await run(() => api.put(`/warranty/${(editing as Warranty).id}`, clean(f)), t("saved.warranty"));
           if (r) { setEditing(null); list.reload(); }
         }}>
           <TextField className="sm:col-span-2" label={t("quality.warranty_title")} required value={f.title} onChange={set("title")} />
@@ -254,7 +254,7 @@ function Tickets({ project }: TabProps) {
       {can("warranty.manage", project.id) ? (
         <form className="mt-3 grid gap-2 border-t border-line pt-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end" onSubmit={async (e) => {
           e.preventDefault();
-          if (await run(() => api.post(`/projects/${project.id}/service-tickets`, clean(f)), t("common.saved"))) { setF({ title: "", description: "" }); list.reload(); }
+          if (await run(() => api.post(`/projects/${project.id}/service-tickets`, clean(f)), t("saved.request"))) { setF({ title: "", description: "" }); list.reload(); }
         }}>
           <TextField label={t("quality.ticket_title")} required value={f.title} onChange={set("title")} />
           <TextField label={t("common.description")} value={f.description} onChange={set("description")} />

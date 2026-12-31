@@ -47,7 +47,7 @@ function TaskForm({ project, stages, rooms, tasks, task, onDone }: {
     let r;
     if (task) {
       if (revised_due && revised_due !== task.revised_due) Object.assign(body, { revised_due, revision_reason });
-      r = await run(() => api.patch(`/tasks/${task.id}`, { ...body, row_version: task.row_version }), t("common.saved"));
+      r = await run(() => api.patch(`/tasks/${task.id}`, { ...body, row_version: task.row_version }), t("saved.task"));
     } else {
       r = await run(() => api.post(`/projects/${project.id}/tasks`, { ...body, stage_id }), t("tasks.created"));
     }
@@ -111,7 +111,7 @@ function RoomsStages({ project, rooms, stages, reload }: { project: TabProps["pr
         {manage ? (
           <form className="mt-3 grid gap-2 sm:grid-cols-[1fr_120px_140px_auto] sm:items-end" onSubmit={async (e) => {
             e.preventDefault();
-            if (await run(() => api.post(`/projects/${project.id}/rooms`, { ...clean(room), sort: rooms.length }), t("common.saved"))) {
+            if (await run(() => api.post(`/projects/${project.id}/rooms`, { ...clean(room), sort: rooms.length }), t("saved.room"))) {
               setRoomF({ name: "", floor: "", room_type: "living" }); reload();
             }
           }}>
@@ -134,7 +134,7 @@ function RoomsStages({ project, rooms, stages, reload }: { project: TabProps["pr
           <>
             <form className="mt-3 grid gap-2 sm:grid-cols-[1fr_90px_auto] sm:items-end" onSubmit={async (e) => {
               e.preventDefault();
-              if (await run(() => api.post(`/projects/${project.id}/stages`, { ...stage, sort: stages.length }), t("common.saved"))) {
+              if (await run(() => api.post(`/projects/${project.id}/stages`, { ...stage, sort: stages.length }), t("saved.stage"))) {
                 setStageF({ name: "", weight: "1", milestone_review: false }); reload();
               }
             }}>

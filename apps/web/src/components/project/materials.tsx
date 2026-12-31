@@ -241,7 +241,7 @@ function ReturnGoods({ po, onDone }: { po: PO; onDone: () => void }) {
   return (
     <form className="grid gap-3" onSubmit={async (e) => {
       e.preventDefault();
-      if (await run(() => api.post(`/purchase-orders/${po.id}/returns`, { po_line_id: line, quantity, reason }), t("common.saved"))) onDone();
+      if (await run(() => api.post(`/purchase-orders/${po.id}/returns`, { po_line_id: line, quantity, reason }), t("saved.goods_returned"))) onDone();
     }}>
       <SelectField label={t("materials.item")} value={line} onChange={(e) => setLine(e.target.value)} options={po.lines.map((l) => ({ value: l.id, label: l.description ?? l.id }))} />
       <TextField label={t("common.quantity")} type="number" min="0.0001" step="any" required value={quantity} onChange={(e) => setQuantity(e.target.value)} />
@@ -282,7 +282,7 @@ function StockPanel({ project }: TabProps) {
         {move ? <form className="grid gap-3" onSubmit={async (e) => {
           e.preventDefault();
           const body = { material_id: move.material_id, ...clean(f), target_project_id: f.kind === "transferred_out" ? f.target_project_id : null };
-          if (await run(() => api.post(`/projects/${project.id}/stock-movements`, body), t("common.saved"))) { setMove(null); stock.reload(); }
+          if (await run(() => api.post(`/projects/${project.id}/stock-movements`, body), t("saved.stock"))) { setMove(null); stock.reload(); }
         }}>
           <SelectField label={t("materials.movement")} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}
             options={["consumed", "transferred_out", "damaged", ...(can("stock.adjust", project.id) ? ["adjusted"] : [])].map((k) => ({ value: k, label: t(`movement.${k}`) }))} />

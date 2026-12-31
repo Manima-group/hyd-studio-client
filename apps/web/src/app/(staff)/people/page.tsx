@@ -51,7 +51,7 @@ function UserForm({ user, roles, onDone }: { user?: User; roles: Role[]; onDone:
       if (!sel.length) { setNoRole(true); return; }
       if (user) {
         const ok1 = await run(() => api.patch(`/users/${user.id}`, { display_name: f.display_name, phone: f.phone || null, trade: f.trade || null, locale: f.locale, is_active: Boolean(f.is_active) }));
-        const ok2 = ok1 && await run(() => api.put(`/users/${user.id}/roles`, { role_keys: sel }), t("common.saved"));
+        const ok2 = ok1 && await run(() => api.put(`/users/${user.id}/roles`, { role_keys: sel }), t("saved.user"));
         if (ok2) onDone();
       } else {
         const r = await run(() => api.post<{ invite_token: string }>("/users", { ...clean({ email: f.email, display_name: f.display_name, phone: f.phone, trade: f.trade }),
@@ -106,7 +106,7 @@ function Overrides({ user, perms }: { user: User; perms: Perm[] }) {
       ))}
       <form className="grid gap-2 sm:grid-cols-2" onSubmit={async (e) => {
         e.preventDefault();
-        if (await run(() => api.post(`/users/${user.id}/overrides`, clean(f)), t("common.saved"))) { setF({ permission: "", effect: "grant", project_id: "", reason: "" }); list.reload(); eff.reload(); }
+        if (await run(() => api.post(`/users/${user.id}/overrides`, clean(f)), t("saved.access"))) { setF({ permission: "", effect: "grant", project_id: "", reason: "" }); list.reload(); eff.reload(); }
       }}>
         <SelectField label={t("people.permission")} required value={f.permission} onChange={set("permission")} placeholder={t("common.choose")}
           options={perms.map((p) => ({ value: p.key, label: `${p.key} · ${p.description}` }))} />
@@ -192,8 +192,8 @@ function Roles({ roles, perms, reload }: { roles: Role[]; perms: Perm[]; reload:
       <Modal open={editing !== null} onClose={() => setEditing(null)} wide title={editing === "new" ? t("people.new_role") : t("people.edit_role")}>
         <form className="grid gap-3" onSubmit={async (e) => {
           e.preventDefault();
-          const r = editing === "new" ? await run(() => api.post("/roles", { ...f, description: f.description || null }), t("common.saved"))
-            : await run(() => api.patch(`/roles/${(editing as Role).id}`, { label: f.label, description: f.description || null, permissions: f.permissions }), t("common.saved"));
+          const r = editing === "new" ? await run(() => api.post("/roles", { ...f, description: f.description || null }), t("saved.role"))
+            : await run(() => api.patch(`/roles/${(editing as Role).id}`, { label: f.label, description: f.description || null, permissions: f.permissions }), t("saved.role"));
           if (r) { setEditing(null); reload(); }
         }}>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -228,7 +228,7 @@ function SupportAccess() {
       ))}
       <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={async (e) => {
         e.preventDefault();
-        if (await run(() => api.post("/support-access", f), t("common.saved"))) { setF({ user_id: "", reason: "", starts_on: "", ends_on: "" }); list.reload(); }
+        if (await run(() => api.post("/support-access", f), t("saved.access"))) { setF({ user_id: "", reason: "", starts_on: "", ends_on: "" }); list.reload(); }
       }}>
         <SelectField label={t("people.user")} required value={f.user_id} onChange={set("user_id")} placeholder={t("common.choose")} options={(users.data ?? []).map((u) => ({ value: u.id, label: u.display_name }))} />
         <TextField label={t("common.reason")} required minLength={5} value={f.reason} onChange={set("reason")} />

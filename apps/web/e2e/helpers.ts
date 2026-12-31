@@ -10,7 +10,38 @@ export async function signIn(page: Page, role = "owner") {
   await page.getByLabel("Email").fill(ROLE_EMAIL(role));
   await page.getByLabel("Password").fill(E2E_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("heading", { level: 1 })).toBeVisible();
+}
+
+/** The menu: always there on a computer, opened with its button on phones and tablets. */
+export async function openMenu(page: Page) {
+  const menu = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(page.getByRole("banner").getByRole("heading", { level: 1 })).toBeVisible();
+  const button = page.getByRole("button", { name: "Open menu" });
+  if (await button.isVisible()) await button.click();
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** Closes the menu again on phones and tablets. */
+export async function closeMenu(page: Page) {
+  const button = page.getByRole("button", { name: "Close menu" });
+  if (await button.isVisible()) await button.click();
+}
+
+export async function signOut(page: Page) {
+  await openMenu(page);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+}
+
+/** Chooses a tab, which is an entry in a list where the tabs do not fit side by side. */
+export async function openTab(page: Page, name: string) {
+  const tab = page.getByRole("tab", { name: new RegExp(`^${name}`) });
+  const list = page.getByRole("combobox", { name: "Section" });
+  await expect(tab.or(list).first()).toBeVisible();
+  if (await tab.isVisible()) return tab.click();
+  const value = await list.locator("option").filter({ hasText: new RegExp(`^${name}( \\(\\d+\\))?$`) }).getAttribute("value");
+  await list.selectOption(value);
 }
 
 /** A direct API session (bypassing the UI) for arranging test data. */

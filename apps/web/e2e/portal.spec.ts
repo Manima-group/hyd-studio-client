@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { apiAs } from "./helpers";
+import { apiAs, openTab } from "./helpers";
 
 async function newGrant() {
   const owner = await apiAs("owner");
@@ -31,7 +31,7 @@ test("a wrong code is refused and the right code opens the project", async ({ pa
   await page.getByRole("button", { name: "Open" }).click();
   await expect(page).toHaveURL(/\/p$/);
   await expect(page.getByText("Sample 2BHK interior").first()).toBeVisible();
-  await page.getByRole("tab", { name: "Quotations" }).click();
+  await openTab(page, "Quotations");
   await expect(page.getByRole("button", { name: /reject/i })).toHaveCount(0);
 });
 

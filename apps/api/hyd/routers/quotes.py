@@ -519,7 +519,7 @@ def import_boq(vid: uuid.UUID, body: ImportBoq, p: Principal = Depends(principal
                            quantity=ln.billable_quantity, rate=ln.selling_rate, source_measurement_line_id=ln.id,
                            tax_rate_id=v.default_tax_rate_id))
     if not new:
-        raise Validation("The survey has no measurement lines")
+        raise Validation("The survey has no measurement lines", code="survey_empty")
     _write_lines(db, v, existing + new)
     v.source_survey_id = s.id
     audit(db, "quotation.boq_imported", "quotation_version", v.id, actor=p, authority=authority,
@@ -580,7 +580,8 @@ def _write_split(db: Session, v: QuotationVersion, milestones: list[MilestoneIn]
         raise Validation("Milestone percentages exceed 100%", code="milestones_exceed")
     for m in milestones:
         if (m.percent is None) == (m.amount is None):
-            raise Validation("Each milestone needs either a percentage or an amount", {"milestones": m.label})
+            raise Validation("Each milestone needs either a percentage or an amount", {"milestones": m.label},
+                             code="milestone_amount_needed")
     for old in milestones_of(db, v.id):
         db.delete(old)
     db.flush()
@@ -602,7 +603,7 @@ class BillingIn(BaseModel):
     @model_validator(mode="after")
     def _reason(self):
         if not self.gst and not (self.no_tax_reason or "").strip():
-            raise ValueError("say why no GST is charged")
+            raise ValueError("no_tax_reason")
         return self
 
 
@@ -691,12 +692,12 @@ def _validate_issue(v: QuotationVersion, p: Principal) -> None:
     if not v.quote_date:
         errors["quote_date"] = "required"
     if not v.valid_until or (v.quote_date and v.valid_until < v.quote_date):
-        errors["valid_until"] = "must be on or after the quotation date"
+        errors["valid_until"] = "before_quotation"
     if v.tax_mode == "none":
         if not (v.no_tax_reason or "").strip():
-            errors["no_tax_reason"] = "required when no tax is applied"
+            errors["no_tax_reason"] = "required"
         elif not p.has("tax.configure", v.project_id):
-            errors["tax_mode"] = "no-tax presentation must be authorized by accounts"
+            errors["tax_mode"] = "needs_accounts"
     if errors:
         raise Validation("Complete the quotation before issuing", errors, code="quote_incomplete")
 
@@ -865,7 +866,7 @@ def record_acceptance(vid: uuid.UUID, body: OfflineAcceptance, p: Principal = De
     _check_version(v, body.row_version)
     m = get_or_404(db, MediaAsset, body.evidence_media_id)
     if m.project_id != v.project_id:
-        raise Validation("Evidence belongs to another project")
+        raise Validation("Evidence belongs to another project", code="wrong_project")
     accept_version(db, v, recorded_by=p.id, evidence_media_id=m.id, note=body.note,
                    confirmation="Offline acceptance recorded by staff with attached evidence")
     audit(db, "quotation.offline_acceptance", "quotation_version", v.id, actor=p, authority=authority,

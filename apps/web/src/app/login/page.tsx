@@ -48,6 +48,7 @@ function LoginForm() {
 
   return (
     <AuthCard title={t("auth.sign_in")} subtitle={t("auth.sign_in_hint")}>
+      {params.get("ended") ? <p role="status" className="notice mb-3">{t("auth.ended")}</p> : null}
       <form onSubmit={submit} className="grid gap-3">
         {step === "password" ? (
           <>

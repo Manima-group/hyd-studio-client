@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { apiAs, ROLE_EMAIL, signIn } from "./helpers";
+import { apiAs, closeMenu, openMenu, openTab, ROLE_EMAIL, signIn } from "./helpers";
 
 test("the menu, the project and its tab show how much is pending, and follow each change", async ({ page }, info) => {
   const tag = `${info.project.name} ${Date.now()}`;
@@ -20,19 +20,22 @@ test("the menu, the project and its tab show how much is pending, and follow eac
 
   await signIn(page);
   await page.goto("/projects");
-  const menu = page.getByRole("navigation", { name: "Main navigation" });
+  const menu = await openMenu(page);
   await expect(menu.getByRole("link", { name: /^Projects.*\d+ pending$/ })).toBeVisible();
   await expect(menu.getByRole("link", { name: /^Approvals.*\d+ pending$/ })).toBeVisible();
   await expect(menu.getByRole("link", { name: "Reports" }).getByTestId("count")).toHaveCount(0);
+  await closeMenu(page);
   const row = page.getByRole("link", { name: new RegExp(`^Count flat ${tag}`) });
   await expect(row.getByTestId("count")).toContainText("2 pending");
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${info.project.name}-counts.png` });
 
   await row.click();
-  const tab = page.getByRole("tab", { name: /^Materials/ });
-  await expect(tab.getByTestId("count")).toContainText("1 pending");
+  // Beside the tab on a computer; in the list of sections on phones and tablets.
+  const tab = page.getByRole("tab", { name: /^Materials/, includeHidden: true });
+  await expect(tab.getByTestId("count")).toContainText("1");
+  await expect(page.getByRole("combobox", { name: "Section", includeHidden: true }).locator("option", { hasText: "Materials (1)" })).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  await tab.click();
+  await openTab(page, "Materials");
   await page.getByRole("button", { name: "Reject", exact: true }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByLabel(/Reason/).fill("Already in stock");
