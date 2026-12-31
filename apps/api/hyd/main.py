@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from hyd.config import get_settings
 from hyd.core import errors
 from hyd.core.errors import NotFound
+from hyd.core.limits import ConcurrencyLimit
 from hyd.db import get_db
 from hyd.models import MediaAsset, Organization
 from hyd.routers import (
@@ -102,6 +103,9 @@ def create_app() -> FastAPI:
         except Exception:  # noqa: BLE001 - readiness must report, not raise
             return JSONResponse({"status": "unavailable"}, status_code=503)
         return {"status": "ready"}
+
+    # Added last, so it is outermost: a request waits here before it can take a thread or a connection.
+    app.add_middleware(ConcurrencyLimit, limit=settings.db_pool_size + settings.db_max_overflow)
 
     return app
 
