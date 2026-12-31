@@ -68,7 +68,7 @@ export function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`leading-none font-extrabold whitespace-nowrap tracking-[-0.065em] ${compact ? "text-xl" : "px-2 pt-2 pb-3 text-[23px]"}`}>
       HYD<span className="text-brand">.</span> STUDIO
-      {!compact ? <small className="mt-2 block text-[9.5px] font-medium tracking-[0.14em] text-[#c0c3b8]">INTERIOR OPERATIONS</small> : null}
+      {!compact ? <small className="mt-2 block text-[9.5px] font-medium tracking-[0.08em] text-[#c0c3b8]">HOUSE OF YOUR DREAMS</small> : null}
     </div>
   );
 }

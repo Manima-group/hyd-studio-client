@@ -18,7 +18,7 @@
 }
 
 html {
-  color-scheme: light;
+  color-scheme: only light; /* our own colours, also where a browser darkens pages by itself */
   background: var(--color-canvas);
 }
 body {

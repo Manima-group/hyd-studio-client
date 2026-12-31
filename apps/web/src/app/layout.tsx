@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export const viewport: Viewport = { themeColor: "#252823", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#252823", colorScheme: "only light", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
