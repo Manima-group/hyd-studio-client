@@ -6,10 +6,11 @@ import { useState } from "react";
 
 import { LeadDetails } from "@/components/lead-details";
 import { PrepareQuotation } from "@/components/prepare-quotation";
-import { Empty, ErrorNote, Line, Loading, PageHead, Panel, SelectField, StatusTag, TextField, useLoad } from "@/components/ui";
-import { api } from "@/lib/api";
+import { Empty, ErrorNote, Line, Loading, PageHead, Pager, Panel, SelectField, StatusTag, TextField, useLoad } from "@/components/ui";
+import type { Page } from "@/lib/api";
 import { fmtDate, inr } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { usePaged } from "@/lib/paged";
 import { useSession } from "@/lib/session";
 
 type Lead = { enquiry_id: string; client_name: string; requirements: string | null; site_address: string | null; status: string; ready: boolean; rooms: number; photos: number };
@@ -17,6 +18,8 @@ type Row = {
   id: string; number: string; title: string; revision: number; status: string; total: string | null; issued_at: string | null; valid_until: string | null;
   client_name: string; project_id: string; project_code: string; project_title: string; project_status: string;
 };
+
+const STATUSES = ["draft", "review", "issued", "accepted", "correction_requested", "new_requested", "superseded", "expired", "withdrawn"];
 
 /** Every enquiry with all its details, ready to be quoted once its visit is approved, then what was prepared, sent and approved. */
 export default function Quotations() {
@@ -26,14 +29,11 @@ export default function Quotations() {
   const [picked, setPicked] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
-  const res = useLoad((s) => api.get<{ leads: Lead[]; quotations: Row[] }>("/quotations", s), []);
+  const res = usePaged<Row, Page<Row> & { leads: Lead[]; quotations: Row[] }>("/quotations", { q, status });
   if (res.error) return <ErrorNote error={res.error} onRetry={res.reload} />;
   if (!res.data) return <Loading />;
-  const { leads, quotations } = res.data;
+  const { leads, quotations: shown } = res.data;
   const chosen = leads.find((e) => e.enquiry_id === (picked ?? linked));
-  const statuses = Array.from(new Set(quotations.map((r) => r.status)));
-  const shown = quotations.filter((r) => (!status || r.status === status)
-    && `${r.number} ${r.title} ${r.client_name} ${r.project_title}`.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <>
       <PageHead title={t("nav.quotations")} subtitle={t("quotations.subtitle")} />
@@ -63,7 +63,7 @@ export default function Quotations() {
         <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_220px]">
           <TextField label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
           <SelectField label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
-            options={statuses.map((s) => ({ value: s, label: t(`status.${s}`) }))} />
+            options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} />
         </div>
         {shown.length === 0 ? <Empty>{t("quote.none")}</Empty> : shown.map((r) => (
           <Line key={r.id} item={r.id}
@@ -72,6 +72,7 @@ export default function Quotations() {
               r.valid_until ? `${t("quote.valid_until")}: ${fmtDate(r.valid_until, locale)}` : null].filter(Boolean).join(" · ")}
             right={<div className="grid justify-items-end gap-1"><StatusTag status={r.status} />{r.total ? <strong className="text-[13px]">{inr(r.total)}</strong> : null}</div>} />
         ))}
+        <Pager page={res.data} onChange={res.setOffset} />
       </Panel>
     </>
   );

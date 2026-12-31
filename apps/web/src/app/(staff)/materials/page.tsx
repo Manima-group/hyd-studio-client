@@ -5,11 +5,12 @@ import { useState } from "react";
 
 import { ACTIONS_ROW, clean, useForm } from "@/components/project/common";
 import { RequestActions, type Material, type MR, type Vendor } from "@/components/project/materials";
-import { Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, SelectField, TextField, useAction, useLoad } from "@/components/ui";
+import { Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Pager, Panel, SelectField, TextField, useAction, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
 import { inr, qty, todayISO } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { resolveLink } from "@/lib/links";
+import { usePaged } from "@/lib/paged";
 import { useSession } from "@/lib/session";
 
 type VendorFull = Vendor & { gstin: string | null; contact_name: string | null; email: string | null; address: string | null; categories: string[] };
@@ -75,7 +76,7 @@ export default function MaterialsPage() {
   const { can, canAny } = useSession();
   const { run, busy } = useAction();
   const [status, setStatus] = useState("");
-  const mrs = useLoad((s) => api.get<MR[]>(`/material-requests${status ? `?status=${status}` : ""}`, s), [status]);
+  const mrs = usePaged<MR>("/material-requests", { status });
   const materials = useLoad((s) => api.get<Material[]>("/materials", s), []);
   const vendors = useLoad((s) => api.get<VendorFull[]>("/vendors", s), []);
   const [dialog, setDialog] = useState<{ kind: "vendor" | "rates"; vendor?: VendorFull } | null>(null);
@@ -87,11 +88,12 @@ export default function MaterialsPage() {
       {canAny(["materials.request", "materials.validate", "materials.approve", "procurement.manage"]) ? (
         <Panel title={t("materials.requests")} actions={<SelectField className="w-48" label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
           options={["requested", "approved", "ordered", "partially_received", "received", "rejected"].map((s) => ({ value: s, label: t(`status.${s}`) }))} />}>
-          {mrs.error ? <ErrorNote error={mrs.error} /> : !mrs.data ? <Loading /> : mrs.data.length === 0 ? <Empty>{t("materials.no_requests")}</Empty> : mrs.data.map((r) => (
+          {mrs.error ? <ErrorNote error={mrs.error} /> : !mrs.data ? <Loading /> : mrs.data.items.length === 0 ? <Empty>{t("materials.no_requests")}</Empty> : mrs.data.items.map((r) => (
             <Line key={r.id} item={r.id} title={<Link className="hover:underline" href={resolveLink(`/materials/${r.id}`, r.project_id)}>{r.lines.map((l) => `${l.description} ${qty(l.approved_quantity ?? l.quantity)} ${l.unit}`).join(", ")}</Link>}
               hint={<>{`${r.number} · ${r.project_code} · ${r.project_title} · ${r.requester_name} · ${t(`priority.${r.urgency}`)}`}{r.reason ? <span className="block">{r.reason}</span> : null}</>}
               right={<div className={ACTIONS_ROW}><RequestActions m={r} onDone={mrs.reload} /></div>} />
           ))}
+          <Pager page={mrs.data} onChange={mrs.setOffset} />
         </Panel>
       ) : null}
       <div className="grid gap-4 lg:grid-cols-2">

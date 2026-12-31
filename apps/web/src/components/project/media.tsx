@@ -11,6 +11,7 @@ import {
 import { api, items, newIdempotencyKey, uploadWithProgress, type Page } from "@/lib/api";
 import { fmtDate, fmtDateTime, todayISO } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { lighterPhoto } from "@/lib/photo";
 import { sendOrQueue } from "@/lib/offline";
 import { useSession } from "@/lib/session";
 
@@ -37,7 +38,7 @@ function Photos({ project }: TabProps) {
   const upload = async (files: FileList | null) => {
     for (const file of Array.from(files ?? [])) {
       const form = new FormData();
-      form.set("file", file);
+      form.set("file", await lighterPhoto(file));
       form.set("kind", "photo");
       if (caption) form.set("caption", caption);
       if (room) form.set("room_id", room);

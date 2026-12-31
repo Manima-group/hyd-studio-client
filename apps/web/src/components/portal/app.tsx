@@ -12,6 +12,7 @@ import {
 import { ApiError, api, newIdempotencyKey, setCsrf, uploadWithProgress } from "@/lib/api";
 import { fmtDate, fmtDateTime, inr, qty } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { lighterPhoto } from "@/lib/photo";
 
 type MediaRef = { id: string; url: string; thumb_url: string; original_url: string } | null;
 type Dashboard = {
@@ -437,7 +438,7 @@ function Messages() {
   const upload = async (files: FileList | null) => {
     for (const file of Array.from(files ?? [])) {
       const form = new FormData();
-      form.set("file", file);
+      form.set("file", await lighterPhoto(file));
       if (caption) form.set("caption", caption);
       try {
         const r = await uploadWithProgress<{ id: string }>("/portal/uploads", form, setPct);

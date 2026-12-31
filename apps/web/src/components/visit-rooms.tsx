@@ -9,6 +9,7 @@ import { Button, Empty, Modal, SelectField, TextField, useAction } from "@/compo
 import type { Measurement, VisitDetail, VisitPhoto } from "@/components/visits";
 import { api, uploadWithProgress } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { lighterPhoto } from "@/lib/photo";
 
 const SMALL = "min-h-8 px-2.5 text-xs";
 /** Feet in one of each unit. Feet themselves are entered with inches. */
@@ -37,7 +38,7 @@ function usePhotoUpload(visitId: string, onDone: () => void) {
   const upload = async (files: File[], roomId?: string) => {
     for (const file of files) {
       const form = new FormData();
-      form.set("file", file);
+      form.set("file", await lighterPhoto(file));
       if (roomId) form.set("measurement_id", roomId);
       if (file.lastModified) form.set("taken_at", new Date(file.lastModified).toISOString());
       setPct(0);

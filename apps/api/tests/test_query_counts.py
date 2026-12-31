@@ -50,3 +50,21 @@ def test_lists_do_not_query_for_each_row(make_user, project, queries):
     more = {p: queries(owner, p) for p in paths}
     grew = {p: (few[p], more[p]) for p in paths if more[p] > few[p]}
     assert grew == {}
+
+
+def test_quotations_are_searched_on_the_server(make_user, project):
+    owner = make_user("owner")
+    pr = project(owner)
+    for title in ("Kitchen 100% teak", "Wardrobe"):
+        ok(owner.post(f"/projects/{pr.id}/quotations", json={"title": title}), 201)
+    code = pr.title.split()[-1]
+
+    def found(query: str) -> list[str]:
+        r = ok(owner.get(f"/quotations?{query}"))
+        assert r["total"] == len(r["quotations"])
+        return sorted(q["title"] for q in r["quotations"] if q["project_id"] == str(pr.id))
+
+    assert found(f"q={code}") == ["Kitchen 100% teak", "Wardrobe"]
+    assert found("q=100%25") == ["Kitchen 100% teak"]
+    assert found(f"q={code}&status=draft") == ["Kitchen 100% teak", "Wardrobe"]
+    assert found(f"q={code}&status=issued") == []

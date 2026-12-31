@@ -1,7 +1,7 @@
 import { en } from "@/lib/i18n/en";
 import { hi } from "@/lib/i18n/hi";
 import { te } from "@/lib/i18n/te";
-import { tOr, translate, type TFunc } from "@/lib/i18n";
+import { loadLocale, tOr, translate, type TFunc } from "@/lib/i18n";
 
 const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
@@ -23,8 +23,10 @@ describe("dictionaries", () => {
 });
 
 describe("translate", () => {
-  it("fills placeholders and falls back to English", () => {
+  it("fills placeholders and falls back to English", async () => {
     expect(translate("en", "dashboard.title", { name: "Team" })).toBe("Welcome, Team");
+    expect(translate("hi", "common.save")).toBe(en["common.save"]); // until it has been fetched
+    await loadLocale("hi");
     expect(translate("hi", "common.save")).toBe(hi["common.save"]);
   });
   it("turns unknown enum keys into readable text", () => {

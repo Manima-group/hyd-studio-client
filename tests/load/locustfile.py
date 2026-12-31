@@ -108,6 +108,8 @@ class Owner(Staff):
 
     @task(1)
     def quotations(self):
+        if self.role != "owner":  # managers do not prepare quotations
+            return
         self.screen("/quotations", "/quotation-requests")
 
     @task(1)
@@ -118,7 +120,6 @@ class Owner(Staff):
 class Manager(Owner):
     role, weight = "manager", 4
     tabs = [OVERVIEW, PLAN, PHOTOS]
-
 
     @task(2)
     def note(self):

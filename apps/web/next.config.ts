@@ -4,6 +4,8 @@ const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   output: "standalone",
+  // Moved out of the public files after the build, see scripts/keep-source-maps.mjs.
+  productionBrowserSourceMaps: true,
   async headers() {
     return [
       {

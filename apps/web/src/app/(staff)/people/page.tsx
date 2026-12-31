@@ -8,7 +8,7 @@ import {
 } from "@/components/ui";
 import { api, items, qs, type Page } from "@/lib/api";
 import { fmtDate, fmtDateTime } from "@/lib/format";
-import { clearUsersCache } from "@/lib/hooks";
+import { clearUsersCache, useDebounced } from "@/lib/hooks";
 import { LOCALES, useI18n } from "@/lib/i18n";
 
 type User = {
@@ -108,7 +108,8 @@ function Users({ roles, perms }: { roles: Role[]; perms: Perm[] }) {
   const { t, locale } = useI18n();
   const { run } = useAction();
   const [q, setQ] = useState("");
-  const list = useLoad((s) => api.get<Page<User>>(`/users${qs({ q, limit: 200 })}`, s), [q]);
+  const search = useDebounced(q);
+  const list = useLoad((s) => api.get<Page<User>>(`/users${qs({ q: search, limit: 200 })}`, s), [search]);
   const [dialog, setDialog] = useState<{ kind: "new" | "edit" | "overrides" | "link"; user?: User; token?: string; path?: string } | null>(null);
   const done = (token?: string) => { clearUsersCache(); list.reload(); setDialog(token ? { kind: "link", token, path: "/accept-invite" } : null); };
   return (

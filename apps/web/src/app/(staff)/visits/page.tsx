@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 
-import { Empty, ErrorNote, Loading, PageHead, Panel, SelectField, TextField, useLoad } from "@/components/ui";
+import { Empty, ErrorNote, Loading, PageHead, Pager, Panel, SelectField, TextField } from "@/components/ui";
 import { VisitLine, type Visit } from "@/components/visits";
-import { api, qs } from "@/lib/api";
 import { todayISO } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { usePaged } from "@/lib/paged";
 
 const VIEWS = ["open", "review", "today", "completed", "all"] as const;
 
@@ -16,7 +16,7 @@ export default function Visits() {
   const [day, setDay] = useState("");
   const on = day || (view === "today" ? todayISO() : "");
   const status = view === "review" ? "submitted" : view === "open" || view === "completed" ? view : "";
-  const list = useLoad((s) => api.get<Visit[]>(`/site-visits${qs({ status, start: on, end: on })}`, s), [status, on]);
+  const list = usePaged<Visit>("/site-visits", { status, start: on, end: on });
   return (
     <>
       <PageHead title={t("nav.visits")} subtitle={t("visits.subtitle")} />
@@ -26,8 +26,9 @@ export default function Visits() {
             options={VIEWS.map((v) => ({ value: v, label: t(`visits.view_${v}`) }))} />
           <TextField label={t("visits.day")} type="date" value={on} onChange={(e) => { setDay(e.target.value); if (view === "today") setView("all"); }} />
         </div>
-        {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : !list.data ? <Loading /> : list.data.length === 0 ? <Empty>{t("visits.none")}</Empty> :
-          list.data.map((v) => <VisitLine key={v.id} visit={v} showAssignee />)}
+        {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : !list.data ? <Loading /> : list.data.items.length === 0 ? <Empty>{t("visits.none")}</Empty> :
+          list.data.items.map((v) => <VisitLine key={v.id} visit={v} showAssignee />)}
+        <Pager page={list.data} onChange={list.setOffset} />
       </Panel>
     </>
   );

@@ -6,12 +6,14 @@ import { useState, type FormEvent } from "react";
 
 import { TodoPanel } from "@/components/todo-panel";
 import {
-  Button, Count, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, Progress, SelectField, StatusTag, TextField, useAction, useLoad,
+  Button, Count, Empty, ErrorNote, Line, Loading, Modal, PageHead, Pager, Panel, Progress, SelectField, StatusTag, TextField, useAction, useLoad,
 } from "@/components/ui";
 import { api, items, qs, type Page } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
+import { useDebounced } from "@/lib/hooks";
 import { useUsers } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
+import { usePaged } from "@/lib/paged";
 import { pendingIn, usePending } from "@/lib/pending";
 import { useSession } from "@/lib/session";
 
@@ -30,7 +32,8 @@ function NewProject({ onDone }: { onDone: (id: string) => void }) {
   const users = useUsers();
   const { run, busy, fieldErrors } = useAction();
   const [q, setQ] = useState("");
-  const clients = useLoad((s) => api.get<Page<{ id: string; name: string }>>(`/clients${qs({ q, limit: 20 })}`, s).then(items), [q]);
+  const search = useDebounced(q);
+  const clients = useLoad((s) => api.get<Page<{ id: string; name: string }>>(`/clients${qs({ q: search, limit: 20 })}`, s).then(items), [search]);
   const [f, setF] = useState({ title: "", client_id: "", manager_user_id: "", site_address: "", start_date: "", target_handover: "", manager_contact_phone: "" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async (e: FormEvent) => {
@@ -64,7 +67,7 @@ export default function Projects() {
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
-  const list = useLoad((s) => api.get<Page<Project>>(`/projects${qs({ status, q, limit: 200 })}`, s), [status, q]);
+  const list = usePaged<Project>("/projects", { status, q });
   return (
     <>
       <PageHead title={t("projects.title")} subtitle={t("projects.subtitle")}
@@ -85,6 +88,7 @@ export default function Projects() {
               </>}
               right={<StatusTag status={p.status} />} />
           ))}
+        <Pager page={list.data} onChange={list.setOffset} />
       </Panel>
       <Modal open={creating} onClose={() => setCreating(false)} title={t("projects.new")} wide>
         <NewProject onDone={(id) => router.push(`/projects/${id}`)} />

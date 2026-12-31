@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, type ComponentType } from "react";
@@ -7,26 +8,29 @@ import { useMemo, type ComponentType } from "react";
 import { ErrorNote, Loading, PageHead, StatusTag, Tabs, useLoad } from "@/components/ui";
 import { Directions } from "@/components/site-location";
 import type { TabProps } from "@/components/project/common";
-import { AccessTab } from "@/components/project/access";
-import { AttendanceTab } from "@/components/project/attendance";
-import { BillsTab } from "@/components/project/bills";
-import { ChangeOrdersTab } from "@/components/project/change-orders";
-import { DesignTab } from "@/components/project/design";
-import { EstimatesTab } from "@/components/project/estimates";
-import { FinanceTab } from "@/components/project/finance";
-import { MaterialsTab } from "@/components/project/materials";
-import { MeasurementsTab } from "@/components/project/measurements";
-import { MediaTab } from "@/components/project/media";
 import { OverviewTab } from "@/components/project/overview";
-import { PlanningTab } from "@/components/project/planning";
-import { QualityTab } from "@/components/project/quality";
-import { QuotationsTab } from "@/components/project/quotations";
 import type { Project } from "@/app/(staff)/projects/page";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { usePending } from "@/lib/pending";
 import { useMarkMenu } from "@/lib/menu";
 import { useSession } from "@/lib/session";
+
+/** Each tab is fetched when it is first opened; the overview is what most people come for. */
+const tab = (load: () => Promise<ComponentType<TabProps>>) => dynamic(load, { loading: () => <Loading /> });
+const AccessTab = tab(() => import("@/components/project/access").then((x) => x.AccessTab));
+const AttendanceTab = tab(() => import("@/components/project/attendance").then((x) => x.AttendanceTab));
+const BillsTab = tab(() => import("@/components/project/bills").then((x) => x.BillsTab));
+const ChangeOrdersTab = tab(() => import("@/components/project/change-orders").then((x) => x.ChangeOrdersTab));
+const DesignTab = tab(() => import("@/components/project/design").then((x) => x.DesignTab));
+const EstimatesTab = tab(() => import("@/components/project/estimates").then((x) => x.EstimatesTab));
+const FinanceTab = tab(() => import("@/components/project/finance").then((x) => x.FinanceTab));
+const MaterialsTab = tab(() => import("@/components/project/materials").then((x) => x.MaterialsTab));
+const MeasurementsTab = tab(() => import("@/components/project/measurements").then((x) => x.MeasurementsTab));
+const MediaTab = tab(() => import("@/components/project/media").then((x) => x.MediaTab));
+const PlanningTab = tab(() => import("@/components/project/planning").then((x) => x.PlanningTab));
+const QualityTab = tab(() => import("@/components/project/quality").then((x) => x.QualityTab));
+const QuotationsTab = tab(() => import("@/components/project/quotations").then((x) => x.QuotationsTab));
 
 type TabDef = { id: string; perms: string[]; C: ComponentType<TabProps> };
 

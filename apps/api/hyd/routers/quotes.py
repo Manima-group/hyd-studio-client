@@ -11,13 +11,14 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Header
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from hyd.core.common import (
     PageParams,
     idem_lookup,
     idem_store,
+    like,
     next_number,
     notify,
     page_params,
@@ -284,8 +285,8 @@ def lead_details(eid: uuid.UUID, p: Principal = Depends(principal), db: Session 
 
 
 @router.get("/quotations")
-def all_quotations(params: PageParams = Depends(page_params), p: Principal = Depends(principal),
-                   db: Session = Depends(get_db)):
+def all_quotations(q: str | None = None, status: str | None = None, params: PageParams = Depends(page_params),
+                   p: Principal = Depends(principal), db: Session = Depends(get_db)):
     """Every lead that has no quotation yet, those ready for one first, and the latest revision of every quotation
     this person may see."""
     p.require("quote.manage", "quote.issue")
@@ -304,19 +305,23 @@ def all_quotations(params: PageParams = Depends(page_params), p: Principal = Dep
     newest = (select(func.max(QuotationVersion.revision)).where(QuotationVersion.quotation_id == Quotation.id)
               .correlate(Quotation).scalar_subquery())
     mine = visible_project_filter(db, p, Project.id)
-    total = db.scalar(select(func.count()).select_from(Quotation).join(Project, Project.id == Quotation.project_id).where(mine))
-    rows = db.execute(select(QuotationVersion, Quotation, Project, Client)
-                      .join(Quotation, Quotation.id == QuotationVersion.quotation_id)
-                      .join(Project, Project.id == Quotation.project_id).join(Client, Client.id == Project.client_id)
-                      .where(QuotationVersion.revision == newest, mine)
-                      .order_by(QuotationVersion.updated_at.desc(), QuotationVersion.id)
+    stmt = (select(QuotationVersion, Quotation, Project, Client)
+            .join(Quotation, Quotation.id == QuotationVersion.quotation_id)
+            .join(Project, Project.id == Quotation.project_id).join(Client, Client.id == Project.client_id)
+            .where(QuotationVersion.revision == newest, mine))
+    if status:
+        stmt = stmt.where(QuotationVersion.status == status)
+    if q:
+        stmt = stmt.where(or_(*(c.ilike(like(q)) for c in (Quotation.number, Quotation.title, Client.name, Project.title))))
+    total = db.scalar(select(func.count()).select_from(stmt.with_only_columns(QuotationVersion.id).subquery()))
+    rows = db.execute(stmt.order_by(QuotationVersion.updated_at.desc(), QuotationVersion.id)
                       .limit(params.limit).offset(params.offset))
     return jsonable({"total": total, "limit": params.limit, "offset": params.offset, "leads": leads, "quotations": [{
-        "id": v.id, "number": q.number, "title": q.title, "revision": v.revision, "status": v.status,
+        "id": v.id, "number": quote.number, "title": quote.title, "revision": v.revision, "status": v.status,
         "total": (v.issued_snapshot or {}).get("totals", {}).get("total") or v.totals.get("total"),
         "issued_at": v.issued_at, "valid_until": v.valid_until, "client_name": c.name, "project_id": pr.id,
         "project_code": pr.code, "project_title": pr.title, "project_status": pr.status, "enquiry_id": pr.enquiry_id,
-    } for v, q, pr, c in rows]})
+    } for v, quote, pr, c in rows]})
 
 
 @router.get("/quotation-versions/{vid}")

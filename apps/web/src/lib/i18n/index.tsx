@@ -1,10 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { en, type MessageKey } from "./en";
-import { hi } from "./hi";
-import { te } from "./te";
 
 export type Locale = "en" | "te" | "hi";
 export const LOCALES: { code: Locale; label: string }[] = [
@@ -12,13 +10,25 @@ export const LOCALES: { code: Locale; label: string }[] = [
   { code: "te", label: "తెలుగు" },
   { code: "hi", label: "हिन्दी" },
 ];
-const DICTS: Record<Locale, Record<MessageKey, string>> = { en, te, hi };
+type Dict = Record<MessageKey, string>;
+/** English comes with the app and is the fallback; the others are fetched when somebody chooses them. */
+const DICTS: Partial<Record<Locale, Dict>> = { en };
+const FETCH: Record<Exclude<Locale, "en">, () => Promise<Dict>> = {
+  te: () => import("./te").then((m) => m.te),
+  hi: () => import("./hi").then((m) => m.hi),
+};
+const known = (l: string | null): l is Locale => LOCALES.some((x) => x.code === l);
+
+export async function loadLocale(l: Locale): Promise<void> {
+  if (l !== "en") DICTS[l] ??= await FETCH[l]();
+}
+
 const STORAGE_KEY = "hyd.locale";
 
 export type TFunc = (key: MessageKey | string, vars?: Record<string, string | number | null | undefined>) => string;
 
 export function translate(locale: Locale, key: string, vars?: Record<string, string | number | null | undefined>): string {
-  const dict = DICTS[locale] as Record<string, string>;
+  const dict = (DICTS[locale] ?? en) as Record<string, string>;
   let s = dict[key] ?? (en as Record<string, string>)[key];
   if (s === undefined) {
     // Status and enum values fall back to a readable form of the identifier.
@@ -34,25 +44,31 @@ const I18nContext = createContext<Ctx | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>("en");
+  const wanted = useRef<Locale>("en");
+  const show = useCallback((l: Locale) => {
+    wanted.current = l;
+    // Without a connection the words stay in the language that is already here.
+    loadLocale(l).then(() => { if (wanted.current === l) setLocaleState(l); }).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
-    const saved = (typeof window !== "undefined" && window.localStorage.getItem(STORAGE_KEY)) as Locale | null;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- locale is read from localStorage after hydration to avoid a server/client mismatch
-    if (saved && saved in DICTS) setLocaleState(saved);
-  }, []);
+    // Read after hydration, because the server cannot know it.
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (known(saved)) show(saved);
+  }, [show]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
 
   const setLocale = useCallback((l: Locale) => {
-    setLocaleState(l);
+    show(l);
     try {
       window.localStorage.setItem(STORAGE_KEY, l);
     } catch {
       /* storage unavailable (private mode) */
     }
-  }, []);
+  }, [show]);
 
   const t = useCallback<TFunc>((key, vars) => translate(locale, key, vars), [locale]);
   const value = useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
@@ -73,11 +89,13 @@ export function tOr(t: TFunc, key: string, fallback: string): string {
 
 /** Translates an API error into the user's language (falls back to the server's English message). */
 export function errorText(t: TFunc, err: unknown): string {
-  const e = err as { messageKey?: string; message?: string; code?: string };
+  const e = err as { messageKey?: string; message?: string; code?: string; status?: number; correlationId?: string };
+  // The number leads a developer to the cause at /errors, so it is shown only when the fault is ours.
+  const ref = (e?.status ?? 0) >= 500 && e.correlationId ? ` ${t("errors.reference", { ref: e.correlationId.slice(0, 8) })}` : "";
   if (e?.messageKey) {
     const msg = t(e.messageKey);
     const generic = e.messageKey.split(".").pop()?.replace(/_/g, " ");
-    if (msg !== generic) return msg;
+    if (msg !== generic) return msg + ref;
   }
-  return e?.message || t("errors.internal_error");
+  return (e?.message || t("errors.internal_error")) + ref;
 }

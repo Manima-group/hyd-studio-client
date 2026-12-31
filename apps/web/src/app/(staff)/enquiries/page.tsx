@@ -7,14 +7,16 @@ import { Suspense, useState, type FormEvent } from "react";
 
 import { LocationField, SiteLocation, type Site } from "@/components/site-location";
 import {
-  Button, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Empty, ErrorNote, Line, Loading, Modal, PageHead, Pager, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
 import { PrepareQuotation } from "@/components/prepare-quotation";
 import { ScheduleVisit, Steps, VisitLine, VisitReport, type Visit, type VisitDetail } from "@/components/visits";
 import { api, items, qs, type Page } from "@/lib/api";
 import { fmtDateTime, inr } from "@/lib/format";
+import { useDebounced } from "@/lib/hooks";
 import { useUsers } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
+import { usePaged } from "@/lib/paged";
 import { useSession } from "@/lib/session";
 
 type Enquiry = {
@@ -42,7 +44,8 @@ function NewEnquiry({ onDone }: { onDone: (id: string) => void }) {
   const [clientId, setClientId] = useState("");
   const [added, setAdded] = useState(""); // the client saved by an earlier attempt, so that a retry does not add them twice
   const [q, setQ] = useState("");
-  const clients = useLoad((s) => api.get<Page<Client>>(`/clients${qs({ q, limit: 20 })}`, s).then(items), [q]);
+  const search = useDebounced(q);
+  const clients = useLoad((s) => api.get<Page<Client>>(`/clients${qs({ q: search, limit: 20 })}`, s).then(items), [search]);
   const [f, setF] = useState({ name: "", phone: "", email: "", preferred_language: "en", source: "", requirements: "",
     budget_min: "", budget_max: "", next_followup_at: "", site_address: "", site_location: "" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -251,7 +254,7 @@ function EnquiriesPage() {
   const setOpen = (id: string | null) => router.replace(id ? `/enquiries?open=${id}` : "/enquiries", { scroll: false });
   const open = useLoad((s) => (openId ? api.get<EnquiryFull>(`/enquiries/${openId}`, s) : Promise.resolve(null)), [openId]);
   const current = open.data?.id === openId ? open.data : null;
-  const list = useLoad((s) => api.get<Page<Enquiry>>(`/enquiries${qs({ status, q, limit: 100 })}`, s), [status, q]);
+  const list = usePaged<Enquiry>("/enquiries", { status, q });
   const due = useLoad((s) => api.get<Enquiry[]>("/followups/due", s).catch(() => []), []);
 
   const refresh = () => { list.reload(); due.reload(); };
@@ -279,6 +282,7 @@ function EnquiriesPage() {
               title={<button type="button" className="text-left hover:underline" onClick={() => setOpen(e.id)}>{e.client_name}</button>}
               hint={`${e.source ?? "—"} · ${fmtDateTime(e.created_at, locale)}`} right={<StatusTag status={e.status} />} />
           ))}
+        <Pager page={list.data} onChange={list.setOffset} />
       </Panel>
       <Modal open={creating} onClose={() => setCreating(false)} title={t("enquiries.new")} wide>
         <NewEnquiry onDone={(id) => { setCreating(false); refresh(); setOpen(id); }} />
