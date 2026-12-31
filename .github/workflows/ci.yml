@@ -129,7 +129,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck -x infra/aws/*.sh
+      - run: shellcheck -x infra/aws/*.sh tests/load/*.sh
       - name: Check the launch file
         run: |
           python3 -m venv /tmp/tools

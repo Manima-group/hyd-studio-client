@@ -76,7 +76,7 @@ def sample_photos(n: int = 6) -> list[dict[str, bytes]]:
     for i in range(n):
         gen = np.random.default_rng(i)
         base = Image.fromarray(gen.integers(40, 220, (9, 12, 3), dtype=np.uint8)).resize((3000, 2250), Image.BICUBIC)
-        noisy = np.clip(np.asarray(base, dtype=np.int16) + gen.normal(0, 6, (2250, 3000, 1)), 0, 255).astype(np.uint8)
+        noisy = np.clip(np.asarray(base, dtype=np.int16) + gen.normal(0, 6, (2250, 3000, 1)).astype(np.int16), 0, 255).astype(np.uint8)
         img = Image.fromarray(noisy)
         files = {}
         for name, size in (("original", 3000), ("web", 1600), ("thumb", 360)):

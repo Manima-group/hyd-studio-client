@@ -58,6 +58,16 @@ A load balancer needs at least two servers and a separate shared database, so it
 
 Measured on 2026-12-30 with this stack on two processor cores (not on AWS): about 0.5 GB of memory when idle and 0.85 GB after 60 simulated users, with no failed requests. 95% of requests took under 0.5 s with 5 users and under 1.1 s with 25.
 
+## Load test on the server
+
+Best before real client data is entered, and at a quiet time, because the live app may be slower meanwhile. Open a terminal as described below, then:
+
+```bash
+sudo bash /opt/hyd-studio/tests/load/on_server.sh
+```
+
+It starts a temporary copy of the app with made-up data and its own database, raises the load to 100 people, prints a table and removes the copy again. It does not touch the live database or files. It ends early if the live app becomes slow or memory runs short, and updates wait until it is finished. It takes about 15 minutes. Ctrl+C stops it safely.
+
 ## When something is wrong
 
 Open a terminal in the browser: EC2 → Instances → `hyd-studio` → **Connect** → **Session Manager**. Then `sudo -i` and `cd /opt/hyd-studio`.
