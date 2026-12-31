@@ -11,7 +11,9 @@ import { useSetPageTitle } from "@/components/page-title";
 import { useToast } from "@/components/toast";
 import { ApiError, type Page } from "@/lib/api";
 import { errorText, useI18n } from "@/lib/i18n";
+import { fieldTexts } from "@/lib/messages";
 import { usePending } from "@/lib/pending";
+import { useModalDialog } from "@/lib/top-dialog";
 
 // ---------------------------------------------------------------- layout
 /** Names the page in the header, and puts what it is for and its main actions at the top of the content. */
@@ -122,10 +124,13 @@ export function Loading() {
 
 export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const { t } = useI18n();
+  const status = (error as { status?: number } | null)?.status ?? -1;
   return (
     <div className="rounded-lg bg-[#fae8e3] px-3 py-2.5 text-xs text-[#a24a39]" role="alert">
       {errorText(t, error)}{" "}
-      {onRetry ? <button type="button" className="font-semibold underline" onClick={onRetry}>{t("common.retry")}</button> : null}
+      {/* Asking again does not help when it is not there or not allowed. */}
+      {[401, 403, 404].includes(status) ? null
+        : <button type="button" className="font-semibold underline" onClick={onRetry ?? (() => window.location.reload())}>{t("common.retry")}</button>}
     </div>
   );
 }
@@ -213,12 +218,7 @@ export function Button({ busy, variant = "primary", children, className = "", di
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { t } = useI18n();
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
+  useModalDialog(ref, open);
   return (
     <dialog ref={ref} onClose={onClose} aria-label={title}
       className={`m-auto w-[calc(100vw-24px)] ${wide ? "max-w-3xl" : "max-w-lg"} rounded-xl border border-line bg-white p-0 text-left text-ink shadow-2xl backdrop:bg-black/40`}>
@@ -226,12 +226,32 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
         <div className="max-h-[85vh] overflow-auto p-5">
           <div className="mb-4 flex items-start justify-between gap-3">
             <h2 className="text-lg font-bold">{title}</h2>
-            <button type="button" className="btn-ghost min-h-8 px-2" aria-label={t("common.close")} onClick={onClose}>×</button>
+            <button type="button" className="btn-ghost min-h-9 min-w-9 px-2 text-lg leading-none" aria-label={t("common.close")} onClick={onClose}>×</button>
           </div>
           {children}
         </div>
       ) : null}
     </dialog>
+  );
+}
+
+/** A button for a step that is hard to undo: it says what will happen and asks first. */
+export function ConfirmButton({ label, text, onConfirm, busy, variant = "secondary", className, disabled }: {
+  label: string; text: string; onConfirm: () => void | Promise<void>; busy?: boolean; variant?: "primary" | "secondary" | "danger" | "ghost"; className?: string; disabled?: boolean;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant={variant} className={className} busy={busy} disabled={disabled} onClick={() => setOpen(true)}>{label}</Button>
+      <Modal open={open} onClose={() => setOpen(false)} title={t("common.please_confirm")}>
+        <p className="text-[13.5px]">{text}</p>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button variant="secondary" onClick={() => setOpen(false)}>{t("common.go_back")}</Button>
+          <Button variant={variant === "primary" ? "primary" : "dark"} busy={busy} onClick={async () => { await onConfirm(); setOpen(false); }}>{label}</Button>
+        </div>
+      </Modal>
+    </>
   );
 }
 
@@ -246,28 +266,31 @@ export function Count({ n, className = "" }: { n?: number; className?: string })
   );
 }
 
-/** For a strip that scrolls sideways: keeps its current item (marked by `selector`) on the screen. */
-export function useCurrentInView<T extends HTMLElement>(selector: string, current: string) {
-  const ref = useRef<T>(null);
-  useEffect(() => {
-    const strip = ref.current;
-    const item = strip?.querySelector<HTMLElement>(selector);
-    if (strip && item) strip.scrollLeft += item.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - item.offsetWidth) / 2;
-  }, [selector, current]);
-  return ref;
-}
-
+/** Side by side where they fit. On phones and tablets a long row of tabs is one list to choose from, so nothing hides past the edge. */
 export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: string; count?: number }[]; active: string; onChange: (id: string) => void }) {
-  const strip = useCurrentInView<HTMLDivElement>("[aria-selected=true]", active);
+  const { t } = useI18n();
+  const long = tabs.length > 4;
+  const elsewhere = tabs.reduce((sum, tab) => sum + (tab.id === active ? 0 : tab.count ?? 0), 0);
   return (
-    <div ref={strip} role="tablist" className="no-print flex gap-0.5 overflow-x-auto border-b border-line [scrollbar-width:thin]">
-      {tabs.map((tab) => (
-        <button key={tab.id} role="tab" type="button" aria-selected={active === tab.id} onClick={() => onChange(tab.id)}
-          className={`border-b-2 px-3 py-2.5 text-[12.5px] whitespace-nowrap ${active === tab.id ? "border-brand font-semibold text-ink" : "border-transparent text-muted hover:text-ink"}`}>
-          {tab.label}<Count n={tab.count} className="ml-1.5" />
-        </button>
-      ))}
-    </div>
+    <>
+      {long ? (
+        <div className="no-print flex items-center gap-2 py-1.5 lg:hidden">
+          <select aria-label={t("nav.section")} value={active} onChange={(e) => onChange(e.target.value)}
+            className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-white px-3 text-[14px] font-semibold text-ink focus-visible:outline-2 focus-visible:outline-brand-deep">
+            {tabs.map((tab) => <option key={tab.id} value={tab.id}>{tab.count ? `${tab.label} (${tab.count})` : tab.label}</option>)}
+          </select>
+          <Count n={elsewhere} />
+        </div>
+      ) : null}
+      <div role="tablist" className={`no-print flex-wrap gap-0.5 border-b border-line ${long ? "hidden lg:flex" : "flex"}`}>
+        {tabs.map((tab) => (
+          <button key={tab.id} role="tab" type="button" aria-selected={active === tab.id} onClick={() => onChange(tab.id)}
+            className={`border-b-2 px-3 py-2.5 text-[12.5px] whitespace-nowrap ${active === tab.id ? "border-brand font-semibold text-ink" : "border-transparent text-muted hover:text-ink"}`}>
+            {tab.label}<Count n={tab.count} className="ml-1.5" />
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -292,6 +315,16 @@ export function useLoad<T>(loader: (signal: AbortSignal) => Promise<T>, deps: un
   return { data, error, loading, reload, setData };
 }
 
+/** Says how many files arrived. Why one did not is said when it fails. */
+export function useUploaded() {
+  const toast = useToast();
+  const { t } = useI18n();
+  return useCallback((done: number, total: number) => {
+    if (done && done === total) toast.success(t("media.uploaded_n", { n: done }));
+    else if (done) toast.warning(t("media.upload_partly", { n: done, total }));
+  }, [t, toast]);
+}
+
 /** Runs a mutation with busy state and toasts. Returns the result, or undefined on failure. */
 export function useAction() {
   const toast = useToast();
@@ -306,8 +339,8 @@ export function useAction() {
       if (success) toast.success(success);
       return out;
     } catch (e) {
-      if (e instanceof ApiError) setFieldErrors(e.fields);
-      toast.error(e, e instanceof ApiError && e.status === 0 ? t("errors.network_error") : undefined);
+      if (e instanceof ApiError) setFieldErrors(fieldTexts(t, e.fields));
+      toast.error(e);
       return undefined;
     } finally {
       setBusy(false);

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { E2E_PASSWORD } from "./global-setup";
-import { signIn } from "./helpers";
+import { openMenu, signIn, signOut } from "./helpers";
 
 /** What each role finds in its menu. A change here is a change to who sees what, so it is written out in full. */
 const MENU: Record<string, string[]> = {
@@ -27,7 +27,7 @@ for (const [role, menu] of Object.entries(MENU)) {
   test(`${role}: every page in the menu opens and fits the screen, and nothing else is offered`, async ({ page }) => {
     await signIn(page, role);
     const problems = watch(page);
-    const links = page.getByRole("navigation", { name: "Main navigation" }).locator("a");
+    const links = (await openMenu(page)).locator("a");
     const hrefs = await links.evaluateAll((all) => all.map((a) => a.getAttribute("href") ?? ""));
     expect(hrefs).toEqual(menu);
     for (const href of hrefs) {
@@ -76,7 +76,8 @@ test("the owner adds a user, who chooses a password, signs in and sees only thei
   await enter("Not-The-Password-1");
   await expect(joiner.getByRole("alert").filter({ hasText: /\S/ }).first()).toBeVisible();
   await enter(password);
-  const menu = joiner.getByRole("navigation", { name: "Main navigation" });
+  await expect(joiner).not.toHaveURL(/login/);
+  const menu = await openMenu(joiner);
   await expect(menu.getByRole("link", { name: /^Site visits/ })).toHaveCount(1);
   await expect(menu.getByRole("link", { name: /^People/ })).toHaveCount(0);
 
@@ -116,7 +117,7 @@ test("an admin adds people but finds owners out of reach", async ({ page }) => {
 test("on a shared device everybody lands on their own screens", async ({ page }) => {
   await signIn(page);
   await page.goto("/people");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await expect(page).toHaveURL(/\/login$/);
   const enter = async (role: string) => {
     await page.getByLabel("Email").fill(`${role}@example.com`);
@@ -128,7 +129,7 @@ test("on a shared device everybody lands on their own screens", async ({ page })
   await enter("worker");
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   await expect(page.getByText("Worker / Contractor").first()).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.goto("/login?next=/materials");
   await enter("supervisor");
   await expect(page).toHaveURL(/\/materials$/);

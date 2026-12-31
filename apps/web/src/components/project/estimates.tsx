@@ -40,8 +40,8 @@ function LineForm({ est, line, onDone }: { est: Estimate; line?: ELine; onDone: 
     <form className="grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
       e.preventDefault();
       const body = { ...clean(f), sort: line?.sort ?? est.lines.length };
-      const r = line ? await run(() => api.put(`/estimate-lines/${line.id}`, body), t("common.saved"))
-        : await run(() => api.post(`/estimates/${est.id}/lines`, body), t("common.saved"));
+      const r = line ? await run(() => api.put(`/estimate-lines/${line.id}`, body), t("saved.line"))
+        : await run(() => api.post(`/estimates/${est.id}/lines`, body), t("saved.line"));
       if (r) onDone();
     }}>
       <TextField label={t("measure.room_name")} value={f.room} onChange={set("room")} />
@@ -67,7 +67,7 @@ function Settings({ est, onDone }: { est: Estimate; onDone: () => void }) {
   return (
     <form className="grid gap-3 sm:grid-cols-3" onSubmit={async (e) => {
       e.preventDefault();
-      if (await run(() => api.patch(`/estimates/${est.id}`, clean(f)), t("common.saved"))) onDone();
+      if (await run(() => api.patch(`/estimates/${est.id}`, clean(f)), t("saved.estimate"))) onDone();
     }}>
       <TextField label={t("estimate.wastage")} type="number" min="0" max="100" step="0.01" value={f.wastage_percent} onChange={set("wastage_percent")} />
       <TextField label={t("estimate.overhead")} type="number" min="0" max="100" step="0.01" value={f.overhead_percent} onChange={set("overhead_percent")} />
@@ -137,7 +137,7 @@ export function EstimatesTab({ project, reload }: TabProps) {
       <Panel title={t("estimate.title")} actions={manage ? (
         <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => {
           e.preventDefault();
-          const r = await run(() => api.post<Estimate>(`/projects/${project.id}/estimates`, { source_survey_id: source || null }), t("common.saved"));
+          const r = await run(() => api.post<Estimate>(`/projects/${project.id}/estimates`, { source_survey_id: source || null }), t("saved.estimate_started"));
           if (r) { setSel(r.id); list.reload(); }
         }}>
           <SelectField className="w-56" label={t("estimate.from_survey")} value={source} onChange={(e) => setSource(e.target.value)} placeholder={t("estimate.blank")}
@@ -181,7 +181,7 @@ export function EstimatesTab({ project, reload }: TabProps) {
               `${qty(l.quantity)} ${t(`unit.${l.unit}`)}`, inr(l.material_cost_rate), inr(l.labour_cost_rate), inr(l.selling_rate),
               editable ? <div className={ACTIONS_ROW}>
                 <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => setEditing(l)}>{t("common.edit")}</Button>
-                <ActionButton path={`/estimate-lines/${l.id}/delete`} label={t("common.remove")} variant="ghost" onDone={list.reload} />
+                <ActionButton path={`/estimate-lines/${l.id}/delete`} label={t("common.remove")} confirm={t("common.confirm_remove")} variant="ghost" onDone={list.reload} />
               </div> : null])} />
           {editable ? <Button className="mt-3" onClick={() => setEditing("new")}>{t("estimate.add_line")}</Button> : null}
           <div className="mt-3 grid gap-1 text-[13px] sm:grid-cols-3">

@@ -26,7 +26,7 @@ function VendorForm({ vendor, onDone }: { vendor?: VendorFull; onDone: () => voi
     <form className="grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
       e.preventDefault();
       const body = { ...clean(f), active: Boolean(f.active), categories: (f.categories as string).split(",").map((x) => x.trim()).filter(Boolean) };
-      const r = vendor ? await run(() => api.patch(`/vendors/${vendor.id}`, body), t("common.saved")) : await run(() => api.post("/vendors", body), t("common.saved"));
+      const r = vendor ? await run(() => api.patch(`/vendors/${vendor.id}`, body), t("saved.vendor")) : await run(() => api.post("/vendors", body), t("saved.vendor"));
       if (r) onDone();
     }}>
       <TextField className="sm:col-span-2" label={t("common.name")} required value={f.name as string} onChange={set("name")} error={fieldErrors.name} />
@@ -56,7 +56,7 @@ function Rates({ vendor, materials }: { vendor: VendorFull; materials: Material[
       ))}
       <form className="grid gap-2 sm:grid-cols-2" onSubmit={async (e) => {
         e.preventDefault();
-        if (await run(() => api.post(`/vendors/${vendor.id}/rates`, { ...clean(f), approved: Boolean(f.approved) }), t("common.saved"))) {
+        if (await run(() => api.post(`/vendors/${vendor.id}/rates`, { ...clean(f), approved: Boolean(f.approved) }), t("saved.vendor_rate"))) {
           setF({ material_id: "", rate: "", valid_from: todayISO(), valid_to: "", approved: false }); list.reload();
         }
       }}>
@@ -102,7 +102,7 @@ export default function MaterialsPage() {
           ))}
           {proc ? <form className="mt-3 grid gap-2 sm:grid-cols-[1fr_120px_80px_auto] sm:items-end" onSubmit={async (e) => {
             e.preventDefault();
-            if (await run(() => api.post("/materials", { ...clean(m), active: true }), t("common.saved"))) { setMF({ name: "", category: "", unit: "nos", specification: "" }); materials.reload(); }
+            if (await run(() => api.post("/materials", { ...clean(m), active: true }), t("saved.material"))) { setMF({ name: "", category: "", unit: "nos", specification: "" }); materials.reload(); }
           }}>
             <TextField label={t("common.name")} required value={m.name} onChange={setM("name")} />
             <TextField label={t("bills.category")} value={m.category} onChange={setM("category")} />

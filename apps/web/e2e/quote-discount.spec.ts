@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { apiAs, signIn } from "./helpers";
+import { apiAs, signIn, openTab } from "./helpers";
 
 const shot = (page: Page, name: string) => (process.env.E2E_SHOTS ? page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png` }) : undefined);
 
@@ -27,7 +27,7 @@ test("a client asks for a discount, the owner revises, and the client sees the o
   await client.goto(new URL(grant.access_url).pathname);
   await client.getByLabel("Access code").fill(grant.code);
   await client.getByRole("button", { name: "Open" }).click();
-  await client.getByRole("tab", { name: "Quotations" }).click();
+  await openTab(client, "Quotations");
   await expect(client.getByRole("cell", { name: "10 ft × 2 ft 10 in" })).toBeVisible();
   await client.getByRole("button", { name: "Ask for a discount" }).click();
   const ask = client.getByRole("dialog");
@@ -67,13 +67,12 @@ test("a client asks for a discount, the owner revises, and the client sees the o
   await shot(page, `${info.project.name}-disc-4-builder`);
   await page.getByRole("button", { name: "Submit for review" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Submit for review" }).click();
-  page.on("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Issue to client" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Issue to client" }).click();
   await expect(page.getByRole("link", { name: "PDF", exact: true })).toBeVisible();
 
   await client.reload();
-  await client.getByRole("tab", { name: "Quotations" }).click();
+  await openTab(client, "Quotations");
   const seen = client.getByTestId("price-summary");
   await expect(seen.locator("s")).toHaveText(/1,18,000/);
   await expect(seen).toContainText("8% discount");

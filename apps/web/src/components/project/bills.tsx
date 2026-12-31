@@ -112,7 +112,7 @@ function BillEditor({ bill, vendors, rooms, onDone }: { bill: Bill; vendors: Ven
       </div>
       <form className="grid content-start gap-3 sm:grid-cols-2" onSubmit={async (e) => {
         e.preventDefault();
-        if (await run(() => api.patch(`/bills/${bill.id}`, clean(f)), t("common.saved"))) onDone();
+        if (await run(() => api.patch(`/bills/${bill.id}`, clean(f)), t("saved.bill"))) onDone();
       }}>
         <SelectField label={t("materials.vendor")} value={f.vendor_id} onChange={set("vendor_id")} placeholder={t("bills.vendor_not_listed")}
           options={vendors.map((v) => ({ value: v.id, label: v.name }))} />
@@ -251,7 +251,7 @@ export function SubmitBill({ projectId, onDone }: { projectId?: string; onDone: 
     <>
       <form className="grid items-end gap-2.5 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]" onSubmit={async (e) => {
         e.preventDefault();
-        const b = await run(() => api.post<Bill>(`/projects/${pid}/bills`, clean({ vendor_name: f.vendor_name, notes: f.notes, amount: f.amount })));
+        const b = await run(() => api.post<Bill>(`/projects/${pid}/bills`, clean({ vendor_name: f.vendor_name, notes: f.notes, amount: f.amount })), t("saved.bill_started"));
         if (b) { setF({ ...blank, project: f.project }); setBill(b); onDone(); }
       }}>
         {projectId ? null : <SelectField label={t("reports.project")} value={pid} onChange={set("project")} options={projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.title}` }))} />}

@@ -114,6 +114,33 @@ html[lang="hi"] body {
 .toast-progress > b { transform-origin: left; animation: toast-time var(--toast-ms, 5500ms) linear forwards; }
 .toast:hover .toast-progress > b, .toast:focus-within .toast-progress > b { animation-play-state: paused; }
 
+/* The menu scrolls without a scroll bar; an end that hides more fades out. */
+.menu-scroll { scrollbar-width: none; --above: 0px; --below: 0px; mask-image: linear-gradient(to bottom, transparent, #000 var(--above), #000 calc(100% - var(--below)), transparent); }
+.menu-scroll::-webkit-scrollbar { display: none; }
+.menu-scroll[data-more-above] { --above: 28px; }
+.menu-scroll[data-more-below] { --below: 36px; }
+.menu-scroll[data-more-below] + .menu-more { display: block; }
+/* On a laptop the rows move closer together, so that every link fits. Not for fingers. */
+@media (max-height: 850px) and (pointer: fine) {
+  .sidebar { gap: 10px; padding-block: 12px; }
+  .sidebar .menu-scroll { gap: 1px; }
+  .sidebar .menu-item { min-height: 31px; padding-block: 3px; }
+}
+@media (max-height: 670px) {
+  .sidebar-credit { display: none; }
+}
+
+.drawer[open] { animation: drawer-in 0.2s ease-out; }
+.drawer[open]::backdrop { animation: fade-in 0.2s ease-out; }
+@keyframes drawer-in { from { transform: translateX(-100%); } }
+@keyframes fade-in { from { opacity: 0; } }
+/* The page behind the open menu stays where it is. */
+html:has(.drawer[open]) { overflow: hidden; }
+/* The header stays on screen on phones and tablets, so what is scrolled to must stop below it. */
+@media (width < 64rem) { html { scroll-padding-top: 76px; } }
+/* Below 16px iPhones zoom into a field when it is tapped. */
+@media (pointer: coarse) and (width < 64rem) { .input, select { font-size: 16px; } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }

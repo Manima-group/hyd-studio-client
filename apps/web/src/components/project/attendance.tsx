@@ -40,8 +40,8 @@ function FenceForm({ project, fence, onDone }: { project: TabProps["project"]; f
       e.preventDefault();
       const body = { ...clean(f), latitude: Number(f.latitude), longitude: Number(f.longitude), radius_m: Number(f.radius_m),
         max_accuracy_m: Number(f.max_accuracy_m), max_age_seconds: Number(f.max_age_seconds), active: Boolean(f.active) };
-      const r = fence ? await run(() => api.put(`/geofences/${fence.id}`, body), t("common.saved"))
-        : await run(() => api.post(`/projects/${project.id}/geofences`, body), t("common.saved"));
+      const r = fence ? await run(() => api.put(`/geofences/${fence.id}`, body), t("saved.boundary"))
+        : await run(() => api.post(`/projects/${project.id}/geofences`, body), t("saved.boundary"));
       if (r) onDone();
     }}>
       <TextField className="sm:col-span-3" label={t("attendance.fence_label")} required value={f.label as string} onChange={set("label")} />
@@ -78,7 +78,7 @@ export function ExceptionReview({ ex, onDone }: { ex: AttException; onDone: () =
       e.preventDefault();
       const body = { decision: f.decision, note: f.note, adjusted_start: f.adjusted_start ? new Date(f.adjusted_start as string).toISOString() : null,
         adjusted_end: f.adjusted_end ? new Date(f.adjusted_end as string).toISOString() : null };
-      if (await run(() => api.post(`/attendance-exceptions/${ex.id}/review`, body), t("common.saved"))) onDone();
+      if (await run(() => api.post(`/attendance-exceptions/${ex.id}/review`, body), t("saved.attendance_review"))) onDone();
     }}>
       <SelectField label={t("common.decision")} value={f.decision as string} onChange={set("decision")}
         options={[{ value: "approved", label: t("common.approve") }, { value: "rejected", label: t("common.reject") }]} />

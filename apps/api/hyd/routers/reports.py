@@ -543,7 +543,7 @@ def _period(start: date | None, end: date | None) -> tuple[date, date]:
     end = end or date.today()
     start = start or end - timedelta(days=30)
     if start > end:
-        raise Validation("Start date must be before end date", {"start": "invalid"})
+        raise Validation("Start date must be before end date", {"start": "invalid"}, code="end_before_start")
     return start, end
 
 

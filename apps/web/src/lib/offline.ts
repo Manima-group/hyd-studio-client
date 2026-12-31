@@ -13,7 +13,8 @@ export type Draft = {
   idempotencyKey: string;
   label: string;
   createdAt: string;
-  lastError?: string;
+  /** Why the server did not accept it. */
+  problem?: { status: number; code: string; messageKey: string; message: string };
 };
 
 const DB = "hyd-offline";
@@ -64,9 +65,10 @@ export async function sendOrQueue<T>(d: Omit<Draft, "id" | "createdAt">): Promis
 }
 
 /** Replays queued drafts in order. Validation failures stay queued with the reason so the person can act. */
-export async function flushDrafts(): Promise<{ sent: number; failed: number }> {
+export async function flushDrafts(): Promise<{ sent: number; failed: number; problem?: Draft["problem"] }> {
   let sent = 0;
   let failed = 0;
+  let problem: Draft["problem"];
   const drafts = (await listDrafts()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   for (const d of drafts) {
     try {
@@ -76,8 +78,10 @@ export async function flushDrafts(): Promise<{ sent: number; failed: number }> {
     } catch (e) {
       if (e instanceof ApiError && e.status === 0) break; // still offline
       failed += 1;
-      await saveDraft({ ...d, lastError: (e as Error).message });
+      const { status = -1, code = "", messageKey = "", message } = e as Partial<ApiError> & Error;
+      problem = { status, code, messageKey, message };
+      await saveDraft({ ...d, problem });
     }
   }
-  return { sent, failed };
+  return { sent, failed, problem };
 }

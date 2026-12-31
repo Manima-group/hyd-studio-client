@@ -129,7 +129,7 @@ def verify(body: VerifyIn, request: Request, response: Response, db: Session = D
                 g.failed_attempts = 0
                 audit(db, "client_access.locked", "access_grant", g.id, grant_id=g.id, project_id=g.project_id)
         db.commit()
-        raise Unauthenticated(GENERIC)
+        raise Unauthenticated(GENERIC, code="wrong_access_code")
     g.failed_attempts, g.locked_until, g.last_used_at = 0, None, now
     raw, csrf = new_token(), new_token(24)
     minutes = g.session_minutes
@@ -158,15 +158,15 @@ class ClientCtx:
 def client(request: Request, db: Session = Depends(get_db)) -> ClientCtx:
     raw = request.cookies.get(CLIENT_COOKIE)
     if not raw:
-        raise Unauthenticated("Enter your access code to continue")
+        raise Unauthenticated("Enter your access code to continue", code="portal_signed_out")
     sess = db.scalar(select(ClientSession).where(ClientSession.token_hash == token_hash(raw)))
     now = utcnow()
     if sess is None or sess.revoked_at is not None or sess.expires_at <= now:
-        raise Unauthenticated("Your session has ended. Enter your access code again.")
+        raise Unauthenticated("Your session has ended. Enter your access code again.", code="portal_signed_out")
     g = db.get(AccessGrant, sess.grant_id)
     if (g is None or g.status != "active" or g.expires_at <= now or g.project_id != sess.project_id
             or g.rotated_at != sess.grant_rotation_marker):
-        raise Unauthenticated("Your session has ended. Enter your access code again.")
+        raise Unauthenticated("Your session has ended. Enter your access code again.", code="portal_signed_out")
     if request.method not in SAFE_METHODS and not constant_eq(request.headers.get("x-csrf-token", ""),
                                                               sess.csrf_token):
         raise Forbidden("Security check failed. Reload the page.", code="csrf_failed")
@@ -383,10 +383,11 @@ def respond_quotation(vid: uuid.UUID, body: QuoteResponseIn, c: ClientCtx = Depe
     pr = db.get(Project, v.project_id)
     asked = body.requested_discount_percent
     if asked is not None and body.action != "REQUEST_CORRECTION":
-        raise Validation("A discount is asked for as a correction", {"requested_discount_percent": "invalid"})
+        raise Validation("A discount is asked for as a correction", {"requested_discount_percent": "invalid"},
+                         code="unknown_choice")
     if body.action == "APPROVE":
         if not body.confirm:
-            raise Validation("Confirm that you approve this exact revision", {"confirm": "required"})
+            raise Validation("Confirm that you approve this exact revision", {"confirm": "required"}, code="confirm_needed")
         accept_version(db, v, grant_id=c.grant.id, session_id=c.session.id, note=body.note,
                        confirmation=f"Approved revision {v.revision} via private client access "
                                     f"({c.grant.label}); document sha256 {v.document_sha256}")
@@ -397,10 +398,11 @@ def respond_quotation(vid: uuid.UUID, body: QuoteResponseIn, c: ClientCtx = Depe
             raise Validation("This quotation has expired; request a new quotation from the team",
                              code="quote_expired")
         if asked is None and not (body.note or "").strip():
-            raise Validation("Describe what should change", {"note": "required"})
+            raise Validation("Describe what should change", {"note": "required"}, code="explain_needed")
         valid_lines = {str(x) for x in (ln.get("id") for ln in v.issued_snapshot.get("lines", [])) if x}
         if any(str(x) not in valid_lines for x in body.referenced_line_ids):
-            raise Validation("Referenced items do not belong to this quotation", {"referenced_line_ids": "invalid"})
+            raise Validation("Referenced items do not belong to this quotation", {"referenced_line_ids": "invalid"},
+                             code="wrong_project")
         target = "correction_requested" if body.action == "REQUEST_CORRECTION" else "new_requested"
         advance("quotation", v, target, body.action.lower())
         resp = QuotationResponse(id=uuid.uuid4(), version_id=v.id, project_id=v.project_id, action=body.action,
@@ -538,11 +540,11 @@ def respond_decision(did: uuid.UUID, body: DecisionIn, c: ClientCtx = Depends(cl
         raise Conflict("already_responded", "A response was already recorded")
     allowed = {"approve", "decline"} if d.kind == "change_order" else {"approve", "changes_requested"}
     if body.decision not in allowed:
-        raise Validation("This response is not available for this request", {"decision": "invalid"})
+        raise Validation("This response is not available for this request", {"decision": "invalid"}, code="unknown_choice")
     if body.decision == "approve" and not body.confirm:
-        raise Validation("Confirm your approval", {"confirm": "required"})
+        raise Validation("Confirm your approval", {"confirm": "required"}, code="confirm_needed")
     if body.decision != "approve" and not (body.note or "").strip():
-        raise Validation("Add a note explaining the change", {"note": "required"})
+        raise Validation("Add a note explaining the change", {"note": "required"}, code="explain_needed")
     now = utcnow()
     if d.kind == "change_order":
         co = db.get(ChangeOrder, d.change_order_id)
@@ -610,7 +612,7 @@ def send_feedback(body: FeedbackIn, c: ClientCtx = Depends(client), db: Session 
     for mid in body.media_ids:
         m = db.get(MediaAsset, mid)
         if m is None or m.project_id != c.project_id or m.uploaded_by_grant != c.grant.id:
-            raise Validation("Attach only photos you uploaded", {"media_ids": "invalid"})
+            raise Validation("Attach only photos you uploaded", {"media_ids": "invalid"}, code="wrong_project")
     f = ClientFeedback(project_id=c.project_id, grant_id=c.grant.id, message=body.message,
                        media_ids=[str(x) for x in body.media_ids])
     db.add(f)
@@ -683,7 +685,7 @@ class AcceptIn(BaseModel):
 def accept_handover(body: AcceptIn, c: ClientCtx = Depends(client), db: Session = Depends(get_db)):
     pr = db.get(Project, c.project_id)
     if not body.confirm:
-        raise Validation("Confirm the walkthrough and acceptance", {"confirm": "required"})
+        raise Validation("Confirm the walkthrough and acceptance", {"confirm": "required"}, code="confirm_needed")
     if pr.status != "handover_ready":
         raise Validation("Handover is not ready for acceptance yet", code="handover_not_ready")
     if db.scalar(select(AcceptanceRecord.id).where(AcceptanceRecord.project_id == pr.id,
@@ -728,7 +730,7 @@ def raise_ticket(body: TicketIn, c: ClientCtx = Depends(client), db: Session = D
     if body.warranty_item_id:
         w = db.get(WarrantyItem, body.warranty_item_id)
         if w is None or w.project_id != pr.id:
-            raise Validation("Unknown warranty item", {"warranty_item_id": "invalid"})
+            raise Validation("Unknown warranty item", {"warranty_item_id": "invalid"}, code="unknown_choice")
     t = ServiceTicket(project_id=pr.id, warranty_item_id=body.warranty_item_id, number=next_number(db,
                       "service_ticket"), title=body.title, description=body.description,
                       raised_by_grant=c.grant.id)

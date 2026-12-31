@@ -162,7 +162,7 @@ def revoke_sessions(user_id: uuid.UUID, p: Principal = Depends(principal), db: S
 def _assign_role(db: Session, p: Principal, u: User, key: str) -> None:
     role = db.scalar(select(Role).where(Role.key == key))
     if role is None:
-        raise Validation(f"Unknown role {key}", {"role_keys": key})
+        raise Validation(f"Unknown role {key}", {"role_keys": key}, code="unknown_choice")
     may_give(p, role_permissions(db, role.id), owner=key == OWNER)
     exists = db.scalar(select(UserRole).where(UserRole.user_id == u.id, UserRole.role_id == role.id,
                                               UserRole.revoked_at.is_(None)))
@@ -212,7 +212,7 @@ def add_override(user_id: uuid.UUID, body: OverrideIn, p: Principal = Depends(pr
                  db: Session = Depends(get_db)):
     authority = p.require("admin.users")
     if body.permission not in PERMISSIONS:
-        raise Validation("Unknown permission", {"permission": body.permission})
+        raise Validation("Unknown permission", {"permission": body.permission}, code="unknown_choice")
     u = get_or_404(db, User, user_id)
     may_change(db, p, u)
     if body.effect == "grant":
@@ -302,7 +302,7 @@ def create_role(body: RoleIn, p: Principal = Depends(principal), db: Session = D
     authority = p.require("admin.users")
     bad = [x for x in body.permissions if x not in PERMISSIONS]
     if bad:
-        raise Validation("Unknown permissions", {"permissions": ",".join(bad)})
+        raise Validation("Unknown permissions", {"permissions": ",".join(bad)}, code="unknown_choice")
     may_give(p, set(body.permissions))
     r = Role(key=body.key, label=body.label, description=body.description)
     db.add(r)
@@ -331,7 +331,7 @@ def update_role(role_id: uuid.UUID, body: RolePatch, p: Principal = Depends(prin
     if body.permissions is not None:
         bad = [x for x in body.permissions if x not in PERMISSIONS]
         if bad:
-            raise Validation("Unknown permissions", {"permissions": ",".join(bad)})
+            raise Validation("Unknown permissions", {"permissions": ",".join(bad)}, code="unknown_choice")
         if r.key == OWNER:
             raise Validation("Owners always have every permission", code="owner_role_fixed")
         may_give(p, set(body.permissions) - role_permissions(db, r.id))
@@ -362,7 +362,7 @@ class SupportIn(BaseModel):
 def grant_support(body: SupportIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     authority = p.require("admin.users")
     if body.ends_on < body.starts_on or (body.ends_on - body.starts_on).days > 14:
-        raise Validation("Support access must be 14 days or less", {"ends_on": "invalid"})
+        raise Validation("Support access must be 14 days or less", {"ends_on": "invalid"}, code="support_too_long")
     if body.user_id in owners(db):  # the dates would shut the owner out afterwards
         raise Validation("Support access is not for owners", {"user_id": "owner"}, code="support_not_for_owners")
     s = SupportAccess(**body.model_dump(), approved_by=p.id)
@@ -432,7 +432,7 @@ async def upload_logo(file: UploadFile = File(...), p: Principal = Depends(princ
     authority = p.require("admin.settings")
     org = db.scalar(select(Organization))
     if org is None:
-        raise Validation("Save the organization details first")
+        raise Validation("Save the organization details first", code="organization_missing")
     asset = store_upload(db, data=await file.read(), filename=file.filename, kind="logo", project_id=None,
                          uploaded_by=p.id)
     org.logo_media_id = asset.id
@@ -459,7 +459,8 @@ def _splits(value) -> str:
         if not all(sum(one) == 100 and min(one) > 0 for one in out):
             raise ValueError
     except (ArithmeticError, ValueError) as e:
-        raise Validation("Write each split as percentages that add up to 100, such as 20/80, 50/50", {"value": "invalid"}) from e
+        raise Validation("Write each split as percentages that add up to 100, such as 20/80, 50/50", {"value": "invalid"},
+                         code="splits_invalid") from e
     return ", ".join("/".join(f"{n.normalize():f}" for n in one) for one in out)
 
 
@@ -467,17 +468,17 @@ def _splits(value) -> str:
 def put_setting(key: str, body: SettingIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     authority = p.require("admin.settings")
     if key not in DEFAULT_SETTINGS:
-        raise Validation("Unknown setting", {"key": key})
+        raise Validation("Unknown setting", {"key": key}, code="unknown_choice")
     if key.startswith("approval.") and key.endswith("threshold"):
         try:
             if Decimal(str(body.value)) < 0:
                 raise ValueError
         except Exception as e:
-            raise Validation("Threshold must be a non-negative amount", {"value": "invalid"}) from e
+            raise Validation("Threshold must be a non-negative amount", {"value": "invalid"}, code="threshold_invalid") from e
     if key == "quote.payment_splits":
         body.value = _splits(body.value)
     if key == "invoice.default_due_days" and not (isinstance(body.value, int) and 0 <= body.value <= 365):
-        raise Validation("Give a number of days from 0 to 365", {"value": "invalid"})
+        raise Validation("Give a number of days from 0 to 365", {"value": "invalid"}, code="days_invalid")
     row = db.scalar(select(Setting).where(Setting.key == key))
     if row is None:
         db.add(Setting(key=key, value=body.value))
@@ -511,7 +512,8 @@ def put_sequence(key: str, body: SequenceIn, p: Principal = Depends(principal), 
         db.add(seq)
     else:
         if body.next_value is not None and body.next_value < seq.next_value:
-            raise Validation("Numbering cannot move backwards (would duplicate numbers)", {"next_value": "too low"})
+            raise Validation("Numbering cannot move backwards (would duplicate numbers)", {"next_value": "too_low"},
+                             code="numbering_backwards")
         seq.prefix, seq.padding, seq.reset_yearly = body.prefix, body.padding, body.reset_yearly
         if body.next_value:
             seq.next_value = body.next_value
@@ -546,7 +548,8 @@ def create_tax(body: TaxIn, p: Principal = Depends(principal), db: Session = Dep
     if body.components:
         total = sum(Decimal(str(c.get("rate", 0))) for c in body.components)
         if total != body.rate:
-            raise Validation("Component rates must add up to the total rate", {"components": "mismatch"})
+            raise Validation("Component rates must add up to the total rate", {"components": "mismatch"},
+                             code="tax_parts_mismatch")
     t = TaxRate(**body.model_dump(), status="draft")
     db.add(t)
     audit(db, "tax.created", "tax_rate", t.id, actor=p, authority=authority, **body.model_dump())
@@ -560,7 +563,7 @@ def approve_tax(tax_id: uuid.UUID, p: Principal = Depends(principal), db: Sessio
     authority = p.require("tax.configure")
     t = get_or_404(db, TaxRate, tax_id)
     if t.status != "draft":
-        raise Validation("Only draft rates can be approved")
+        raise Validation("Only draft rates can be approved", code="invalid_state")
     t.status, t.approved_by, t.approved_at = "approved", p.id, utcnow()
     audit(db, "tax.approved", "tax_rate", t.id, actor=p, authority=authority)
     db.commit()
@@ -652,7 +655,7 @@ def list_rates(q: str | None = None, p: Principal = Depends(principal), db: Sess
 def create_rate(body: RateIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     authority = p.require("admin.settings", "estimate.manage")
     if body.basis not in BASES:
-        raise Validation("Unknown unit basis", {"basis": body.basis})
+        raise Validation("Unknown unit basis", {"basis": body.basis}, code="unknown_choice")
     r = RateItem(**body.model_dump())
     db.add(r)
     audit(db, "rate.created", "rate_item", r.id, actor=p, authority=authority)
@@ -687,7 +690,7 @@ def create_template(body: TemplateIn, p: Principal = Depends(principal), db: Ses
     authority = p.require("admin.settings", "tasks.manage")
     for s in body.stages:
         if not s.get("name") or Decimal(str(s.get("weight", 1))) < 0:
-            raise Validation("Each stage needs a name and a non-negative weight")
+            raise Validation("Each stage needs a name and a non-negative weight", code="stage_name_needed")
     t = ProjectTemplate(**body.model_dump())
     db.add(t)
     audit(db, "template.created", "project_template", t.id, actor=p, authority=authority)

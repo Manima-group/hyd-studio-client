@@ -53,7 +53,7 @@ export default function Account() {
         <Panel title={t("account.profile")}>
           <form className="grid gap-3" onSubmit={async (e) => {
             e.preventDefault();
-            if (await run(() => api.patch("/me", { display_name: name, phone: phone || null, locale: lang }), t("common.saved"))) { setLocale(lang); await refresh(); }
+            if (await run(() => api.patch("/me", { display_name: name, phone: phone || null, locale: lang }), t("saved.profile"))) { setLocale(lang); await refresh(); }
           }}>
             <TextField label={t("account.name")} required value={name} onChange={(e) => setName(e.target.value)} />
             <TextField label={t("common.phone")} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />

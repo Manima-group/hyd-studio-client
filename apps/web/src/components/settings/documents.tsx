@@ -39,7 +39,7 @@ function TemplateForm({ saved, standard, onSaved }: { saved: Template; standard:
   return (
     <form className="grid gap-4" onSubmit={async (e) => {
       e.preventDefault();
-      if (await run(() => api.put("/document-template", f), t("common.saved"))) onSaved();
+      if (await run(() => api.put("/document-template", f), t("saved.template"))) onSaved();
     }}>
       <Panel title={t("documents.look")} sub={t("documents.look_hint")}>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -103,7 +103,7 @@ export function SavedTerms() {
             e.preventDefault();
             const { title, body, locale, on_quotation, on_invoice, id } = editing;
             const data = { title, body, locale, on_quotation, on_invoice };
-            if (await run(() => (id ? api.patch(`/terms-items/${id}`, data) : api.post("/terms-items", data)), t("common.saved"))) { setEditing(null); list.reload(); }
+            if (await run(() => (id ? api.patch(`/terms-items/${id}`, data) : api.post("/terms-items", data)), t("terms.saved"))) { setEditing(null); list.reload(); }
           }}>
             <TextField label={t("terms.title")} required maxLength={120} value={editing.title} onChange={(e) => set({ title: e.target.value })} />
             <TextArea label={t("terms.body")} required rows={4} maxLength={2000} value={editing.body} onChange={(e) => set({ body: e.target.value })} hint={t("terms.tax_hint")} />

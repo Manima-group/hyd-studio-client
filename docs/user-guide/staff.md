@@ -4,13 +4,13 @@ Everyone signs in at the same address with their own email and password. What yo
 
 ## Daily work
 - **View** shows everything in a record before you send it, and again after. When you press Submit, check the details and photos, then confirm underneath. **Approvals** lists what you sent that is still waiting, and what waits for you.
-- **On a phone**, tables turn into cards, so every button stays on the screen.
+- **On a phone or tablet**, the button with three lines at the top left opens the menu with all your pages, your account, the language and *Sign out*. The red number on it is what waits for you. Tables turn into cards, so every button stays on the screen, and the sections of a project are one list to choose from.
 - **Dashboard** shows tasks, approvals, follow-ups and site status for you.
 - **My to-do list today** (on the dashboard) puts your site visits and tasks in one list, most urgent first. Visits in the next 7 days are below it.
 - **Site visits**: open the visit, tap *Directions* on the to-do list to open the route in your maps app, press *Start visit* on arrival (your location is read once, so allow it when the phone asks), and record whether the client approves measurements and photos. If they approve, add each room and your photos, then press *Submit for approval*. It needs at least one room and one photo. You are told when it is approved or sent back; if sent back, fix what is missing and submit again. If they decline, write the reason and the visit ends there.
 - **My tasks**: open a task, post an update with photos, mark it submitted. Progress only counts once someone else verifies it.
 - **Attendance**: tap *Check in* on arrival and *Check out* when leaving. Your location is read once when you tap, never tracked in the background. If you are outside the site boundary, the location is inaccurate, or you are offline, the tap is still recorded and a manager reviews it. Forgot to tap? Use *Request correction*.
-- **Offline**: task updates, daily reports and attendance taps made without a connection are saved on the phone and sent automatically when you reconnect. The banner shows how many are waiting.
+- **Offline**: task updates, daily reports and attendance taps made without a connection are saved on the phone and sent automatically when you reconnect. The banner shows how many are waiting; press *View* to see them and why one was not accepted. Connect before you sign out.
 
 ## Project workspace tabs
 - **Overview**: status, team, progress shared with the client, finance summary.

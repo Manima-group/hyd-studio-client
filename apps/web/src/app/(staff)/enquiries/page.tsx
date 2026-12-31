@@ -126,7 +126,7 @@ function EnquiryDetail({ e, onChanged }: { e: EnquiryFull; onChanged: () => void
   const [again, setAgain] = useState(false);
   const [conv, setConv] = useState({ title: e.client_name ?? "", manager: "", handover: "" });
 
-  const move = async (to: string, message = t("common.saved")) => {
+  const move = async (to: string, message = t("saved.enquiry")) => {
     if (await run(() => api.post(`/enquiries/${e.id}/transition`, { to, reason: reason.trim() || null }), message)) { setReason(""); onChanged(); }
   };
   const log = async (ev: FormEvent) => {

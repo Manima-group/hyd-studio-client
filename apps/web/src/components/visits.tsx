@@ -106,7 +106,7 @@ export function ScheduleVisit({ enquiryId, visit, address = "", onDone }: { enqu
     const body = { scheduled_at: new Date(f.at).toISOString(), assigned_user_id: f.user, priority: f.priority,
       address: f.address || null, notes: f.notes || null };
     const r = await run(() => (visit ? api.patch<Visit>(`/site-visits/${visit.id}`, body)
-      : api.post<Visit>("/site-visits", { enquiry_id: enquiryId, ...body })), visit ? t("common.saved") : t("enquiries.visit_scheduled"));
+      : api.post<Visit>("/site-visits", { enquiry_id: enquiryId, ...body })), visit ? t("saved.visit") : t("enquiries.visit_scheduled"));
     if (r) onDone();
   };
   return (

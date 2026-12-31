@@ -258,15 +258,15 @@ def decide_mr(mid: uuid.UUID, body: MRDecision, p: Principal = Depends(principal
         deciders = request_approvers(db, mr)
         if p.id not in deciders:
             ensure_independent(p, mr.requested_by, what="this material request")
-            raise Forbidden("An administrator approves material requests")
+            raise Forbidden("An administrator approves material requests", code="admin_approves_materials")
         if not body.need_verified:
-            raise Validation("Confirm that the client's project needs this", {"need_verified": "required"})
+            raise Validation("Confirm that the client's project needs this", {"need_verified": "required"}, code="confirm_needed")
         advance("material_request", mr, "approved", "approve")
         mr.approved_by = p.id
         for ln in db.scalars(select(MaterialRequestLine).where(MaterialRequestLine.request_id == mr.id)):
             q = body.approved_quantities.get(ln.id, ln.quantity)
             if q <= 0 or q > ln.quantity:
-                raise Validation("Approved quantity must be positive and not exceed the request")
+                raise Validation("Approved quantity must be positive and not exceed the request", code="bad_approved_quantity")
             ln.approved_quantity = q
         notify(db, users_with_permission(db, "procurement.manage", pid), "material_request.to_order",
                f"Approved, ready to order: {mr.number}", body=f"{mr.number} · {_mr_summary(db, mr)}",
@@ -274,7 +274,7 @@ def decide_mr(mid: uuid.UUID, body: MRDecision, p: Principal = Depends(principal
     elif body.decision == "reject":
         authority = p.require("materials.validate", "materials.approve", project_id=pid)
         if not body.note:
-            raise Validation("A reason is required", {"note": "required"})
+            raise Validation("A reason is required", {"note": "required"}, code="reason_required")
         advance("material_request", mr, "rejected", "reject")
     else:
         authority = "requester" if mr.requested_by == p.id else p.require("materials.validate", project_id=pid)
@@ -382,7 +382,7 @@ def po_action(poid: uuid.UUID, body: PODecision, p: Principal = Depends(principa
     else:
         authority = p.require("procurement.manage", project_id=pid)
         if db.scalar(select(Delivery.id).where(Delivery.po_id == po.id).limit(1)):
-            raise Validation("Purchase orders with deliveries cannot be cancelled; record a return")
+            raise Validation("Purchase orders with deliveries cannot be cancelled; record a return", code="po_has_deliveries")
         advance("purchase_order", po, "cancelled", "cancel")
     audit(db, f"po.{body.action}", "purchase_order", po.id, actor=p, authority=authority, project_id=pid,
           note=body.note)
@@ -429,9 +429,9 @@ def receive(poid: uuid.UUID, body: DeliveryIn, p: Principal = Depends(principal)
     for li in body.lines:
         ln = db.scalar(select(PurchaseOrderLine).where(PurchaseOrderLine.id == li.po_line_id).with_for_update())
         if ln is None or ln.po_id != po.id:
-            raise Validation("Line does not belong to this purchase order")
+            raise Validation("Line does not belong to this purchase order", code="wrong_project")
         if li.damaged > li.received:
-            raise Validation("Damaged quantity exceeds received quantity")
+            raise Validation("Damaged quantity exceeds received quantity", code="damaged_exceeds_received")
         if ln.received_quantity + li.received > ln.quantity:
             raise Validation("Received quantity exceeds the ordered quantity", code="over_receipt")
         ln.received_quantity += li.received
@@ -468,7 +468,7 @@ def return_to_vendor(poid: uuid.UUID, body: ReturnIn, p: Principal = Depends(pri
     po, authority = load_scoped(db, p, PurchaseOrder, poid, "procurement.manage")
     ln = db.scalar(select(PurchaseOrderLine).where(PurchaseOrderLine.id == body.po_line_id).with_for_update())
     if ln is None or ln.po_id != po.id:
-        raise Validation("Line does not belong to this purchase order")
+        raise Validation("Line does not belong to this purchase order", code="wrong_project")
     if ln.returned_quantity + body.quantity > ln.received_quantity:
         raise Validation("Cannot return more than received", code="over_return")
     if balance(db, po.project_id, ln.material_id) - body.quantity < 0:
@@ -496,15 +496,15 @@ def record_movement(pid: uuid.UUID, body: MovementIn, p: Principal = Depends(pri
     if body.kind == "adjusted":
         authority = ensure_project(db, p, pid, "stock.adjust")
         if not body.reason:
-            raise Validation("Adjustments require a documented reason", {"reason": "required"})
+            raise Validation("Adjustments require a documented reason", {"reason": "required"}, code="reason_required")
         qty = body.quantity
     else:
         authority = ensure_project(db, p, pid, "materials.request", "materials.validate", "procurement.manage")
         if body.quantity <= 0:
-            raise Validation("Quantity must be positive", {"quantity": "invalid"})
+            raise Validation("Quantity must be positive", {"quantity": "invalid"}, code="quantity_invalid")
         qty = -body.quantity
     if qty == 0:
-        raise Validation("Quantity must not be zero")
+        raise Validation("Quantity must not be zero", code="quantity_invalid")
     get_or_404(db, Material, body.material_id)
     if body.kind != "adjusted" and balance(db, pid, body.material_id) + qty < 0:
         raise Validation("Not enough stock on site", code="negative_stock")
@@ -512,7 +512,7 @@ def record_movement(pid: uuid.UUID, body: MovementIn, p: Principal = Depends(pri
           approved_by=p.id if body.kind == "adjusted" else None)
     if body.kind == "transferred_out":
         if not body.target_project_id:
-            raise Validation("Choose the destination site", {"target_project_id": "required"})
+            raise Validation("Choose the destination site", {"target_project_id": "required"}, code="destination_needed")
         ensure_project(db, p, body.target_project_id, "materials.request", "materials.validate", "procurement.manage")
         _move(db, p, body.target_project_id, body.material_id, "transferred_in", body.quantity, "project", pid,
               body.reason)

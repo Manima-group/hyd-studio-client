@@ -160,7 +160,7 @@ def normalize_phone(phone: str | None) -> str | None:
     if len(digits) == 10:
         digits = "91" + digits
     if not 8 <= len(digits) <= 15:
-        raise Validation("Enter a valid phone number with country code", {"phone": "invalid"})
+        raise Validation("Enter a valid phone number with country code", {"phone": "invalid"}, code="phone_invalid")
     return digits
 
 
@@ -176,7 +176,7 @@ class ShareIn(BaseModel):
 def share(body: ShareIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     """Builds a manual-share link and records the intent. The user picks the recipient and presses send."""
     if body.purpose not in PURPOSES:
-        raise Validation("Unknown share purpose", {"purpose": "invalid"})
+        raise Validation("Unknown share purpose", {"purpose": "invalid"}, code="unknown_choice")
     if body.project_id:
         ensure_project(db, p, body.project_id)
     phone = normalize_phone(body.phone)

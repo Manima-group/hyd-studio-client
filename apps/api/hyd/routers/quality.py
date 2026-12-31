@@ -61,14 +61,14 @@ def _member(db: Session, pid: uuid.UUID, user_id: uuid.UUID | None) -> None:
     if user_id and not db.scalar(select(ProjectMember.id).where(ProjectMember.project_id == pid,
                                                                 ProjectMember.user_id == user_id,
                                                                 ProjectMember.removed_at.is_(None))):
-        raise Validation("The assignee must be a member of this project", {"assignee_id": "not_member"})
+        raise Validation("The assignee must be a member of this project", {"assignee_id": "not_member"}, code="not_a_member")
 
 
 def _evidence(db: Session, pid: uuid.UUID, ids: list[uuid.UUID]) -> list[str]:
     for mid in ids:
         m = db.get(MediaAsset, mid)
         if m is None or m.project_id != pid:
-            raise Validation("Evidence belongs to another project", {"media_ids": "invalid"})
+            raise Validation("Evidence belongs to another project", {"media_ids": "invalid"}, code="wrong_project")
     return [str(x) for x in ids]
 
 
@@ -175,11 +175,11 @@ def create_snag(pid: uuid.UUID, body: SnagIn, p: Principal = Depends(principal),
     if body.room_id:
         r = db.get(Room, body.room_id)
         if r is None or r.project_id != pid:
-            raise Validation("Room does not belong to this project", {"room_id": "invalid"})
+            raise Validation("Room does not belong to this project", {"room_id": "invalid"}, code="wrong_project")
     if body.inspection_id:
         i = db.get(Inspection, body.inspection_id)
         if i is None or i.project_id != pid:
-            raise Validation("Inspection does not belong to this project", {"inspection_id": "invalid"})
+            raise Validation("Inspection does not belong to this project", {"inspection_id": "invalid"}, code="wrong_project")
     _member(db, pid, body.assignee_id)
     data = body.model_dump()
     data["evidence_media_ids"] = _evidence(db, pid, body.evidence_media_ids)
@@ -224,7 +224,7 @@ class SnagCorrect(BaseModel):
 def correct_snag(sid: uuid.UUID, body: SnagCorrect, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     s, authority = load_scoped(db, p, Snag, sid, "quality.manage", "tasks.submit")
     if s.assignee_id != p.id and not p.has("quality.manage", s.project_id):
-        raise Forbidden("Only the assignee can record the correction")
+        raise Forbidden("Only the assignee can record the correction", code="not_the_assignee")
     advance("snag", s, "corrected", "correct")
     s.correction_note, s.corrected_by = body.note, p.id
     s.evidence_media_ids = list(s.evidence_media_ids) + _evidence(db, s.project_id, body.evidence_media_ids)
@@ -251,7 +251,7 @@ def verify_snag(sid: uuid.UUID, body: SnagVerify, p: Principal = Depends(princip
         s.verified_by = p.id
     else:
         if not body.note:
-            raise Validation("Explain what is still wrong", {"note": "required"})
+            raise Validation("Explain what is still wrong", {"note": "required"}, code="explain_needed")
         advance("snag", s, "assigned", "reopen")
         s.correction_note = f"{s.correction_note or ''}\nReturned: {body.note}".strip()
         if s.assignee_id:
@@ -446,7 +446,7 @@ class WarrantyIn(BaseModel):
     @model_validator(mode="after")
     def _dates(self):
         if self.end_date < self.start_date:
-            raise ValueError("end_date must be on or after start_date")
+            raise ValueError("end_before_start")
         return self
 
 
@@ -520,7 +520,7 @@ def create_ticket(pid: uuid.UUID, body: TicketIn, p: Principal = Depends(princip
     if body.warranty_item_id:
         w = db.get(WarrantyItem, body.warranty_item_id)
         if w is None or w.project_id != pid:
-            raise Validation("Unknown warranty item", {"warranty_item_id": "invalid"})
+            raise Validation("Unknown warranty item", {"warranty_item_id": "invalid"}, code="unknown_choice")
     t = ServiceTicket(project_id=pid, number=next_number(db, "service_ticket"), raised_by_user=p.id,
                       **body.model_dump())
     db.add(t)
@@ -547,23 +547,23 @@ def ticket_transition(tid: uuid.UUID, body: TicketAction, p: Principal = Depends
     manager = p.has("warranty.manage", t.project_id)
     if body.to in ("in_progress", "resolved"):
         if t.assignee_id != p.id and not manager:
-            raise Forbidden("Only the assignee can update this request")
+            raise Forbidden("Only the assignee can update this request", code="not_the_assignee")
     elif not manager:
         raise Forbidden()
     if body.to == "assigned":
         if not body.assignee_id:
-            raise Validation("Choose an assignee", {"assignee_id": "required"})
+            raise Validation("Choose an assignee", {"assignee_id": "required"}, code="assignee_needed")
         _member(db, t.project_id, body.assignee_id)
         t.assignee_id = body.assignee_id
         notify(db, [body.assignee_id], "service.assigned", f"Service request {t.number}",
                link=f"/service/{t.id}", project_id=t.project_id)
     if body.to == "scheduled":
         if not body.scheduled_for:
-            raise Validation("Choose a visit time", {"scheduled_for": "required"})
+            raise Validation("Choose a visit time", {"scheduled_for": "required"}, code="visit_time_needed")
         t.scheduled_for = body.scheduled_for
     if body.to == "resolved":
         if not (body.resolution or "").strip():
-            raise Validation("Describe the resolution", {"resolution": "required"})
+            raise Validation("Describe the resolution", {"resolution": "required"}, code="resolution_needed")
         t.resolution = body.resolution
         if body.chargeable is not None:
             t.chargeable = body.chargeable
@@ -573,11 +573,11 @@ def ticket_transition(tid: uuid.UUID, body: TicketAction, p: Principal = Depends
         ensure_independent(p, t.assignee_id, what="this service resolution")
         if t.chargeable:
             if t.charge_amount is None:
-                raise Validation("Enter the agreed charge", {"charge_amount": "required"})
+                raise Validation("Enter the agreed charge", {"charge_amount": "required"}, code="charge_needed")
             t.charge_approved_by = p.id
         t.verified_by = p.id
     if body.to == "reopened" and not body.note:
-        raise Validation("A reason is required to reopen", {"note": "required"})
+        raise Validation("A reason is required to reopen", {"note": "required"}, code="reason_required")
     advance("ticket", t, body.to, body.to)
     audit(db, f"service.{body.to}", "service_ticket", t.id, actor=p, authority=authority, project_id=t.project_id,
           note=body.note)

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { apiAs } from "./helpers";
+import { apiAs, openTab } from "./helpers";
 
 /** Staff issue a package quotation; the client reviews it in the portal and approves it. */
 test("client approves an issued quotation with exactly three choices offered", async ({ page }, info) => {
@@ -26,7 +26,7 @@ test("client approves an issued quotation with exactly three choices offered", a
   await page.goto(new URL(grant.access_url).pathname);
   await page.getByLabel("Access code").fill(grant.code);
   await page.getByRole("button", { name: "Open" }).click();
-  await page.getByRole("tab", { name: "Quotations" }).click();
+  await openTab(page, "Quotations");
   await expect(page.getByText(`Interior works ${tag}`).first()).toBeVisible();
 
   const choices = page.getByRole("button", { name: /^(Approve quotation|Request correction|Request new quotation)$/ });

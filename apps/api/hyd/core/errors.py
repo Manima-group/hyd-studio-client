@@ -4,6 +4,7 @@ The web client renders the localized message from ``message_key``; raw exception
 """
 
 import logging
+import re
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -45,8 +46,8 @@ class Forbidden(AppError):
 class Unauthenticated(AppError):
     status = 401
 
-    def __init__(self, message: str = "Sign in required"):
-        super().__init__("unauthenticated", message)
+    def __init__(self, message: str = "Sign in required", code: str = "unauthenticated"):
+        super().__init__(code, message)
 
 
 class Conflict(AppError):
@@ -66,8 +67,36 @@ class InvalidState(AppError):
 class Validation(AppError):
     status = 422
 
-    def __init__(self, message: str, fields: dict | None = None, code: str = "validation_error"):
+    def __init__(self, message: str, fields: dict | None = None, *, code: str):
         super().__init__(code, message, fields=fields)
+
+
+# What is wrong with one field, as a code the web client has words for (``field.<code>``). A limit follows after a colon.
+_FIELD_CODES = {
+    "missing": "required", "string_type": "required", "date_type": "required",
+    "datetime_type": "required", "uuid_type": "required",
+    "string_too_long": "too_long:{max_length}", "too_long": "too_many:{max_length}", "too_short": "too_few:{min_length}",
+    "greater_than": "more_than:{gt}", "greater_than_equal": "at_least:{ge}", "less_than": "less_than:{lt}",
+    "less_than_equal": "at_most:{le}", "decimal_parsing": "number", "decimal_type": "number", "float_parsing": "number",
+    "float_type": "number", "int_parsing": "whole_number", "int_type": "whole_number", "int_from_float": "whole_number",
+    "decimal_max_places": "decimals:{decimal_places}", "date_from_datetime_parsing": "date", "date_parsing": "date",
+    "datetime_from_date_parsing": "date", "datetime_parsing": "date",
+}
+
+
+def field_code(err: dict) -> str:
+    kind, ctx = err["type"], err.get("ctx") or {}
+    if err.get("input", "") in (None, ""):
+        return "required"
+    if kind == "string_too_short":
+        return "required" if ctx.get("min_length") == 1 else f"too_short:{ctx.get('min_length')}"
+    if kind == "string_pattern_mismatch":
+        return "invalid"
+    if kind in _FIELD_CODES:
+        return _FIELD_CODES[kind].format_map(ctx)
+    # Our own validators raise ValueError with a code; anything else, such as an email address, is just not valid.
+    text = str(ctx.get("error", ""))
+    return text if re.fullmatch(r"[a-z]+(_[a-z]+)+", text) else "invalid"
 
 
 def _body(code: str, message: str, fields: dict | None = None) -> dict:
@@ -92,7 +121,7 @@ def install(app: FastAPI) -> None:
         fields: dict[str, str] = {}
         for err in exc.errors():
             loc = ".".join(str(p) for p in err["loc"] if p not in ("body", "query", "path"))
-            fields[loc or "_"] = err["msg"]
+            fields[loc or "_"] = field_code(err)
         return JSONResponse(_body("validation_error", "Some fields are invalid", fields), status_code=422)
 
     @app.exception_handler(StaleDataError)

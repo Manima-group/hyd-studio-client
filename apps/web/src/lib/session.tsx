@@ -1,8 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { ApiError, api, setCsrf } from "@/lib/api";
+import { ApiError, api, onSignedOut, setCsrf } from "@/lib/api";
 import { useI18n, type Locale } from "@/lib/i18n";
 import { clearDrafts, flushDrafts } from "@/lib/offline";
 
@@ -25,6 +25,8 @@ export type Me = {
 type Ctx = {
   me: Me | null;
   loading: boolean;
+  /** The person was working and the server signed them out. */
+  ended: boolean;
   refresh: () => Promise<Me | null>;
   can: (perm: string, projectId?: string) => boolean;
   canAny: (perms: string[], projectId?: string) => boolean;
@@ -36,6 +38,8 @@ const SessionContext = createContext<Ctx | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
+  const [ended, setEnded] = useState(false);
+  const working = useRef(false);
   const { setLocale } = useI18n();
 
   const refresh = useCallback(async () => {
@@ -43,6 +47,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const m = await api.get<Me>("/me");
       setCsrf(m.csrf_token);
       setMe(m);
+      working.current = true;
       return m;
     } catch (e) {
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setMe(null);
@@ -60,6 +65,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }).catch(() => setLoading(false));
   }, [refresh, setLocale]);
 
+  useEffect(() => onSignedOut(() => {
+    if (!working.current) return; // nobody was signed in, or they are leaving
+    working.current = false;
+    setEnded(true);
+    setMe(null);
+  }), []);
+
   const can = useCallback((perm: string, projectId?: string) => {
     if (!me) return false;
     if (projectId && me.project_permissions[projectId]?.includes(perm)) return true;
@@ -68,6 +80,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const canAny = useCallback((perms: string[], projectId?: string) => perms.some((p) => can(p, projectId)), [can]);
 
   const signOut = useCallback(async () => {
+    working.current = false;
     try {
       // Send anything still queued while the session is valid, then leave nothing on the device.
       await flushDrafts().catch(() => undefined);
@@ -80,7 +93,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  return <SessionContext.Provider value={{ me, loading, refresh, can, canAny, signOut }}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider value={{ me, loading, ended, refresh, can, canAny, signOut }}>{children}</SessionContext.Provider>;
 }
 
 export function useSession(): Ctx {

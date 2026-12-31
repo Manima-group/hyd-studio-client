@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { API_PORT } from "../playwright.config";
-import { apiAs, signIn } from "./helpers";
+import { apiAs, signIn, openTab } from "./helpers";
 
 const shot = async (page: Page, name: string) => {
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png`, fullPage: true });
@@ -132,7 +132,7 @@ test("a quotation asks for GST and the payments, and its invoices follow", async
 test("the owner sets the look, the wording and the saved terms", async ({ page }, info) => {
   await signIn(page);
   await page.goto("/settings");
-  await page.getByRole("tab", { name: "Quotation and invoice template" }).click();
+  await openTab(page, "Quotation and invoice template");
   await page.getByLabel("Name of the person who signs").fill("Sample Owner");
   await page.getByLabel("Greeting").fill("Hello {client},");
   await page.getByRole("button", { name: "Save" }).click();
@@ -145,7 +145,7 @@ test("the owner sets the look, the wording and the saved terms", async ({ page }
   await opened;
   expect((await answer).headers()["content-type"]).toContain("application/pdf");
 
-  await page.getByRole("tab", { name: "Terms", exact: true }).click();
+  await openTab(page, "Terms");
   const title = `Lift ${info.project.name}`;
   await page.getByRole("button", { name: "New term", exact: true }).click();
   const box = page.getByRole("dialog");
@@ -156,7 +156,7 @@ test("the owner sets the look, the wording and the saved terms", async ({ page }
   await expect(page.getByText(title)).toBeVisible();
   await fits(page);
   await shot(page, `${info.project.name}-billing-6-terms`);
-  page.once("dialog", (d) => void d.accept());
   await page.locator("[data-row]", { hasText: title }).getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog", { name: "Please confirm" }).getByRole("button", { name: "Remove" }).click();
   await expect(page.getByText(title)).toHaveCount(0);
 });

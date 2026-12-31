@@ -44,7 +44,7 @@ function EditProject({ project, onDone }: TabProps & { onDone: () => void }) {
   });
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const r = await run(() => api.patch(`/projects/${project.id}`, { ...clean(f), row_version: project.row_version }), t("common.saved"));
+    const r = await run(() => api.patch(`/projects/${project.id}`, { ...clean(f), row_version: project.row_version }), t("saved.project"));
     if (r) onDone();
   };
   return (
@@ -97,13 +97,13 @@ function Members({ project }: TabProps) {
       {list.error ? <ErrorNote error={list.error} /> : !list.data ? <Loading /> : list.data.length === 0 ? <Empty>{t("projects.no_team")}</Empty> :
         list.data.map((m) => (
           <Line key={m.id} title={m.display_name} hint={[m.responsibility, m.trade, m.phone].filter(Boolean).join(" · ")}
-            right={manage ? <ActionButton path={`/projects/${project.id}/members/${m.user_id}/remove`} label={t("common.remove")}
+            right={manage ? <ActionButton path={`/projects/${project.id}/members/${m.user_id}/remove`} label={t("common.remove")} confirm={t("projects.member_remove_confirm")}
               variant="ghost" onDone={list.reload} /> : null} />
         ))}
       {manage ? (
         <form className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end" onSubmit={async (e) => {
           e.preventDefault();
-          if (await run(() => api.post(`/projects/${project.id}/members`, clean(f)), t("common.saved"))) {
+          if (await run(() => api.post(`/projects/${project.id}/members`, clean(f)), t("saved.member"))) {
             setF({ user_id: "", responsibility: "" }); list.reload();
           }
         }}>

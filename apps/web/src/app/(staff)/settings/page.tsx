@@ -39,7 +39,7 @@ function Organization() {
         {!res.data.configured ? <p className="notice mb-2">{t("settings.org_not_configured")}</p> : null}
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
           e.preventDefault();
-          if (await run(() => api.put("/organization", { ...clean(f), default_locale: f.default_locale, brand: res.data?.brand ?? {} }), t("common.saved"))) res.reload();
+          if (await run(() => api.put("/organization", { ...clean(f), default_locale: f.default_locale, brand: res.data?.brand ?? {} }), t("saved.organization"))) res.reload();
         }}>
           <TextField label={t("settings.legal_name")} required value={f.legal_name} onChange={set("legal_name")} />
           <TextField label={t("settings.display_name")} required value={f.display_name} onChange={set("display_name")} />
@@ -61,7 +61,7 @@ function Organization() {
             if (!file) return;
             const form = new FormData();
             form.set("file", file);
-            if (await run(() => uploadWithProgress("/organization/logo", form), t("common.saved"))) res.reload();
+            if (await run(() => uploadWithProgress("/organization/logo", form), t("saved.logo"))) res.reload();
           }} />
         </label>
         <p className="muted mt-2">{t("settings.logo_hint")}</p>
@@ -127,7 +127,7 @@ function TermsPanel() {
       <Modal open={editing !== null} onClose={() => setEditing(null)} wide title={t("settings.terms")}>
         <form className="grid gap-3 sm:grid-cols-3" onSubmit={async (e) => {
           e.preventDefault();
-          const r = editing === "new" ? await run(() => api.post("/terms-templates", f), t("common.saved")) : await run(() => api.patch(`/terms-templates/${(editing as Terms).id}`, f), t("common.saved"));
+          const r = editing === "new" ? await run(() => api.post("/terms-templates", f), t("saved.terms")) : await run(() => api.patch(`/terms-templates/${(editing as Terms).id}`, f), t("saved.terms"));
           if (r) { setEditing(null); list.reload(); }
         }}>
           <TextField label={t("common.name")} required value={f.name} onChange={set("name")} />
@@ -161,7 +161,7 @@ function Sequences() {
             <TextField label={t("settings.next")} type="number" min="1" value={String(e.next_value)} onChange={(x) => setEdit({ ...edit, [s.key]: { ...e, next_value: Number(x.target.value) } })} />
             <Check label={t("settings.yearly")} checked={e.reset_yearly} onChange={(x) => setEdit({ ...edit, [s.key]: { ...e, reset_yearly: x.target.checked } })} />
             <Button variant="secondary" disabled={!edit[s.key]} onClick={async () => {
-              if (await run(() => api.put(`/sequences/${s.key}`, { prefix: e.prefix, padding: e.padding, reset_yearly: e.reset_yearly, next_value: e.next_value }), t("common.saved"))) {
+              if (await run(() => api.put(`/sequences/${s.key}`, { prefix: e.prefix, padding: e.padding, reset_yearly: e.reset_yearly, next_value: e.next_value }), t("saved.numbering"))) {
                 const next = { ...edit }; delete next[s.key]; setEdit(next); list.reload();
               }
             }}>{t("common.save")}</Button>
@@ -192,7 +192,7 @@ function General() {
               : <TextField label={t("settings.value")} type={typeof v === "number" ? "number" : "text"} value={cur} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} />}
             <Button variant="secondary" disabled={vals[k] === undefined} onClick={async () => {
               const value = isBool ? cur === "true" : typeof v === "number" ? Number(cur) : cur;
-              if (await run(() => api.put(`/settings/${k}`, { value }), t("common.saved"))) { const n = { ...vals }; delete n[k]; setVals(n); res.reload(); }
+              if (await run(() => api.put(`/settings/${k}`, { value }), t("saved.setting"))) { const n = { ...vals }; delete n[k]; setVals(n); res.reload(); }
             }}>{t("common.save")}</Button>
           </div>
         );
@@ -231,7 +231,7 @@ function Templates() {
         <form className="grid gap-3" onSubmit={async (e) => {
           e.preventDefault();
           const body = { name, active, stages: parse() };
-          const r = editing === "new" ? await run(() => api.post("/project-templates", body), t("common.saved")) : await run(() => api.put(`/project-templates/${(editing as Tpl).id}`, body), t("common.saved"));
+          const r = editing === "new" ? await run(() => api.post("/project-templates", body), t("saved.template")) : await run(() => api.put(`/project-templates/${(editing as Tpl).id}`, body), t("saved.template"));
           if (r) { setEditing(null); list.reload(); }
         }}>
           <TextField label={t("common.name")} required value={name} onChange={(e) => setName(e.target.value)} />
@@ -265,7 +265,7 @@ function RateItems() {
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
           e.preventDefault();
           const body = { ...clean(f), active: Boolean(f.active) };
-          const r = editing === "new" ? await run(() => api.post("/rate-items", body), t("common.saved")) : await run(() => api.patch(`/rate-items/${(editing as RateItem).id}`, body), t("common.saved"));
+          const r = editing === "new" ? await run(() => api.post("/rate-items", body), t("saved.rate")) : await run(() => api.patch(`/rate-items/${(editing as RateItem).id}`, body), t("saved.rate"));
           if (r) { setEditing(null); list.reload(); }
         }}>
           <TextField label={t("settings.code")} required value={f.code as string} onChange={set("code")} />
@@ -293,7 +293,7 @@ export default function SettingsPage() {
     ...(can("admin.settings") || can("estimate.manage") ? ["rates"] : []),
   ];
   const [tab, setTab] = useState(tabs[0] ?? "organization");
-  if (!tabs.length) return <ErrorNote error={{ message: t("errors.forbidden") }} />;
+  if (!tabs.length) return <ErrorNote error={{ status: 403, messageKey: "errors.forbidden" }} />;
   return (
     <>
       <PageHead title={t("nav.settings")} subtitle={t("settings.subtitle")} />

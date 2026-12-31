@@ -28,7 +28,7 @@ function Form({ d, onDone }: { d: Draft; onDone: () => void }) {
       e.preventDefault();
       const { name, address, gstin, ...rest } = f;
       const body = { ...clean(rest), buyer: clean({ name, address, gstin }), terms_list: terms, row_version: d.row_version };
-      if (await run(() => api.patch(`/invoices/${d.id}`, body), t("common.saved"))) onDone();
+      if (await run(() => api.patch(`/invoices/${d.id}`, body), t("saved.invoice"))) onDone();
     }}>
       <p className="muted sm:col-span-2">{t("invoice.edit_hint", { amount: inr(d.total) })}</p>
       <TextField label={t("finance.invoice_label")} required maxLength={200} value={f.label} onChange={set("label")} />
@@ -63,7 +63,7 @@ export function SplitRest({ projectId, drafts, rest, onDone }: { projectId: stri
     <form className="grid gap-4" onSubmit={async (e) => {
       e.preventDefault();
       const body = { parts: parts.map(({ label, percent, amount, due_date }) => ({ label, percent, amount, due_date })) };
-      if (await run(() => api.put(`/projects/${projectId}/invoice-split`, body), t("common.saved"))) onDone();
+      if (await run(() => api.put(`/projects/${projectId}/invoice-split`, body), t("saved.split"))) onDone();
     }}>
       <p className="notice">{t("billing.rest_hint", { amount: inr(rest) })}</p>
       <SplitEditor ofRest parts={parts} onChange={setParts} total={rest} />

@@ -161,9 +161,9 @@ class InvoiceIn(BaseModel):
     @model_validator(mode="after")
     def _share(self):
         if self.due_date < self.invoice_date:
-            raise ValueError("due date before invoice date")
+            raise ValueError("before_invoice")
         if self.kind != "final" and self.milestone_id is None and (self.percent is None) == (self.amount is None):
-            raise ValueError("give exactly one of percent or amount")
+            raise ValueError("percent_or_amount")
         return self
 
 
@@ -203,7 +203,7 @@ def create_invoice(pid: uuid.UUID, body: InvoiceIn, p: Principal = Depends(princ
     if body.milestone_id:
         m = get_or_404(db, PaymentMilestone, body.milestone_id)
         if m.version_id != v.id:
-            raise Validation("Milestone belongs to another quotation revision")
+            raise Validation("Milestone belongs to another quotation revision", code="wrong_project")
         percent, amount = m.percent, m.amount
     lines, net, tax = plan_invoice(db, pr, percent=percent, amount=amount, final=body.kind == "final")
     inv = Invoice(project_id=pid, quotation_version_id=v.id, milestone_id=body.milestone_id, kind=body.kind,
@@ -250,13 +250,13 @@ def patch_invoice(iid: uuid.UUID, body: InvoicePatch, p: Principal = Depends(pri
     if data.pop("row_version", None) not in (None, inv.row_version):
         raise Conflict("stale_revision", "This invoice was changed by someone else; reload")
     if data.get("invoice_date") and data.get("due_date") and data["due_date"] < data["invoice_date"]:
-        raise Validation("The due date is before the invoice date", {"due_date": "before invoice date"})
+        raise Validation("The due date is before the invoice date", {"due_date": "before_invoice"}, code="due_before_invoice")
     if "terms_list" in data:
         data["terms_list"] = dump_terms(body.terms_list or [])
     if "buyer" in data:
         data["buyer"] = {k: ((data["buyer"] or {}).get(k) or None) for k in ("name", "address", "gstin")}
         if not data["buyer"]["name"]:
-            raise Validation("The client's name is required", {"buyer.name": "required"})
+            raise Validation("The client's name is required", {"buyer.name": "required"}, code="client_name_needed")
         if data["buyer"] == _buyer(db, inv):
             del data["buyer"]
     for k in ("label", "locale"):
@@ -284,7 +284,7 @@ class SplitPart(BaseModel):
     @model_validator(mode="after")
     def _one(self):
         if (self.percent is None) == (self.amount is None):
-            raise ValueError("give exactly one of percent or amount")
+            raise ValueError("percent_or_amount")
         return self
 
 
@@ -515,13 +515,13 @@ def record_payment(pid: uuid.UUID, body: PaymentIn, p: Principal = Depends(princ
         return prev
     authority = ensure_project(db, p, pid, "payments.record")
     if body.paid_on > date.today():
-        raise Validation("Payment date cannot be in the future", {"paid_on": "future"})
+        raise Validation("Payment date cannot be in the future", {"paid_on": "future"}, code="payment_in_future")
     if body.method != "cash" and not body.reference:
-        raise Validation("A reference is required for non-cash payments", {"reference": "required"})
+        raise Validation("A reference is required for non-cash payments", {"reference": "required"}, code="reference_required")
     if sum((a.amount for a in body.allocations), ZERO) > body.amount:
         raise Validation("Allocations exceed the payment amount", code="allocation_exceeds_payment")
     if body.proof_media_id and get_or_404(db, MediaAsset, body.proof_media_id).project_id != pid:
-        raise Validation("Proof belongs to another project")
+        raise Validation("Proof belongs to another project", code="wrong_project")
     norm = _norm_ref(body.reference)
     dup = bool(norm and db.scalar(select(Payment.id).where(Payment.project_id == pid,
                                                            Payment.normalized_reference == norm,
@@ -689,7 +689,7 @@ def record_refund(pid: uuid.UUID, body: RefundIn, p: Principal = Depends(princip
     authority = ensure_project(db, p, pid, "payments.record")
     orig = get_or_404(db, Payment, body.original_payment_id)
     if orig.project_id != pid or orig.status != "verified" or orig.kind != "payment":
-        raise Validation("Refunds must reference a verified payment of this project")
+        raise Validation("Refunds must reference a verified payment of this project", code="wrong_project")
     allocated = db.scalar(select(func.coalesce(func.sum(PaymentAllocation.amount), 0))
                           .where(PaymentAllocation.payment_id == orig.id))
     if body.amount > orig.amount - allocated:
@@ -802,12 +802,12 @@ def bill_queue(status: str | None = None, params: PageParams = Depends(page_para
 def _apply_bill(db: Session, b: ExpenseBill, body: BillIn) -> None:
     data = body.model_dump(exclude_unset=True)
     if "category" in data and data["category"] and data["category"] not in BILL_CATEGORIES:
-        raise Validation("Unknown category", {"category": data["category"]})
+        raise Validation("Unknown category", {"category": data["category"]}, code="unknown_choice")
     if data.get("vendor_id"):
         v = get_or_404(db, Vendor, data["vendor_id"])
         data.setdefault("vendor_name", v.name)
     if data.get("po_id") and get_or_404(db, PurchaseOrder, data["po_id"]).project_id != b.project_id:
-        raise Validation("Purchase order belongs to another project")
+        raise Validation("Purchase order belongs to another project", code="wrong_project")
     for k, val in data.items():
         setattr(b, k, val)
     if b.subtotal is not None and b.tax_amount is not None and b.amount is not None:
@@ -834,7 +834,7 @@ async def upload_original(bid: uuid.UUID, file: UploadFile = File(...), p: Princ
                           db: Session = Depends(get_db)):
     b, authority = load_scoped(db, p, ExpenseBill, bid, "bills.submit")
     if b.status not in ("draft", "returned") or b.submitted_by != p.id:
-        raise Validation("Only the submitter can attach the original to a draft bill")
+        raise Validation("Only the submitter can attach the original to a draft bill", code="not_the_submitter")
     asset = store_upload(db, data=await file.read(), filename=file.filename, kind="bill", project_id=b.project_id,
                          uploaded_by=p.id, preserve_original=True)
     b.original_media_id, b.content_sha256 = asset.id, asset.sha256
@@ -871,7 +871,7 @@ def update_bill(bid: uuid.UUID, body: BillIn, p: Principal = Depends(principal),
     if b.status not in ("draft", "returned"):
         raise Validation("Submitted bills cannot be edited; ask the reviewer to return it", code="bill_locked")
     if b.submitted_by != p.id and not p.has("bills.review", b.project_id):
-        raise Validation("Only the submitter can edit this bill")
+        raise Validation("Only the submitter can edit this bill", code="not_the_submitter")
     _apply_bill(db, b, body)
     audit(db, "bill.updated", "bill", b.id, actor=p, authority=authority, project_id=b.project_id)
     db.commit()
@@ -883,7 +883,7 @@ def submit_bill(bid: uuid.UUID, p: Principal = Depends(principal), db: Session =
     b, authority = load_scoped(db, p, ExpenseBill, bid, "bills.submit")
     missing = {k: "required" for k in ("vendor_name", "bill_date", "amount", "category") if not getattr(b, k)}
     if not b.original_media_id:
-        missing["original"] = "attach the original bill"
+        missing["original"] = "attach_original"
     if missing:
         raise Validation("Complete the bill before submitting", missing, code="bill_incomplete")
     advance("bill", b, "submitted", "submit")
@@ -993,7 +993,7 @@ def record_vendor_payment(pid: uuid.UUID, body: VendorPaymentIn, p: Principal = 
     if body.bill_id:
         b = db.scalar(select(ExpenseBill).where(ExpenseBill.id == body.bill_id).with_for_update())
         if b is None or b.project_id != pid:
-            raise Validation("Bill not found in this project")
+            raise Validation("Bill not found in this project", code="wrong_project")
         if b.status not in ("approved", "partially_paid"):
             raise Validation("Only approved bills can be paid", code="bill_not_approved")
         ensure_independent(p, b.submitted_by, what="paying this bill")
@@ -1018,7 +1018,7 @@ def reverse_vendor_payment(vid: uuid.UUID, body: ReasonIn, p: Principal = Depend
     vp, authority = load_scoped(db, p, VendorPayment, vid, "vendorpayments.manage")
     ensure_independent(p, vp.recorded_by, what="reversing this vendor payment")
     if vp.status != "recorded":
-        raise Validation("Already reversed")
+        raise Validation("Already reversed", code="already_reversed")
     vp.status, vp.reversal_reason = "reversed", body.reason
     if vp.bill_id:
         b = db.get(ExpenseBill, vp.bill_id)
@@ -1111,7 +1111,7 @@ def expense_breakdown(pid: uuid.UUID, by: str = "category", p: Principal = Depen
     col = {"category": ExpenseBill.category, "vendor": ExpenseBill.vendor_name,
            "month": func.to_char(ExpenseBill.bill_date, "YYYY-MM")}.get(by)
     if col is None:
-        raise Validation("Group by category, vendor or month")
+        raise Validation("Group by category, vendor or month", code="unknown_choice")
     rows = db.execute(select(col, func.sum(ExpenseBill.amount)).where(
         ExpenseBill.project_id == pid, ExpenseBill.status.in_(["approved", "partially_paid", "paid"]))
         .group_by(col).order_by(func.sum(ExpenseBill.amount).desc())).all()

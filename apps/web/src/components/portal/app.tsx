@@ -7,7 +7,7 @@ import { PriceSummary, type Totals } from "@/components/price-summary";
 import { Brand, LanguageSelect } from "@/components/shell";
 import { useToast } from "@/components/toast";
 import {
-  Button, Check, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, Progress, StatusTag, Tabs, TextArea, TextField, useAction, useLoad,
+  Button, Check, Empty, ErrorNote, Line, Loading, Metric, Modal, Panel, Progress, StatusTag, Tabs, TextArea, TextField, useAction, useLoad, useUploaded,
 } from "@/components/ui";
 import { Num, Row, Table } from "@/components/ui/table";
 import { ApiError, api, newIdempotencyKey, setCsrf, uploadWithProgress } from "@/lib/api";
@@ -423,10 +423,12 @@ function Messages() {
   const ups = useLoad((s) => portalGet<Up[]>("/uploads", s), []);
   const { run, busy } = useAction();
   const [message, setMessage] = useState("");
+  const uploaded = useUploaded();
   const [attach, setAttach] = useState<string[]>([]);
   const [caption, setCaption] = useState("");
   const [pct, setPct] = useState<number | null>(null);
   const upload = async (files: FileList | null) => {
+    let done = 0;
     for (const file of Array.from(files ?? [])) {
       const form = new FormData();
       form.set("file", await lighterPhoto(file));
@@ -434,10 +436,12 @@ function Messages() {
       try {
         const r = await uploadWithProgress<{ id: string }>("/portal/uploads", form, setPct);
         setAttach((a) => [...a, r.id]);
+        done += 1;
       } catch (e) {
         toast.error(e);
       }
     }
+    uploaded(done, files?.length ?? 0);
     setPct(null);
     setCaption("");
     ups.reload();
@@ -597,15 +601,15 @@ export function PortalApp() {
 
   return (
     <div className="min-h-dvh bg-canvas">
-      <header className="no-print sticky top-0 z-10 flex items-center justify-between gap-3 bg-sidebar px-4 py-3 text-white">
+      <header className="no-print sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-sidebar sm:flex-nowrap px-4 py-3 text-white">
         <div className="flex items-center gap-3">
           {dash?.organization.logo_url ? <img src={dash.organization.logo_url} alt="" className="h-8 rounded bg-white p-0.5" /> : <Brand compact />}
           {dash?.organization.display_name ? <span className="hidden text-sm text-[#c8cbbf] sm:inline">{dash.organization.display_name}</span> : null}
         </div>
-        <div className="flex min-w-0 items-center gap-3">
-          {dash ? <div className="min-w-0 text-right text-[13px] leading-tight"><b className="block truncate">{dash.project.title}</b><span className="text-[11px] text-[#c8cbbf]">{dash.project.code}</span></div> : null}
+        {dash ? <div className="order-last w-full min-w-0 text-[13px] leading-tight sm:order-none sm:ml-auto sm:w-auto sm:text-right"><b className="block truncate">{dash.project.title}</b><span className="text-[11px] text-[#c8cbbf]">{dash.project.code}</span></div> : null}
+        <div className="flex shrink-0 items-center gap-3">
           <LanguageSelect className="[&>span]:hidden sm:[&>span]:inline [&>span]:text-[#c0c3b8]" />
-          {state === "ready" ? <button type="button" className="text-xs underline" onClick={() => void signOut()}>{t("portal.sign_out")}</button> : null}
+          {state === "ready" ? <button type="button" className="min-h-9 text-xs whitespace-nowrap underline" onClick={() => void signOut()}>{t("portal.sign_out")}</button> : null}
         </div>
       </header>
       <main className="mx-auto grid max-w-[920px] gap-4 p-4">{body}</main>

@@ -93,7 +93,7 @@ def _load_on_site(db: Session, p: Principal, vid: uuid.UUID) -> SiteVisit:
 def _check_assignee(db: Session, user_id: uuid.UUID) -> User:
     u = db.get(User, user_id)
     if u is None or not u.is_active or not effective_permissions(db, u)[0] & VISITOR_PERMISSIONS:
-        raise Validation("This person cannot carry out site visits", {"assigned_user_id": "invalid"})
+        raise Validation("This person cannot carry out site visits", {"assigned_user_id": "invalid"}, code="cannot_visit")
     return u
 
 
@@ -124,7 +124,7 @@ def list_assignees(day: date | None = None, p: Principal = Depends(principal), d
 @router.post("/site-visits", status_code=201)
 def schedule_visit(body: VisitIn, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     if bool(body.enquiry_id) == bool(body.project_id):
-        raise Validation("Link the visit to an enquiry or a project")
+        raise Validation("Link the visit to an enquiry or a project", code="unknown_choice")
     if body.enquiry_id:
         authority = p.require("crm.manage")
     else:
@@ -278,7 +278,7 @@ def client_decision(vid: uuid.UUID, body: ClientDecisionIn, p: Principal = Depen
         raise Conflict("decision_already_recorded", "The client's decision is already recorded")
     reason = (body.reason or "").strip()
     if body.decision == "declined" and not reason:
-        raise Validation("A reason is required", {"reason": "required"})
+        raise Validation("A reason is required", {"reason": "required"}, code="reason_required")
     v.client_decision, v.client_decision_at = body.decision, utcnow()
     if body.decision == "declined":
         advance("site_visit", v, "declined", "decline")
@@ -331,9 +331,11 @@ class MeasurementIn(BaseModel):
                 out[f"{side}_in"] = None if v is None and side == "height" else Decimal(0)
         for side, most in (("length", 1000), ("width", 1000), ("height", 100)):
             if (out[f"{side}_ft"] or 0) > most:
-                raise Validation("This is too large for a room. Check the unit", {side: "too_large", f"{side}_ft": "too_large"})
+                raise Validation("This is too large for a room. Check the unit", {side: "too_large", f"{side}_ft": "too_large"},
+                                 code="room_too_large")
         if not all((out[f"{side}_ft"] or 0) + (out[f"{side}_in"] or 0) for side in ("length", "width")):
-            raise Validation("Enter a length and a width", {k: "required" for k in ("length", "width", "length_ft", "width_ft")})
+            raise Validation("Enter a length and a width", {k: "required" for k in ("length", "width", "length_ft", "width_ft")},
+                             code="room_size_needed")
         floor = Segment(out["length_ft"], out["length_in"], out["width_ft"], out["width_in"])
         return out | {"area_sqft": measure("sq_ft", [floor]).measured_area_sqft}
 

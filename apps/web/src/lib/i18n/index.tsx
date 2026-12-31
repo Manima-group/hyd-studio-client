@@ -97,8 +97,8 @@ export function errorText(t: TFunc, err: unknown): string {
   const ref = (e?.status ?? 0) >= 500 && e.correlationId ? ` ${t("errors.reference", { ref: e.correlationId.slice(0, 8) })}` : "";
   if (e?.messageKey) {
     const msg = t(e.messageKey);
-    const generic = e.messageKey.split(".").pop()?.replace(/_/g, " ");
-    if (msg !== generic) return msg + ref;
+    if (hasWords(e.messageKey)) return msg + ref;
   }
-  return (e?.message || t("errors.internal_error")) + ref;
+  // The rest is English for developers: a server message without words here, or a mistake in the app itself.
+  return t(e?.status !== undefined && e.status < 500 ? "errors.http_error" : "errors.internal_error") + ref;
 }
