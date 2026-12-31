@@ -245,6 +245,20 @@ export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: st
   );
 }
 
+/** Moves through a long list a page at a time. Nothing is shown when everything fits on one page. */
+export function Pager({ page, onChange }: { page: { total: number; limit: number; offset: number } | null | undefined; onChange: (offset: number) => void }) {
+  const { t } = useI18n();
+  if (!page || page.total <= page.limit) return null;
+  const { total, limit, offset } = page;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <Button variant="secondary" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>{t("common.previous")}</Button>
+      <span className="muted">{t("common.showing", { from: offset + 1, to: Math.min(offset + limit, total), total })}</span>
+      <Button variant="secondary" disabled={offset + limit >= total} onClick={() => onChange(offset + limit)}>{t("common.next")}</Button>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- data hooks
 export function useLoad<T>(loader: (signal: AbortSignal) => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | undefined>(undefined);

@@ -97,12 +97,12 @@ export function ReviewSheet({ of }: { of: ReviewRef }) {
 }
 
 /** Opens the full details of one record. `children` are the decisions offered underneath, given a way to close the dialog. */
-export function ViewButton({ of, name, children }: { of: ReviewRef; name?: string; children?: (close: () => void) => ReactNode }) {
+export function ViewButton({ of, name, primary, children }: { of: ReviewRef; name?: string; primary?: boolean; children?: (close: () => void) => ReactNode }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="secondary" className="min-h-8 px-2.5 text-xs" data-item={of.id} data-view onClick={() => setOpen(true)} aria-label={name ? `${t("review.view")}: ${name}` : undefined}>
+      <Button variant={primary ? "primary" : "secondary"} className="min-h-8 px-2.5 text-xs" data-item={of.id} data-view onClick={() => setOpen(true)} aria-label={name ? `${t("review.view")}: ${name}` : undefined}>
         <Eye size={14} aria-hidden />{t("review.view")}
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title={t(`approval_kind.${of.kind}`)} wide>

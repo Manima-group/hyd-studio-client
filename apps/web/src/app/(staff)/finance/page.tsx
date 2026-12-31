@@ -1,58 +1,115 @@
 "use client";
 
+import { FileText, Plus, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { ActionButton, ACTIONS_ROW } from "@/components/project/common";
+import { ActionButton, ACTIONS_ROW, clean, useForm } from "@/components/project/common";
+import { METHODS } from "@/components/project/finance";
 import { ViewButton } from "@/components/review-sheet";
-import { Check, Empty, ErrorNote, Line, Loading, Metric, PageHead, Panel, StatusTag, useLoad } from "@/components/ui";
-import { api, qs, type Page } from "@/lib/api";
-import { fmtDate, inr } from "@/lib/format";
+import { Button, Check, Empty, ErrorNote, Loading, Metric, Metrics, PageHead, Pager, Panel, SelectField, StatusTag, TextField, useAction, useLoad } from "@/components/ui";
+import { Num, Row, Table } from "@/components/ui/table";
+import { api, newIdempotencyKey, qs, type Page } from "@/lib/api";
+import { fmtDate, inr, todayISO } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { resolveLink } from "@/lib/links";
 import { useSession } from "@/lib/session";
 
-type Inv = { id: string; project_id: string; number: string | null; label: string; status: string; due_date: string; total: string; balance: string; overdue: boolean };
-type Pay = { id: string; project_id: string; kind: string; amount: string; method: string; reference: string | null; paid_on: string; status: string; duplicate_warning: boolean };
-type Dash = { finance?: { outstanding: string; overdue: string; collected_this_month: string; payments_pending_verification: number; contract_value: string } };
+type Inv = { id: string; project_id: string; project_title: string; number: string | null; label: string; status: string; invoice_date: string; due_date: string; total: string; paid: string; balance: string; overdue: boolean };
+type Pay = { id: string; project_id: string; project_title: string; kind: string; amount: string; method: string; reference: string | null; paid_on: string; status: string; duplicate_warning: boolean };
+type Totals = { invoiced: string; received: string; outstanding: string; vendor_paid: string; vendor_to_pay: string };
+
+/** A payment against one open invoice. Anything more involved is recorded in the project. */
+function RecordPayment({ invoices, onDone }: { invoices: Inv[]; onDone: () => void }) {
+  const { t } = useI18n();
+  const { run, busy, fieldErrors } = useAction();
+  const [key, setKey] = useState(newIdempotencyKey);
+  const blank = { invoice: "", amount: "", method: "bank_transfer", reference: "", paid_on: todayISO() };
+  const [f, set, setF] = useForm(blank);
+  const open = invoices.filter((i) => ["issued", "partially_paid"].includes(i.status));
+  if (!open.length) return <Empty>{t("finance.no_open_invoices")}</Empty>;
+  const inv = open.find((i) => i.id === f.invoice) ?? open[0];
+  return (
+    <form className="grid items-end gap-2.5 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr_auto]" onSubmit={async (e) => {
+      e.preventDefault();
+      const body = { ...clean({ method: f.method, reference: f.reference, paid_on: f.paid_on }), amount: f.amount, allocations: [{ invoice_id: inv.id, amount: f.amount }] };
+      if (await run(() => api.post(`/projects/${inv.project_id}/payments`, body, key), t("finance.payment_recorded"))) { setF(blank); setKey(newIdempotencyKey()); onDone(); }
+    }}>
+      <SelectField label={t("finance.invoice")} value={inv.id} onChange={set("invoice")}
+        options={open.map((i) => ({ value: i.id, label: `${i.number} · ${i.project_title} · ${t("finance.balance")} ${inr(i.balance)}` }))} />
+      <TextField label={`${t("common.amount")} (₹)`} type="number" min="0.01" step="0.01" max={inv.balance} required value={f.amount} onChange={set("amount")} error={fieldErrors.amount} />
+      <SelectField label={t("finance.method")} value={f.method} onChange={set("method")} options={METHODS.map((m) => ({ value: m, label: t(`method.${m}`) }))} />
+      <TextField label={t("finance.reference")} value={f.reference} onChange={set("reference")} />
+      <TextField label={t("finance.paid_on")} type="date" required value={f.paid_on} onChange={set("paid_on")} />
+      <Button type="submit" busy={busy}>{t("finance.record")}</Button>
+    </form>
+  );
+}
 
 export default function FinancePage() {
   const { t, locale } = useI18n();
   const { can } = useSession();
   const [overdue, setOverdue] = useState(false);
-  const dash = useLoad((s) => api.get<Dash>("/dashboard", s), []);
-  const invoices = useLoad((s) => api.get<Page<Inv>>(`/invoices${qs({ overdue: overdue || undefined, limit: 100 })}`, s), [overdue]);
-  const pending = useLoad((s) => api.get<Page<Pay>>("/payments?status=pending&limit=100", s), []);
-  const f = dash.data?.finance;
+  const [offset, setOffset] = useState(0);
+  const [payOffset, setPayOffset] = useState(0);
+  const totals = useLoad((s) => api.get<Totals>("/finance/overview", s), []);
+  const invoices = useLoad((s) => api.get<Page<Inv>>(`/invoices${qs({ overdue: overdue || undefined, limit: 50, offset })}`, s), [overdue, offset]);
+  const open = useLoad((s) => (can("payments.record") ? api.get<Page<Inv>>("/invoices?status=issued,partially_paid&limit=100", s) : Promise.resolve(null)), [can]);
+  const payments = useLoad((s) => api.get<Page<Pay>>(`/payments${qs({ limit: 50, offset: payOffset })}`, s), [payOffset]);
+  const done = () => { totals.reload(); invoices.reload(); open.reload(); payments.reload(); };
+  const f = totals.data;
   return (
     <>
-      <PageHead title={t("nav.finance")} subtitle={t("finance.subtitle")} />
-      {f ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric label={t("finance.outstanding")} value={inr(f.outstanding)} />
-        <Metric label={t("finance.overdue")} value={inr(f.overdue)} />
-        <Metric label={t("finance.collected_this_month")} value={inr(f.collected_this_month)} />
-        <Metric label={t("finance.pending_verification")} value={String(f.payments_pending_verification)} />
-      </div> : null}
-      <Panel title={t("finance.payments_to_verify")}>
-        {pending.error ? <ErrorNote error={pending.error} /> : !pending.data ? <Loading /> : pending.data.items.length === 0 ? <Empty>{t("finance.nothing_to_verify")}</Empty> :
-          pending.data.items.map((p) => (
-            <Line key={p.id} item={p.id} title={<Link className="hover:underline" href={resolveLink(`/payments/${p.id}`, p.project_id)}>{inr(p.amount)} · {t(`method.${p.method}`)}</Link>}
-              hint={<>{p.reference ?? t("finance.no_reference")} · {fmtDate(p.paid_on, locale)}{p.duplicate_warning ? <span className="tag-warn ml-1">{t("finance.possible_duplicate")}</span> : null}</>}
-              right={can("payments.verify", p.project_id) ? <div className={ACTIONS_ROW}>
-                <ViewButton of={{ kind: "payment", id: p.id }} />
-                <ActionButton path={`/payments/${p.id}/verify`} check={{ kind: "payment", id: p.id }} label={t("common.verify")} variant="primary" onDone={pending.reload} />
-                <ActionButton path={`/payments/${p.id}/reject`} label={t("common.reject")} reason={t("common.reason")} variant="ghost" onDone={pending.reload} />
-              </div> : <StatusTag status={p.status} />} />
-          ))}
+      <PageHead title={t("nav.finance")} />
+      {f ? <Metrics>
+        <Metric label={t("portal.invoiced")} value={inr(f.invoiced)} />
+        <Metric label={t("finance.received")} value={inr(f.received)} hint={t("finance.verified_payments")} strong />
+        <Metric label={t("finance.outstanding")} value={inr(f.outstanding)} hint={t("finance.outstanding_hint")} />
+        <Metric label={t("finance.vendor_payments")} value={inr(f.vendor_paid)} hint={t("finance.approved_to_pay", { amount: inr(f.vendor_to_pay) })} />
+      </Metrics> : totals.error ? <ErrorNote error={totals.error} onRetry={totals.reload} /> : <Loading />}
+      <Panel title={t("finance.invoices")} icon={FileText} actions={<Check label={t("finance.overdue_only")} checked={overdue} onChange={(e) => { setOverdue(e.target.checked); setOffset(0); }} />}>
+        {invoices.error ? <ErrorNote error={invoices.error} /> : !invoices.data ? <Loading /> : invoices.data.items.length === 0 ? <Empty>{t("finance.no_invoices")}</Empty> : (
+          <Table label={t("finance.invoices")} head={[t("finance.invoice"), t("reports.project"), t("common.due_date"), { label: t("common.amount"), num: true }, { label: t("finance.received"), num: true }, t("common.status")]}>
+            {invoices.data.items.map((i) => (
+              <Row key={i.id} item={i.id} title={<Link className="hover:underline" href={resolveLink(`/invoices/${i.id}`, i.project_id)}>{i.number ?? t("status.draft")}</Link>} hint={`${i.label} · ${fmtDate(i.invoice_date, locale)}`}>
+                <td>{i.project_title}</td>
+                <td className="whitespace-nowrap">{fmtDate(i.due_date, locale)}</td>
+                <Num>{inr(i.total)}</Num><Num>{inr(i.paid)}</Num>
+                <td><StatusTag status={i.overdue ? "overdue" : i.status} /></td>
+              </Row>
+            ))}
+          </Table>
+        )}
+        <Pager page={invoices.data} onChange={setOffset} />
       </Panel>
-      <Panel title={t("finance.invoices")} actions={<Check label={t("finance.overdue_only")} checked={overdue} onChange={(e) => setOverdue(e.target.checked)} />}>
-        {invoices.error ? <ErrorNote error={invoices.error} /> : !invoices.data ? <Loading /> : invoices.data.items.length === 0 ? <Empty>{t("finance.no_invoices")}</Empty> :
-          invoices.data.items.map((i) => (
-            <Line key={i.id} title={<Link className="hover:underline" href={resolveLink(`/invoices/${i.id}`, i.project_id)}>{i.number ?? t("status.draft")} · {i.label}</Link>}
-              hint={<>{t("common.due_date")}: {fmtDate(i.due_date, locale)}{i.overdue ? <span className="tag-bad ml-1">{t("status.overdue")}</span> : null}</>}
-              right={<div className="text-right"><b>{inr(i.balance)}</b><span className="muted block">{t("common.total")} {inr(i.total)}</span><StatusTag status={i.status} /></div>} />
-          ))}
+      <Panel title={t("portal.payments_received")} icon={Wallet}>
+        {payments.error ? <ErrorNote error={payments.error} /> : !payments.data ? <Loading /> : payments.data.items.length === 0 ? <Empty>{t("finance.no_payments")}</Empty> : (
+          <Table label={t("portal.payments_received")} head={[t("finance.reference"), t("reports.project"), t("common.date"), t("finance.method"), { label: t("common.amount"), num: true }, t("common.status"), ""]}>
+            {payments.data.items.map((p) => (
+              <Row key={p.id} item={p.id} title={<Link className="hover:underline" href={resolveLink(`/payments/${p.id}`, p.project_id)}>{p.reference ?? t("finance.no_reference")}</Link>}
+                hint={p.duplicate_warning ? <span className="tag-warn whitespace-normal">{t("finance.possible_duplicate")}</span> : undefined}>
+                <td>{p.project_title}</td>
+                <td className="whitespace-nowrap">{fmtDate(p.paid_on, locale)}</td>
+                <td>{t(`method.${p.method}`)}</td>
+                <Num>{p.kind === "refund" ? "−" : ""}{inr(p.amount)}</Num>
+                <td><StatusTag status={p.status} /></td>
+                <td><div className={ACTIONS_ROW}>
+                  <ViewButton of={{ kind: "payment", id: p.id }} name={p.reference ?? undefined} />
+                  {p.status === "pending" && can("payments.verify", p.project_id) ? <>
+                    <ActionButton path={`/payments/${p.id}/verify`} check={{ kind: "payment", id: p.id }} label={t("common.verify")} variant="primary" onDone={done} />
+                    <ActionButton path={`/payments/${p.id}/reject`} label={t("common.reject")} reason={t("common.reason")} variant="ghost" onDone={done} />
+                  </> : null}
+                </div></td>
+              </Row>
+            ))}
+          </Table>
+        )}
+        <Pager page={payments.data} onChange={setPayOffset} />
       </Panel>
+      {can("payments.record") ? <Panel title={t("finance.record_received")} icon={Plus}>
+        {open.data ? <RecordPayment invoices={open.data.items} onDone={done} /> : <Loading />}
+        <p className="muted mt-2">{t("finance.verify_other")}</p>
+      </Panel> : null}
     </>
   );
 }

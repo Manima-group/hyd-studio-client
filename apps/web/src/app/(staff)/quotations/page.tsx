@@ -1,12 +1,14 @@
 "use client";
 
+import { Eye, FileText, Users } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { LeadDetails } from "@/components/lead-details";
+import { ACTIONS_ROW } from "@/components/project/common";
 import { PrepareQuotation } from "@/components/prepare-quotation";
-import { Empty, ErrorNote, Line, Loading, PageHead, Panel, SelectField, StatusTag, TextField, useLoad } from "@/components/ui";
+import { Button, Empty, ErrorNote, Line, Loading, PageHead, Panel, SelectField, StatusTag, TextField, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDate, inr } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -31,6 +33,7 @@ export default function Quotations() {
   if (!res.data) return <Loading />;
   const { leads, quotations } = res.data;
   const chosen = leads.find((e) => e.enquiry_id === (picked ?? linked));
+  const pick = (id: string) => { setPicked(id); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const statuses = Array.from(new Set(quotations.map((r) => r.status)));
   const shown = quotations.filter((r) => (!status || r.status === status)
     && `${r.number} ${r.title} ${r.client_name} ${r.project_title}`.toLowerCase().includes(q.trim().toLowerCase()));
@@ -38,8 +41,7 @@ export default function Quotations() {
     <>
       <PageHead title={t("nav.quotations")} subtitle={t("quotations.subtitle")} />
       {can("quote.manage") ? (
-        <Panel title={`${t("quotations.clients")} (${leads.length})`}>
-          <p className="muted mb-2">{t("quotations.clients_hint")}</p>
+        <Panel title={`${t("quotations.clients")} (${leads.length})`} icon={Users} sub={t("quotations.clients_hint")}>
           {leads.length === 0 ? <Empty>{t("quotations.no_clients")}</Empty> : <>
             <SelectField label={t("quotations.choose_client")} value={chosen?.enquiry_id ?? ""} onChange={(e) => setPicked(e.target.value)} placeholder={t("common.choose")}
               options={leads.map((e) => ({ value: e.enquiry_id, label: `${e.client_name} · ${e.ready ? t("quotations.ready") : t(`status.${e.status}`)}` }))} />
@@ -52,14 +54,18 @@ export default function Quotations() {
             ) : null}
             {leads.map((e) => (
               <Line key={e.enquiry_id} item={e.enquiry_id}
-                title={<button type="button" className="text-left hover:underline" aria-expanded={chosen === e} onClick={() => { setPicked(chosen === e ? "" : e.enquiry_id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{e.client_name}</button>}
+                title={<button type="button" className="text-left hover:underline" aria-expanded={chosen === e} onClick={() => (chosen === e ? setPicked("") : pick(e.enquiry_id))}>{e.client_name}</button>}
                 hint={[e.requirements, e.site_address, t("visits.rooms_n", { n: e.rooms }), t("visits.photos_n", { n: e.photos })].filter(Boolean).join(" · ")}
-                right={e.ready ? <PrepareQuotation enquiryId={e.enquiry_id} name={e.client_name} /> : <StatusTag status={e.status} />} />
+                right={<div className={ACTIONS_ROW}>
+                  {e.ready ? null : <StatusTag status={e.status} />}
+                  <Button variant="secondary" className="min-h-8 px-2.5 text-xs" aria-label={`${t("review.view")}: ${e.client_name}`} onClick={() => pick(e.enquiry_id)}><Eye size={14} aria-hidden />{t("review.view")}</Button>
+                  {e.ready ? <PrepareQuotation enquiryId={e.enquiry_id} name={e.client_name} small /> : null}
+                </div>} />
             ))}
           </>}
         </Panel>
       ) : null}
-      <Panel title={t("quotations.all")}>
+      <Panel title={t("quotations.all")} icon={FileText}>
         <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_220px]">
           <TextField label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
           <SelectField label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
@@ -70,7 +76,8 @@ export default function Quotations() {
             title={<Link className="hover:underline" href={`/projects/${r.project_id}?tab=quotations&item=${r.id}&kind=quotation`}>{r.client_name} · {r.number} R{r.revision}</Link>}
             hint={[r.title, r.project_status === "quoting" ? null : `${r.project_code} ${r.project_title}`, r.issued_at ? `${t("quote.issued_at")}: ${fmtDate(r.issued_at, locale)}` : null,
               r.valid_until ? `${t("quote.valid_until")}: ${fmtDate(r.valid_until, locale)}` : null].filter(Boolean).join(" · ")}
-            right={<div className="grid justify-items-end gap-1"><StatusTag status={r.status} />{r.total ? <strong className="text-[13px]">{inr(r.total)}</strong> : null}</div>} />
+            right={<div className={ACTIONS_ROW}>{r.total ? <strong className="text-[13px] tabular-nums">{inr(r.total)}</strong> : null}<StatusTag status={r.status} />
+              <Link className="btn-secondary min-h-8 px-2.5 text-xs" aria-label={`${t("portal.open")}: ${r.number}`} href={`/projects/${r.project_id}?tab=quotations&item=${r.id}&kind=quotation`}>{t("portal.open")}</Link></div>} />
         ))}
       </Panel>
     </>

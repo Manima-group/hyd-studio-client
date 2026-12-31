@@ -10,6 +10,7 @@ import { VisitRooms } from "@/components/visit-rooms";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 
 export type Visit = {
   id: string; enquiry_id: string | null; project_id: string | null; scheduled_at: string; assigned_user_id: string | null; priority: string;
@@ -46,16 +47,20 @@ export function Steps({ label, steps, current, finished }: { label: string; step
 
 export function VisitLine({ visit: v, showAssignee, href }: { visit: Visit; showAssignee?: boolean; href?: string }) {
   const { t, locale } = useI18n();
+  const { me } = useSession();
+  const open = ["scheduled", "in_progress"].includes(v.status);
   const facts: ReactNode[] = [fmtDateTime(v.scheduled_at, locale)];
   if (showAssignee) facts.push(v.assignee_name ?? t("common.unassigned"));
   if (v.status === "completed" || v.status === "submitted") facts.push(t("visits.photos_n", { n: v.photo_count }), t("visits.rooms_n", { n: v.measurement_count }));
   else if (v.address) facts.push(v.address);
   return (
-    <Line item={v.id} title={<Link className="hover:underline" href={href ?? `/visits/${v.id}`}>{v.client_name}</Link>} hint={<>{facts.join(" · ")}{["scheduled", "in_progress"].includes(v.status) && v.directions_url ? <span className="mt-1.5 block"><Directions href={v.directions_url} label={v.client_name} small /></span> : null}</>}
-      right={<div className="grid justify-items-end gap-1"><StatusTag status={v.status} />
-        {v.can_approve ? <Link className="btn-primary" href={`/visits/${v.id}`}>{t("materials.check_approve")}</Link> : null}
-        {v.overdue ? <StatusTag status="overdue" /> : null}
-        {v.priority !== "normal" && ["scheduled", "in_progress"].includes(v.status) ? <span className="tag-warn">{t(`priority.${v.priority}`)}</span> : null}</div>} />
+    <Line item={v.id} title={<Link className="hover:underline" href={href ?? `/visits/${v.id}`}>{v.client_name}</Link>} hint={<>{facts.join(" · ")}</>}
+      right={<div className="flex flex-wrap items-center justify-end gap-1.5">
+        {open && v.priority !== "normal" ? <span className="tag-warn">{t(`priority.${v.priority}`)}</span> : null}
+        {open && v.directions_url ? <Directions href={v.directions_url} label={v.client_name} small /> : null}
+        <StatusTag status={v.status} />{v.overdue ? <StatusTag status="overdue" /> : null}
+        {v.can_approve ? <Link className="btn-primary min-h-8 px-2.5 text-xs" href={`/visits/${v.id}`}>{t("materials.check_approve")}</Link>
+          : href ? null : <Link className={`${open && v.assigned_user_id === me?.id ? "btn-primary" : "btn-secondary"} min-h-8 px-2.5 text-xs`} href={`/visits/${v.id}`} aria-label={`${t("portal.open")}: ${v.client_name}`}>{t("portal.open")}</Link>}</div>} />
   );
 }
 

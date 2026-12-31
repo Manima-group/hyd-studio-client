@@ -1,5 +1,6 @@
 "use client";
 
+import { ListChecks } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
@@ -7,6 +8,7 @@ import { ActionButton, ACTIONS_ROW, clean, useForm, type Room, type Stage, type 
 import {
   Button, Check, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
+import { Row, Table } from "@/components/ui/table";
 import { api } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { useUsers } from "@/lib/hooks";
@@ -158,8 +160,33 @@ function RoomsStages({ project, rooms, stages, reload }: { project: TabProps["pr
   );
 }
 
-export function PlanningTab({ project }: TabProps) {
+type TaskRow = Task & { stage_name?: string; project_code?: string; project_title?: string };
+
+export function TaskTable({ tasks, onEdit }: { tasks: TaskRow[]; onEdit?: (x: Task) => void }) {
   const { t, locale } = useI18n();
+  const { can } = useSession();
+  return (
+    <Table label={t("planning.tasks")} head={[t("tasks.task"), t("common.assignee"), t("common.due_date"), t("common.status"), ""]}>
+      {tasks.map((x) => (
+        <Row key={x.id} item={x.id} title={<Link className="hover:underline" href={`/tasks/${x.id}`}>{x.title}</Link>}
+          hint={<>{[x.project_title, x.stage_name].filter(Boolean).join(" · ")}{["high", "urgent"].includes(x.priority) ? <span className="tag-warn ml-1">{t(`priority.${x.priority}`)}</span> : null}
+            {x.blocker_note ? <span className="block text-bad">{x.blocker_note}</span> : null}</>}>
+          <td>{x.assignee_name ?? t("common.unassigned")}</td>
+          <td className={`whitespace-nowrap ${x.overdue ? "text-bad" : ""}`}>{x.effective_due ? fmtDate(x.effective_due, locale) : "—"}{x.overdue ? ` · ${t("tasks.overdue")}` : ""}</td>
+          <td><StatusTag status={x.status} /></td>
+          <td><div className={ACTIONS_ROW}>
+            {x.status === "submitted" && can("tasks.verify", x.project_id) ? <Link className="btn-primary min-h-8 px-2.5 text-xs" href={`/tasks/${x.id}`}>{t("tasks.review")}</Link>
+              : <Link className="btn-secondary min-h-8 px-2.5 text-xs" aria-label={`${t("portal.open")}: ${x.title}`} href={`/tasks/${x.id}`}>{t("portal.open")}</Link>}
+            {onEdit ? <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => onEdit(x)}>{t("common.edit")}</Button> : null}
+          </div></td>
+        </Row>
+      ))}
+    </Table>
+  );
+}
+
+export function PlanningTab({ project }: TabProps) {
+  const { t } = useI18n();
   const { can } = useSession();
   const [status, setStatus] = useState("");
   const [editing, setEditing] = useState<Task | "new" | null>(null);
@@ -174,33 +201,15 @@ export function PlanningTab({ project }: TabProps) {
   const byStage = stages.data.map((s) => ({ stage: s, tasks: tasks.data!.filter((x) => x.stage_id === s.id) }));
   return (
     <div className="grid gap-4">
-      <RoomsStages project={project} rooms={rooms.data} stages={stages.data} reload={reloadAll} />
-      <Panel title={t("planning.tasks")} actions={<>
+      <Panel title={t("planning.tasks")} icon={ListChecks} sub={t("planning.intro")} actions={<>
         <SelectField label={t("common.status")} className="w-44" value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
           options={["assigned", "in_progress", "blocked", "submitted", "rework", "verified"].map((s) => ({ value: s, label: t(`status.${s}`) }))} />
         {manage && stages.data.length ? <Button className="self-end" onClick={() => setEditing("new")}>{t("tasks.new")}</Button> : null}
       </>}>
-        {byStage.every((g) => g.tasks.length === 0) ? <Empty>{t("tasks.none")}</Empty> : byStage.filter((g) => g.tasks.length).map((g) => (
-          <div key={g.stage.id} className="mb-3">
-            <h3 className="mb-1 text-xs font-bold tracking-wide text-muted uppercase">{g.stage.name}</h3>
-            {g.tasks.map((x) => (
-              <Line key={x.id} item={x.id} title={<Link className="hover:underline" href={`/tasks/${x.id}`}>{x.title}</Link>}
-                hint={<>
-                  {x.assignee_name ?? t("common.unassigned")} · {t(`priority.${x.priority}`)}
-                  {x.effective_due ? ` · ${t("tasks.due")} ${fmtDate(x.effective_due, locale)}` : ""}
-                  {x.overdue ? <span className="tag-bad ml-1">{t("tasks.overdue")}</span> : null}
-                  {x.blocker_note ? <span className="block text-bad">{x.blocker_note}</span> : null}
-                </>}
-                right={<div className={ACTIONS_ROW}>
-                  <StatusTag status={x.status} />
-                  {manage ? <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => setEditing(x)}>{t("common.edit")}</Button> : null}
-                  {x.status === "submitted" && can("tasks.verify", project.id) ?
-                    <Link className="btn-secondary min-h-8 px-2.5 text-xs" href={`/tasks/${x.id}`}>{t("tasks.review")}</Link> : null}
-                </div>} />
-            ))}
-          </div>
-        ))}
+        {tasks.data.length === 0 ? <Empty>{t("tasks.none")}</Empty> :
+          <TaskTable tasks={byStage.flatMap((g) => g.tasks.map((x) => ({ ...x, stage_name: g.stage.name })))} onEdit={manage ? setEditing : undefined} />}
       </Panel>
+      <RoomsStages project={project} rooms={rooms.data} stages={stages.data} reload={reloadAll} />
       <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? t("tasks.new") : t("tasks.edit")} wide>
         {editing !== null ? <TaskForm project={project} stages={stages.data} rooms={rooms.data} tasks={tasks.data}
           task={editing === "new" ? undefined : editing} onDone={() => { setEditing(null); tasks.reload(); }} /> : null}

@@ -1,11 +1,13 @@
 "use client";
 
+import { Plus, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, clean, useForm } from "@/components/project/common";
 import {
-  Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, SelectField, Tabs, TextArea, TextField, useAction, useLoad,
+  Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Pager, Panel, SelectField, StatusTag, Tabs, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
+import { Row, Table } from "@/components/ui/table";
 import { api, items, qs, type Page } from "@/lib/api";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { clearUsersCache } from "@/lib/hooks";
@@ -65,7 +67,7 @@ function UserForm({ user, roles, onDone }: { user?: User; roles: Role[]; onDone:
         </div>
         <p className="muted">{t("people.multi_role_hint")}</p>
       </fieldset>
-      <Button type="submit" busy={busy} className="sm:col-span-2">{user ? t("common.save") : t("people.invite")}</Button>
+      <Button type="submit" busy={busy} className="sm:col-span-2">{user ? t("common.save") : t("people.send_invite")}</Button>
     </form>
   );
 }
@@ -108,33 +110,51 @@ function Users({ roles, perms }: { roles: Role[]; perms: Perm[] }) {
   const { t, locale } = useI18n();
   const { run } = useAction();
   const [q, setQ] = useState("");
-  const list = useLoad((s) => api.get<Page<User>>(`/users${qs({ q, limit: 200 })}`, s), [q]);
-  const [dialog, setDialog] = useState<{ kind: "new" | "edit" | "overrides" | "link"; user?: User; token?: string; path?: string } | null>(null);
-  const done = (token?: string) => { clearUsersCache(); list.reload(); setDialog(token ? { kind: "link", token, path: "/accept-invite" } : null); };
+  const [offset, setOffset] = useState(0);
+  const [round, setRound] = useState(0);
+  const list = useLoad((s) => api.get<Page<User>>(`/users${qs({ q, limit: 50, offset })}`, s), [q, offset]);
+  const [dialog, setDialog] = useState<{ kind: "edit" | "overrides" | "link"; user?: User; token?: string; path?: string } | null>(null);
+  const done = (token?: string) => {
+    clearUsersCache();
+    list.reload();
+    if (token) setRound(round + 1);
+    setDialog(token ? { kind: "link", token, path: "/accept-invite" } : null);
+  };
+  const small = "min-h-8 px-2.5 text-xs";
   return (
-    <Panel actions={<Button onClick={() => setDialog({ kind: "new" })}>{t("people.invite")}</Button>}>
-      <TextField className="mb-3" label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
-      {list.error ? <ErrorNote error={list.error} /> : !list.data ? <Loading /> : list.data.items.length === 0 ? <Empty>{t("people.none")}</Empty> : list.data.items.map((u) => (
-        <Line key={u.id} title={<>{u.display_name}{!u.is_active ? <span className="tag-gray ml-1">{t("common.inactive")}</span> : null}{u.invite_pending ? <span className="tag-warn ml-1">{t("people.invite_pending")}</span> : null}
-          {u.locked_until ? <span className="tag-bad ml-1">{t("people.locked")}</span> : null}</>}
-          hint={`${u.email} · ${u.roles.map((r) => tRole(t, roles.find((x) => x.key === r) ?? { key: r, label: r } as Role)).join(", ") || t("people.no_role")}${u.last_login_at ? ` · ${t("people.last_login")} ${fmtDateTime(u.last_login_at, locale)}` : ""}${u.mfa_enabled ? ` · MFA` : ""}`}
-          right={<div className={ACTIONS_ROW}>
-            <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => setDialog({ kind: "edit", user: u })}>{t("common.edit")}</Button>
-            <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => setDialog({ kind: "overrides", user: u })}>{t("people.overrides")}</Button>
-            <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={async () => {
-              const r = await run(() => api.post<{ reset_token: string }>(`/users/${u.id}/reset-token`));
-              if (r) setDialog({ kind: "link", token: r.reset_token, path: "/reset-password" });
-            }}>{t("people.reset_link")}</Button>
-            <ActionButton path={`/users/${u.id}/revoke-sessions`} label={t("people.sign_out")} variant="ghost" onDone={list.reload} />
-          </div>} />
-      ))}
+    <>
+      <Panel title={t("nav.people")} icon={ShieldCheck} sub={t("people.intro")} actions={<a className="btn-primary" href="#invite">{t("people.invite")}</a>}>
+        <TextField className="mb-3" label={t("common.search")} value={q} onChange={(e) => { setQ(e.target.value); setOffset(0); }} />
+        {list.error ? <ErrorNote error={list.error} /> : !list.data ? <Loading /> : list.data.items.length === 0 ? <Empty>{t("people.none")}</Empty> : (
+          <Table label={t("nav.people")} head={[t("common.name"), t("people.roles"), t("common.status"), t("people.last_login"), ""]}>
+            {list.data.items.map((u) => (
+              <Row key={u.id} title={u.display_name} hint={[u.email, u.phone].filter(Boolean).join(" · ")}>
+                <td>{u.roles.map((r) => tRole(t, roles.find((x) => x.key === r) ?? { key: r, label: r } as Role)).join(", ") || t("people.no_role")}</td>
+                <td><StatusTag status={!u.is_active ? "inactive" : u.locked_until ? "locked" : u.invite_pending ? "invited" : "active"} />
+                  {u.mfa_enabled ? <span className="tag-info ml-1">{t("people.two_step")}</span> : null}</td>
+                <td className="whitespace-nowrap">{u.last_login_at ? fmtDateTime(u.last_login_at, locale) : "—"}</td>
+                <td><div className={ACTIONS_ROW}>
+                  <Button variant="secondary" className={small} aria-label={`${t("common.edit")}: ${u.display_name}`} onClick={() => setDialog({ kind: "edit", user: u })}>{t("common.edit")}</Button>
+                  <Button variant="ghost" className={small} onClick={() => setDialog({ kind: "overrides", user: u })}>{t("people.overrides")}</Button>
+                  <Button variant="ghost" className={small} onClick={async () => {
+                    const r = await run(() => api.post<{ reset_token: string }>(`/users/${u.id}/reset-token`));
+                    if (r) setDialog({ kind: "link", token: r.reset_token, path: "/reset-password" });
+                  }}>{t("people.reset_link")}</Button>
+                  <ActionButton path={`/users/${u.id}/revoke-sessions`} label={t("people.sign_out")} variant="ghost" onDone={list.reload} />
+                </div></td>
+              </Row>
+            ))}
+          </Table>
+        )}
+        <Pager page={list.data} onChange={setOffset} />
+      </Panel>
+      <div id="invite" className="scroll-mt-4"><Panel title={t("people.invite_member")} icon={Plus}><UserForm key={round} roles={roles} onDone={done} /></Panel></div>
       <Modal open={dialog !== null} onClose={() => setDialog(null)} wide title={dialog ? t(`people.dialog_${dialog.kind}`) : ""}>
-        {dialog?.kind === "new" ? <UserForm roles={roles} onDone={done} /> : null}
         {dialog?.kind === "edit" && dialog.user ? <UserForm user={dialog.user} roles={roles} onDone={done} /> : null}
         {dialog?.kind === "overrides" && dialog.user ? <Overrides user={dialog.user} perms={perms} /> : null}
         {dialog?.kind === "link" && dialog.token && dialog.path ? <OneTimeLink path={dialog.path} token={dialog.token} /> : null}
       </Modal>
-    </Panel>
+    </>
   );
 }
 
@@ -211,7 +231,7 @@ export default function People() {
   const perms = useLoad((s) => api.get<Perm[]>("/permissions", s), []);
   return (
     <>
-      <PageHead title={t("nav.people")} subtitle={t("people.subtitle")} />
+      <PageHead title={t("nav.people")} />
       <Tabs tabs={["users", "roles", "support"].map((x) => ({ id: x, label: t(`people.tab_${x}`) }))} active={tab} onChange={setTab} />
       {roles.error ? <ErrorNote error={roles.error} /> : !roles.data || !perms.data ? <Loading /> : <>
         {tab === "users" ? <Users roles={roles.data} perms={perms.data} /> : null}

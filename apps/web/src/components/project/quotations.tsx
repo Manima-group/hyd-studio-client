@@ -1,5 +1,6 @@
 "use client";
 
+import { MessageSquare } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 
@@ -406,7 +407,7 @@ export function QuoteRequests({ items, onRevised, onChange }: { items: QuoteRequ
   const { t, locale } = useI18n();
   const [answer, setAnswer] = useState<QuoteRequest | null>(null);
   return (
-    <Panel title={`${t("quote.requests")} (${items.length})`}>
+    <Panel title={<>{t("quote.requests")} <span className="tag-warn">{items.length}</span></>} icon={MessageSquare}>
       {items.map((r) => (
         <Line key={r.id} item={r.id} title={<>{r.client_name} · {r.requested_discount_percent ? t("quote.asked_discount", { n: qty(r.requested_discount_percent) }) : t(`quote_action.${r.action}`)}</>}
           hint={<>{r.number} R{r.revision} · {r.project_code}{r.total ? ` · ${inr(r.total)}` : ""}

@@ -1,14 +1,16 @@
 "use client";
 
-import { Phone } from "lucide-react";
+import { Eye, Phone, Plus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent, type ReactNode } from "react";
 
-import { LocationField, SiteLocation, type Site } from "@/components/site-location";
+import { ActionButton, ACTIONS_ROW } from "@/components/project/common";
+import { Directions, LocationField, SiteLocation, type Site } from "@/components/site-location";
 import {
-  Button, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Empty, ErrorNote, Line, Loading, Modal, openRow, PageHead, Pager, Panel, SelectField, StatusTag, TextArea, TextField, TodoTag, useAction, useLoad,
 } from "@/components/ui";
+import { Chain } from "@/components/ui/table";
 import { PrepareQuotation } from "@/components/prepare-quotation";
 import { ScheduleVisit, Steps, VisitLine, VisitReport, type Visit, type VisitDetail } from "@/components/visits";
 import { api, items, qs, type Page } from "@/lib/api";
@@ -43,8 +45,9 @@ function NewEnquiry({ onDone }: { onDone: (id: string) => void }) {
   const [added, setAdded] = useState(""); // the client saved by an earlier attempt, so that a retry does not add them twice
   const [q, setQ] = useState("");
   const clients = useLoad((s) => api.get<Page<Client>>(`/clients${qs({ q, limit: 20 })}`, s).then(items), [q]);
-  const [f, setF] = useState({ name: "", phone: "", email: "", preferred_language: "en", source: "", requirements: "",
-    budget_min: "", budget_max: "", next_followup_at: "", site_address: "", site_location: "" });
+  const blank = { name: "", phone: "", email: "", preferred_language: "en", source: "", requirements: "",
+    budget_min: "", budget_max: "", next_followup_at: "", site_address: "", site_location: "" };
+  const [f, setF] = useState(blank);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   const submit = async (e: FormEvent) => {
@@ -61,6 +64,9 @@ function NewEnquiry({ onDone }: { onDone: (id: string) => void }) {
         budget_min: f.budget_min || null, budget_max: f.budget_max || null,
         site_address: f.site_address.trim() || null, site_location: f.site_location.trim() || null,
         next_followup_at: f.next_followup_at ? new Date(f.next_followup_at).toISOString() : null });
+      setF(blank);
+      setAdded("");
+      setClientId("");
       onDone(created.id);
     }, t("enquiries.created"));
   };
@@ -100,7 +106,7 @@ function NewEnquiry({ onDone }: { onDone: (id: string) => void }) {
         <LocationField value={f.site_location} onChange={(site_location) => setF({ ...f, site_location })} error={fieldErrors.location} />
       </div>
       <TextArea label={t("enquiries.requirements")} value={f.requirements} onChange={set("requirements")} />
-      <Button type="submit" busy={busy}>{t("common.save")}</Button>
+      <div><Button type="submit" busy={busy}>{t("common.add")}</Button></div>
     </form>
   );
 }
@@ -241,48 +247,85 @@ function EnquiryDetail({ e, onChanged }: { e: EnquiryFull; onChanged: () => void
   );
 }
 
+const chainAt = (status: string) => (status in OPTIONAL || status === "estimate_requested" ? "site_visit_completed" : status);
+
+/** One lead: who and what, where it stands, and the next step. Everything else is behind View. */
+function LeadRow({ e, onOpen, onChanged }: { e: Enquiry; onOpen: () => void; onChanged: () => void }) {
+  const { t } = useI18n();
+  const { can } = useSession();
+  const small = "min-h-8 px-2.5 text-xs";
+  const link = (href: string, label: string) => <Link className={`btn-primary ${small}`} href={href}>{label}</Link>;
+  const next: Record<string, ReactNode> = {
+    new: <><ActionButton path={`/enquiries/${e.id}/transition`} body={{ to: "contacted" }} label={t("enquiries.mark_contacted")} onDone={onChanged} />
+      <Button className={small} onClick={onOpen}>{t("enquiries.schedule_visit")}</Button></>,
+    contacted: <Button className={small} onClick={onOpen}>{t("enquiries.schedule_visit")}</Button>,
+    site_visit_review: can("visits.approve") ? <Button className={small} onClick={onOpen}>{t("materials.check_approve")}</Button> : null,
+    won: can("projects.manage") ? <Button className={small} onClick={onOpen}>{t("enquiries.start_project")}</Button> : null,
+    converted: e.converted_project_id ? link(`/projects/${e.converted_project_id}`, t("enquiries.open_project")) : null,
+  };
+  if (can("quote.manage")) for (const s of CAN_QUOTE) next[s] = <PrepareQuotation enquiryId={e.id} name={e.client_name} small />;
+  if (e.quoting_project_id) for (const s of ["quotation_draft", "quotation_sent"]) next[s] = link(`/projects/${e.quoting_project_id}`, t("quotations.open"));
+  const budget = [e.budget_min, e.budget_max].filter(Boolean).map((x) => inr(x)).join(" – ");
+  return (
+    <div data-row data-item={e.id} onClick={openRow} className="grid gap-2 border-b border-line py-3 last:border-b-0">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="min-w-0 flex-1 basis-56">
+          <strong data-title className="block text-[13px] font-semibold break-words"><TodoTag id={e.id} />
+            <button type="button" className="text-left hover:underline" onClick={onOpen}>{e.client_name}</button></strong>
+          <span className="muted break-words">{[e.requirements, e.site_address, budget, e.source].filter(Boolean).join(" · ") || "—"}</span>
+        </div>
+        <StatusTag status={e.status} />
+        <div className={ACTIONS_ROW}>
+          <Directions href={e.directions_url} label={e.client_name} small />
+          <Button variant="secondary" className={small} onClick={onOpen} aria-label={`${t("review.view")}: ${e.client_name}`}><Eye size={14} aria-hidden />{t("review.view")}</Button>
+          {next[e.status]}
+        </div>
+      </div>
+      {["lost", "cancelled"].includes(e.status) ? null : <Chain steps={PATH} at={chainAt(e.status)} label={`${t("enquiries.stages")}: ${e.client_name}`} />}
+    </div>
+  );
+}
+
 function EnquiriesPage() {
   const { t, locale } = useI18n();
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [offset, setOffset] = useState(0);
   const router = useRouter();
   const openId = useSearchParams().get("open"); // in the address, so a notification can lead straight to one enquiry
   const setOpen = (id: string | null) => router.replace(id ? `/enquiries?open=${id}` : "/enquiries", { scroll: false });
   const open = useLoad((s) => (openId ? api.get<EnquiryFull>(`/enquiries/${openId}`, s) : Promise.resolve(null)), [openId]);
   const current = open.data?.id === openId ? open.data : null;
-  const list = useLoad((s) => api.get<Page<Enquiry>>(`/enquiries${qs({ status, q, limit: 100 })}`, s), [status, q]);
+  const list = useLoad((s) => api.get<Page<Enquiry>>(`/enquiries${qs({ status, q, limit: 50, offset })}`, s), [status, q, offset]);
   const due = useLoad((s) => api.get<Enquiry[]>("/followups/due", s).catch(() => []), []);
-
   const refresh = () => { list.reload(); due.reload(); };
   return (
     <>
-      <PageHead title={t("enquiries.title")} subtitle={t("enquiries.subtitle")}
-        actions={<Button onClick={() => setCreating(true)}>{t("enquiries.new")}</Button>} />
+      <PageHead title={t("enquiries.title")} />
       {(due.data ?? []).length ? (
-        <Panel title={t("enquiries.due_followups")}>
+        <Panel title={t("enquiries.due_followups")} icon={Phone}>
           {(due.data ?? []).map((e) => (
-            <Line key={e.id} item={e.id} title={<button type="button" className="hover:underline" onClick={() => setOpen(e.id)}>{e.client_name}</button>}
+            <Line key={e.id} title={<button type="button" className="hover:underline" onClick={() => setOpen(e.id)}>{e.client_name}</button>}
               hint={fmtDateTime(e.next_followup_at, locale)} right={<StatusTag status={e.status} />} />
           ))}
         </Panel>
       ) : null}
-      <Panel>
-        <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_220px]">
-          <TextField label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
-          <SelectField label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
+      <Panel title={t("enquiries.title")} icon={Users} sub={t("enquiries.intro")} actions={<a className="btn-primary" href="#new-enquiry">{t("enquiries.new")}</a>}>
+        <div className="mb-1 grid gap-2 sm:grid-cols-[1fr_220px]">
+          <TextField label={t("common.search")} value={q} onChange={(e) => { setQ(e.target.value); setOffset(0); }} />
+          <SelectField label={t("common.status")} value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }} placeholder={t("common.all")}
             options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} />
         </div>
-        {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Loading /> :
-          items(list.data).length === 0 ? <Empty>{t("enquiries.none")}</Empty> : items(list.data).map((e) => (
-            <Line key={e.id} item={e.id}
-              title={<button type="button" className="text-left hover:underline" onClick={() => setOpen(e.id)}>{e.client_name}</button>}
-              hint={`${e.source ?? "—"} · ${fmtDateTime(e.created_at, locale)}`} right={<StatusTag status={e.status} />} />
-          ))}
+        {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : !list.data ? <Loading /> :
+          list.data.items.length === 0 ? <Empty>{t("enquiries.none")}</Empty> :
+            list.data.items.map((e) => <LeadRow key={e.id} e={e} onOpen={() => setOpen(e.id)} onChanged={refresh} />)}
+        <Pager page={list.data} onChange={setOffset} />
       </Panel>
-      <Modal open={creating} onClose={() => setCreating(false)} title={t("enquiries.new")} wide>
-        <NewEnquiry onDone={(id) => { setCreating(false); refresh(); setOpen(id); }} />
-      </Modal>
+      <div id="new-enquiry" className="scroll-mt-4">
+        <Panel title={t("enquiries.add")} icon={Plus}>
+          <NewEnquiry onDone={(id) => { refresh(); setOpen(id); }} />
+        </Panel>
+      </div>
       <Modal open={!!openId} onClose={() => setOpen(null)} title={current?.client_name ?? t("enquiries.title")} wide>
         {open.error ? <ErrorNote error={open.error} onRetry={open.reload} /> : current
           ? <EnquiryDetail key={current.id} e={current} onChanged={() => { refresh(); open.reload(); }} /> : <Loading />}

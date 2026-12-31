@@ -6,7 +6,7 @@ import { ActionButton, ACTIONS_ROW, DataTable, MediaUploader, clean, useForm, ty
 import type { QVersion } from "@/components/project/quotations";
 import { ViewButton } from "@/components/review-sheet";
 import {
-  Button, Empty, ErrorNote, Line, Loading, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
+  Button, Empty, ErrorNote, Line, Loading, Metric, Metrics, Modal, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
 import { api, newIdempotencyKey } from "@/lib/api";
 import { addDaysISO, fmtDate, inr, todayISO } from "@/lib/format";
@@ -158,6 +158,35 @@ function Breakdown({ project }: TabProps) {
   );
 }
 
+const DETAIL = ["outstanding_invoiced", "pending_verification", "overdue", "budget", "approved_expenses", "committed_po", "vendor_outstanding", "projected_final_cost", "projected_margin"];
+
+/** What the project is worth, what came in and what went out. The API leaves out costs and margins the person may not see. */
+function Figures({ project }: { project: TabProps["project"] }) {
+  const { t } = useI18n();
+  const res = useLoad((s) => api.get<Record<string, string | boolean>>(`/projects/${project.id}/finance-summary`, s), [project.id]);
+  if (res.error) return <ErrorNote error={res.error} onRetry={res.reload} />;
+  const f = res.data;
+  if (!f) return <Loading />;
+  const money = (k: string) => (f[k] === undefined || f[k] === null ? "—" : inr(f[k] as string));
+  const more = DETAIL.filter((k) => f[k] !== undefined && f[k] !== null);
+  return (
+    <>
+      <Metrics>
+        <Metric label={t("finance.contract_value")} value={money("contract_value")} />
+        <Metric label={t("portal.invoiced")} value={money("invoiced")} />
+        <Metric label={t("finance.received")} value={money("verified_collections")} strong />
+        <Metric label={t("finance.vendor_paid")} value={money("vendor_paid")} />
+      </Metrics>
+      {more.length ? <Panel title={t("finance.summary")}>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          {more.map((k) => <div key={k}><dt className="muted">{t(`finance.${k}`)}</dt><dd className="font-semibold tabular-nums">{money(k)}</dd></div>)}
+        </dl>
+        {f.overrun ? <p className="notice mt-3">{t("finance.overrun_warning")}</p> : null}
+      </Panel> : null}
+    </>
+  );
+}
+
 export function FinanceTab({ project, reload }: TabProps) {
   const { t, locale } = useI18n();
   const { can } = useSession();
@@ -168,7 +197,8 @@ export function FinanceTab({ project, reload }: TabProps) {
   const manageInv = can("invoices.manage", project.id);
   const verify = can("payments.verify", project.id);
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-[18px]">
+      <Figures project={project} />
       <Panel title={t("finance.invoices")} actions={manageInv && project.accepted_quotation_version_id ? <Button onClick={() => setDialog("invoice")}>{t("finance.new_invoice")}</Button> : null}>
         {!project.accepted_quotation_version_id ? <p className="notice mb-2">{t("finance.no_contract")}</p> : null}
         {invoices.error ? <ErrorNote error={invoices.error} /> : !invoices.data ? <Loading /> : (

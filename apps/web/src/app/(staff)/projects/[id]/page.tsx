@@ -38,10 +38,10 @@ const TABS: TabDef[] = [
   { id: "estimates", perms: ["estimate.manage", "estimate.approve", "costing.view"], C: EstimatesTab },
   { id: "design", perms: ["design.manage", "design.publish"], C: DesignTab },
   { id: "quotations", perms: ["quote.manage", "quote.issue", "finance.view"], C: QuotationsTab },
-  { id: "change_orders", perms: ["changeorder.request", "changeorder.approve"], C: ChangeOrdersTab },
+  { id: "change_orders", perms: ["changeorder.request", "changeorder.approve", "tasks.verify"], C: ChangeOrdersTab },
   { id: "materials", perms: ["materials.request", "materials.validate", "materials.approve", "procurement.manage", "stock.adjust"], C: MaterialsTab },
   { id: "bills", perms: ["bills.submit", "bills.verify", "bills.review", "bills.approve"], C: BillsTab },
-  { id: "finance", perms: ["finance.view", "invoices.manage", "payments.record", "payments.verify", "vendorpayments.manage"], C: FinanceTab },
+  { id: "finance", perms: ["invoices.manage", "payments.record", "payments.verify", "vendorpayments.manage"], C: FinanceTab },
   { id: "media", perms: ["media.upload", "updates.publish", "reports.daily", "projects.view"], C: MediaTab },
   { id: "attendance", perms: ["attendance.configure", "attendance.review", "attendance.self"], C: AttendanceTab },
   { id: "quality", perms: ["quality.manage", "quality.verify", "handover.finalize", "warranty.manage"], C: QualityTab },
@@ -71,11 +71,16 @@ export default function ProjectWorkspace() {
   const Active = active.C;
   return (
     <>
-      <PageHead title={`${p.code} · ${p.title}`}
-        subtitle={<><Link href={quoting ? "/quotations" : "/projects"} className="underline">{t(quoting ? "nav.quotations" : "projects.title")}</Link> · {p.client_name}</>}
-        actions={<><Directions href={p.directions_url} /><StatusTag status={p.status} /></>} />
-      <Tabs tabs={visible.map((tab) => ({ id: tab.id, label: t(`project_tabs.${tab.id}`), count: counts[tab.id] }))} active={active.id}
-        onChange={(tab) => router.replace(`/projects/${id}?tab=${tab}`, { scroll: false })} />
+      <PageHead title={p.title} crumb={`${t(quoting ? "nav.quotations" : "projects.title")} / ${p.code}`} />
+      <section className="panel !px-4 !py-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="min-w-0 flex-1 basis-52 text-[12px] text-muted"><Link href={quoting ? "/quotations" : "/projects"} className="underline">{t(quoting ? "nav.quotations" : "projects.title")}</Link>
+            {[p.code, p.client_name, p.site_address].filter(Boolean).map((x) => ` · ${x}`)}</span>
+          <Directions href={p.directions_url} small /><StatusTag status={p.status} />
+        </div>
+        <Tabs tabs={visible.map((tab) => ({ id: tab.id, label: t(`project_tabs.${tab.id}`), count: counts[tab.id] }))} active={active.id}
+          onChange={(tab) => router.replace(`/projects/${id}?tab=${tab}`, { scroll: false })} />
+      </section>
       {quoting ? (
         <div className="notice flex flex-wrap items-center justify-between gap-2">
           <span className="min-w-0 flex-1 basis-60">{t(p.accepted_quotation_version_id ? "quotations.approved_start" : "quotations.not_yet_project")}</span>
