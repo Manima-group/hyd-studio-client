@@ -100,10 +100,11 @@ function Nav({ items, active }: { items: NavItem[]; active: (href: string) => bo
     <nav aria-label={t("nav.main")} className="flex flex-wrap gap-1 md:grid md:overflow-y-auto">
       {items.map(({ href, key, module, icon: Icon }) => (
         <Link key={href} href={href} aria-current={active(href) ? "page" : undefined}
-          className={`flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs ${active(href) ? "bg-brand font-semibold text-ink" : "text-[#d9dbd3] hover:bg-[#3d4138]"}`}>
+          className={`relative flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs ${active(href) ? "bg-brand font-semibold text-ink" : "text-[#d9dbd3] hover:bg-[#3d4138]"}`}>
           <Icon size={16} aria-hidden className="shrink-0" />
           <span>{t(key)}</span>
-          <Count n={menu[module]} className="ml-auto" />
+          {/* over the corner on a phone, so that a count that arrives later does not move the page */}
+          <span className="absolute -top-1 -right-1 md:static md:ml-auto"><Count n={menu[module]} /></span>
         </Link>
       ))}
     </nav>

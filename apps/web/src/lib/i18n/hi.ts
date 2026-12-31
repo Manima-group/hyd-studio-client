@@ -325,6 +325,7 @@ export const hi: Record<MessageKey, string> = {
   "common.save": "सहेजें",
   "common.saved": "सहेजा गया",
   "common.search": "खोजें",
+  "common.show_all": "सभी दिखाएँ ({n})",
   "common.showing": "{total} में से {from}–{to} दिखाए जा रहे हैं",
   "common.skip_to_content": "सामग्री पर जाएं",
   "common.status": "स्थिति",

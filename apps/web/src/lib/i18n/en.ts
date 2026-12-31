@@ -323,6 +323,7 @@ export const en = {
   "common.save": "Save",
   "common.saved": "Saved",
   "common.search": "Search",
+  "common.show_all": "Show all {n}",
   "common.showing": "Showing {from}–{to} of {total}",
   "common.skip_to_content": "Skip to content",
   "common.status": "Status",

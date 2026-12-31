@@ -72,24 +72,27 @@ export default function Projects() {
     <>
       <PageHead title={t("projects.title")} subtitle={t("projects.subtitle")}
         actions={can("projects.manage") ? <Button onClick={() => setCreating(true)}>{t("projects.new")}</Button> : null} />
-      <TodoPanel />
-      <Panel>
-        <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_220px]">
-          <TextField label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
-          <SelectField label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
-            options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} />
-        </div>
-        {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : list.loading && !list.data ? <Loading /> :
-          items(list.data).length === 0 ? <Empty>{t("projects.none")}</Empty> : items(list.data).map((p) => (
-            <Line key={p.id} title={<Link href={`/projects/${p.id}`} className="hover:underline">{p.code} · {p.title}<Count n={pendingIn(pending, p.id)} className="ml-2" /></Link>}
-              hint={<>
-                {p.client_name} · {t("projects.handover")}: {fmtDate(p.revised_handover ?? p.target_handover, locale)}
-                <Progress value={p.published_progress} label={t("projects.progress")} />
-              </>}
-              right={<StatusTag status={p.status} />} />
-          ))}
-        <Pager page={list.data} onChange={list.setOffset} />
-      </Panel>
+      {/* together, so that what waits does not push the list down once it arrives */}
+      {!pending.ready ? <Loading /> : <>
+        <TodoPanel />
+        <Panel>
+          <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_220px]">
+            <TextField label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
+            <SelectField label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
+              options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} />
+          </div>
+          {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : !list.data ? <Loading /> :
+            items(list.data).length === 0 ? <Empty>{t("projects.none")}</Empty> : items(list.data).map((p) => (
+              <Line key={p.id} title={<Link href={`/projects/${p.id}`} className="hover:underline">{p.code} · {p.title}<Count n={pendingIn(pending, p.id)} className="ml-2" /></Link>}
+                hint={<>
+                  {p.client_name} · {t("projects.handover")}: {fmtDate(p.revised_handover ?? p.target_handover, locale)}
+                  <Progress value={p.published_progress} label={t("projects.progress")} />
+                </>}
+                right={<StatusTag status={p.status} />} />
+            ))}
+          <Pager page={list.data} onChange={list.setOffset} />
+        </Panel>
+      </>}
       <Modal open={creating} onClose={() => setCreating(false)} title={t("projects.new")} wide>
         <NewProject onDone={(id) => router.push(`/projects/${id}`)} />
       </Modal>

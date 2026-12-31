@@ -8,7 +8,7 @@ import { api, onChange } from "@/lib/api";
 export type PendingItem = {
   id: string; act: "do" | "check"; kind: string; title: string; link: string; project_id: string | null; project_code: string | null; lead: boolean;
 };
-type Pending = { menu: Record<string, number>; projects: Record<string, Record<string, number>>; items: PendingItem[] };
+type Pending = { menu: Record<string, number>; projects: Record<string, Record<string, number>>; items: PendingItem[]; ready?: boolean };
 const NONE: Pending = { menu: {}, projects: {}, items: [] };
 const PendingContext = createContext<Pending>(NONE);
 
@@ -20,7 +20,8 @@ export function PendingProvider({ active, children }: { active: boolean; childre
     if (!active) return;
     let timer = 0;
     let stopped = false;
-    const load = () => api.get<Pending>("/pending").then((r) => { if (!stopped) setPending(r); }).catch(() => undefined);
+    const load = () => api.get<Pending>("/pending").then((r) => { if (!stopped) setPending({ ...r, ready: true }); })
+      .catch(() => { if (!stopped) setPending((p) => ({ ...p, ready: true })); });
     const soon = () => { window.clearTimeout(timer); timer = window.setTimeout(load, 300); };
     void load();
     const off = onChange(soon);
