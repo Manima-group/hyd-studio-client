@@ -175,7 +175,7 @@ function Figures({ project }: { project: TabProps["project"] }) {
         <Metric label={t("finance.contract_value")} value={money("contract_value")} />
         <Metric label={t("portal.invoiced")} value={money("invoiced")} />
         <Metric label={t("finance.received")} value={money("verified_collections")} strong />
-        <Metric label={t("finance.vendor_paid")} value={money("vendor_paid")} />
+        {f.vendor_paid === undefined ? null : <Metric label={t("finance.vendor_paid")} value={money("vendor_paid")} />}
       </Metrics>
       {more.length ? <Panel title={t("finance.summary")}>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3 lg:grid-cols-5">
