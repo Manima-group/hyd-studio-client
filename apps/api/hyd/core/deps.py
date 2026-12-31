@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from fastapi import Depends, Request
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from hyd.config import get_settings
@@ -139,7 +139,9 @@ def _load_session(request: Request, db: Session) -> tuple[StaffSession, User]:
         if not constant_eq(header, sess.csrf_token):
             raise Forbidden("Security check failed. Reload the page.", code="csrf_failed")
     if now - sess.last_seen_at > timedelta(minutes=1):
-        sess.last_seen_at = now
+        # Written directly: a screen sends several requests at once, and they must not see each other's note as a conflict.
+        db.execute(update(StaffSession).where(StaffSession.id == sess.id).values(last_seen_at=now)
+                   .execution_options(synchronize_session=False))
         db.commit()
     return sess, user
 

@@ -3,6 +3,7 @@
     hyd migrate            apply database migrations
     hyd seed-config        create permission roles, numbering sequences and generic draft templates (idempotent)
     hyd create-admin       create the first administrator; the operator types the password (never shipped)
+    hyd invite-admin       create the first administrator without a password and print their one-time sign-up link
     hyd dev-fixtures       synthetic, neutral sample data for development/test environments only
     hyd worker             run the background job worker
     hyd backup-upload      store a pg_dump custom-format dump (stdin) in the backups bucket
@@ -156,6 +157,28 @@ def create_admin(db: Session, email: str, name: str, password: str) -> None:
     db.commit()
 
 
+def invite_admin(db: Session, email: str, name: str) -> str:
+    """Create the first administrator, or renew their link while they have no password yet. Returns the link."""
+    from hyd.core.security import new_token, token_hash
+    from hyd.models import Role, User, UserRole
+
+    seed_config(db)
+    u = db.scalar(select(User).where(func.lower(User.email) == email.strip().lower()))
+    if u is None:
+        if db.scalar(select(func.count()).select_from(User)):
+            raise SystemExit("Users already exist; invite people from the People screen")
+        u = User(email=email.strip().lower(), display_name=name.strip())
+        db.add(u)
+        db.flush()
+        db.add(UserRole(user_id=u.id, role_id=db.scalar(select(Role.id).where(Role.key == "owner"))))
+    elif u.password_hash:
+        raise SystemExit("This user already has a password")
+    raw = new_token()
+    u.invite_token_hash, u.invite_expires_at = token_hash(raw), utcnow() + timedelta(days=7)
+    db.commit()
+    return f"{get_settings().allowed_origins[0]}/accept-invite?token={raw}"
+
+
 def dev_fixtures(db: Session, password: str) -> dict:
     """Synthetic data with neutral role labels. Refuses to run outside development/test."""
     from hyd.models import (
@@ -241,6 +264,9 @@ def main(argv: list[str] | None = None) -> None:
     ca = sub.add_parser("create-admin")
     ca.add_argument("--email", required=True)
     ca.add_argument("--name", required=True)
+    ia = sub.add_parser("invite-admin")
+    ia.add_argument("--email", required=True)
+    ia.add_argument("--name", required=True)
     sub.add_parser("dev-fixtures")
     sub.add_parser("worker")
     sub.add_parser("backup-upload")
@@ -277,6 +303,8 @@ def main(argv: list[str] | None = None) -> None:
         elif args.cmd == "create-admin":
             create_admin(db, args.email, args.name, _prompt_password())
             print(f"Administrator created at {utcnow():%Y-%m-%d %H:%M} UTC. Enable MFA after first sign-in.")
+        elif args.cmd == "invite-admin":
+            print(invite_admin(db, args.email, args.name))
         elif args.cmd == "dev-fixtures":
             pw = os.environ.get("HYD_DEV_PASSWORD")
             if not pw:

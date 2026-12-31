@@ -30,7 +30,7 @@ Local run in the development container, against the production web build. Every 
 
 ### With several owners and automatic invoices
 
-Backend tests: 165 passed. Web unit tests: 24 passed. Browser tests: 50 passed, 2 skipped (desktop + Pixel 7). `tests/test_whole_workflow.py` takes one client from the first call to after-sales service. At each main step every role that should not be able to do it tries first and is refused, then the right role does it. At the end nothing is left waiting for anybody except the one open service request.
+Backend tests: 168 passed. Web unit tests: 24 passed. Browser tests: 50 passed, 2 skipped (desktop + Pixel 7). `tests/test_whole_workflow.py` takes one client from the first call to after-sales service. At each main step every role that should not be able to do it tries first and is refused, then the right role does it. At the end nothing is left waiting for anybody except the one open service request.
 
 ## What the browser tests cover
 
@@ -48,9 +48,26 @@ Backend tests: 165 passed. Web unit tests: 24 passed. Browser tests: 50 passed, 
 - A client asks for a 10% discount; the owner is led to the request from the notification, revises with a percentage, and the client sees the original price crossed out, the discount and the final price.
 - Staff issue a package quotation; the client sees exactly three choices, approval needs the confirmation tick, and the response is recorded.
 
+## Load, browser and Lighthouse tests
+
+2026-12-31, on a test machine, not on the live server. Database, Redis, API (2 processes) and web server shared 2 x86 cores, with
+about 3 years of made-up data (250 projects, 1,500 enquiries, 15,000 photos, 150,000 audit events). Each virtual person opens a
+screen every 3 to 8 seconds without a pause.
+
+| People at once | Requests/s | Half under | 95% under | Slowest | Failed | Processor |
+|---|---|---|---|---|---|---|
+| 25 | 19 | 16 ms | 68 ms | 129 ms | 0 | about 22% |
+| 50 | 40 | 15 ms | 56 ms | 361 ms | 0 | about 37% |
+| 100 | 76 | 16 ms | 64 ms | 432 ms | 0 | about 57% |
+| 150 | 116 | 58 ms | 251 ms | 938 ms | 0 | about 88% |
+| 200 | 98 | 658 ms | 1,310 ms | 2,407 ms | 0 | 100% |
+
+Repeat it with [tests/load](../tests/load): `seed_volume.py`, then `locustfile.py`, and `ui_load.mjs` for real browsers.
+Lighthouse on an emulated mid-range phone with slow 4G: sign-in 99, dashboard 88, projects 95, one project 88, photos 92, visits 92.
+
 ## Not yet evidenced
 
-- Load and performance test on the chosen hosting (NOT STARTED). A local run on 2026-12-30 is recorded in [runbooks/aws-lightsail.md](runbooks/aws-lightsail.md#size).
+- Load and performance test on the chosen hosting (NOT STARTED, see above for the test machine). A local run on 2026-12-30 is recorded in [runbooks/aws.md](runbooks/aws.md#size-and-cost).
 - Real-device review on owner phones and tablets, and 320 px layouts (needs owner devices).
 - Fluent review of Telugu and Hindi.
 - Owner UAT of the full enquiry → warranty journey.

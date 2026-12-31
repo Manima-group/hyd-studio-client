@@ -68,7 +68,14 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     generic = AppError("invalid_credentials", "Email or password is incorrect", status=401)
     if user is not None and user.locked_until and user.locked_until > now:
         raise AppError("account_locked", "Too many attempts. Try again later.", status=429)
-    if user is None or not user.is_active or not verify_password(user.password_hash, body.password):
+    ok = user is not None and verify_password(user.password_hash, body.password) and user.is_active
+    if user is None:
+        verify_password(None, body.password)  # takes as long as for a known person
+    else:  # one at a time from here: two devices may sign in at once, and every wrong attempt has to count
+        db.refresh(user, with_for_update=True)
+        if user.locked_until and user.locked_until > now:
+            raise AppError("account_locked", "Too many attempts. Try again later.", status=429)
+    if not ok:
         if user is not None:
             user.failed_logins += 1
             if user.failed_logins >= MAX_FAILED:

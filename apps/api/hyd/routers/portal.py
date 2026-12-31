@@ -114,6 +114,10 @@ def verify(body: VerifyIn, request: Request, response: Response, db: Session = D
         db.add(AccessAttempt(grant_id=g.id, source_hash=src, success=False))
         db.commit()
         raise TooMany()
+    if g is not None:  # one at a time: a family may open the link together, and every wrong code has to count
+        db.refresh(g, with_for_update=True)
+        if g.locked_until and g.locked_until > now:
+            raise TooMany()
     ok = (g is not None and g.status == "active" and g.expires_at > now
           and constant_eq(code_hash(g.id, body.code), g.code_hash))
     db.add(AccessAttempt(grant_id=g.id if g else None, source_hash=src, success=ok))

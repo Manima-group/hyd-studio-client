@@ -546,6 +546,7 @@ export const te: Record<MessageKey, string> = {
   "common.save": "సేవ్ చేయండి",
   "common.saved": "సేవ్ అయింది",
   "common.search": "వెతకండి",
+  "common.show_all": "అన్నీ చూపించు ({n})",
   "common.showing": "{total}లో {from}–{to} చూపిస్తోంది",
   "common.skip_to_content": "కంటెంట్‌కు వెళ్లండి",
   "common.stages": "దశలు",

@@ -74,6 +74,8 @@ export default function Projects() {
   return (
     <>
       <PageHead title={t("projects.title")} />
+      {/* together, so that what waits does not push the list down once it arrives */}
+      {!pending.ready ? <Loading /> : <>
       <TodoPanel />
       <Panel title={t("projects.title")} icon={Building2} actions={can("projects.manage") ? <Button onClick={() => setCreating(true)}>{t("projects.new")}</Button> : null}>
         <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_220px]">
@@ -100,6 +102,7 @@ export default function Projects() {
           )}
         <Pager page={list.data} onChange={list.setOffset} />
       </Panel>
+      </>}
       <Modal open={creating} onClose={() => setCreating(false)} title={t("projects.new")} wide>
         <NewProject onDone={(id) => router.push(`/projects/${id}`)} />
       </Modal>
