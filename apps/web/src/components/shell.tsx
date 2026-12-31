@@ -46,7 +46,8 @@ export function inTheirMenu(modules: string[], path: string): boolean {
   return !item || modules.includes(item.module);
 }
 
-const CREDIT = process.env.NEXT_PUBLIC_TECH_CREDIT ?? "Manima AI-Tech Solutions";
+// The Docker build passes an empty value when no override is set.
+const CREDIT = process.env.NEXT_PUBLIC_TECH_CREDIT || "Manima AI-Tech Solutions";
 
 export function LanguageSelect({ className = "" }: { className?: string }) {
   const { locale, setLocale, t } = useI18n();

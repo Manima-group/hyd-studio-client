@@ -15,7 +15,9 @@ compose() {
 # do the waiting: --wait also counts the finished migration as a failure in Ubuntu's Compose version.
 start() {
   local LIMIT=(timeout 300)
-  compose up -d --no-build --remove-orphans caddy worker || return 1
+  local up=(compose up -d --no-build --remove-orphans caddy worker)
+  # A second try, because a port can be taken for a moment. The list shows what was holding it.
+  "${up[@]}" || { ss -Hltnup 'sport = :80 or sport = :443' >&2 || true; sleep 10; "${up[@]}"; } || return 1
   sleep 3
   [ "$(compose ps -q --status running postgres redis api worker web caddy | wc -l)" = 6 ]
 }
