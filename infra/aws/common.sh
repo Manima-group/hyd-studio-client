@@ -11,13 +11,25 @@ compose() {
   [ -f "$ENV_FILE" ] || { echo "Missing $ENV_FILE (run infra/aws/configure.py)" >&2; return 1; }
   "${LIMIT[@]}" docker compose -f "$ROOT/infra/docker-compose.prod.yml" --env-file "$ENV_FILE" "$@"
 }
-# Starts the current release and fails unless every part is up within 5 minutes. The health conditions in the compose file
-# do the waiting: --wait also counts the finished migration as a failure in Ubuntu's Compose version.
+# Starts the current release and fails unless every part is up within 5 minutes and the site can be reached. The health
+# conditions in the compose file do the waiting: --wait also counts the finished migration as a failure in Ubuntu's Compose.
 start() {
   local LIMIT=(timeout 300)
-  local up=(compose up -d --no-build --remove-orphans caddy worker)
-  # A second try, because a port can be taken for a moment. The list shows what was holding it.
-  "${up[@]}" || { ss -Hltnup 'sport = :80 or sport = :443' >&2 || true; sleep 10; "${up[@]}"; } || return 1
+  if start_once; then return 0; fi
+  # Try again only when Caddy alone is missing, for example because another program held its port for a moment.
+  # It has to be made anew: after a failed start Docker brings the same container up without its ports.
+  [ "$(compose ps --format '{{.Health}}' web)" = healthy ] || return 1
+  ss -Hltnup 'sport = :80 or sport = :443' >&2 || true
+  compose rm -sf caddy
+  sleep 10
+  start_once
+}
+start_once() {
+  compose up -d --no-build --remove-orphans caddy worker || return 1
   sleep 3
-  [ "$(compose ps -q --status running postgres redis api worker web caddy | wc -l)" = 6 ]
+  [ "$(compose ps -q --status running postgres redis api worker web caddy | wc -l)" = 6 ] || return 1
+  local port
+  for port in 80 443; do
+    timeout 5 bash -c ": < /dev/tcp/127.0.0.1/$port" || { echo "Nothing answers on port $port" >&2; return 1; }
+  done
 }
