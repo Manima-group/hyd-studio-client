@@ -35,6 +35,7 @@ from hyd.models import (
     Invoice,
     Material,
     MaterialRequest,
+    Organization,
     Payment,
     Project,
     Publication,
@@ -52,11 +53,14 @@ from hyd.models import (
     WarrantyItem,
     WorkUpdate,
 )
+from hyd.routers.admin import org_dict
 from hyd.routers.finance import finance_summary
 from hyd.routers.quotes import client_requests
 from hyd.services.enquiry_flow import PRIORITY_RANK, TODO_VISIT, approvers, day_bounds, visit_client, visit_order, visit_out
 from hyd.services.lead_quotation import TO_QUOTE
 from hyd.services.material_requests import WAITING, request_approvers
+from hyd.services.overview import finance_totals, recent_activity, site_totals, verified_progress
+from hyd.services.pdf import render_report
 from hyd.services.site_location import directions_url
 
 router = APIRouter(tags=["reports"])
@@ -127,6 +131,9 @@ def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
     vis = visible_project_filter(db, p, Project.id)
     projects = db.scalars(select(Project).where(vis, Project.status.not_in(["archived", "cancelled", "quoting"]))
                           .order_by(Project.target_handover.nulls_last())).all()
+    clients = dict(db.execute(select(Project.id, Client.name).join(Client, Client.id == Project.client_id)
+                              .where(Project.id.in_([x.id for x in projects]))).tuples().all())
+    done = verified_progress(db, [x.id for x in projects])
     rows = []
     for pr in projects:
         due = pr.revised_handover or pr.target_handover
@@ -134,7 +141,8 @@ def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
             Task.project_id == pr.id, Task.status != "verified",
             func.coalesce(Task.revised_due, Task.planned_due) < today))
         rows.append({"id": pr.id, "code": pr.code, "title": pr.title, "status": pr.status,
-                     "progress": pr.published_progress, "handover": due, "overdue_tasks": overdue_tasks,
+                     "client_name": clients[pr.id], "progress": done.get(pr.id, 0), "handover": due,
+                     "overdue_tasks": overdue_tasks,
                      "delayed": bool(due and due < today and pr.status not in ("handed_over",)) or overdue_tasks > 0})
     out: dict = {"projects": rows, "metrics": {"active_projects": sum(1 for r in rows if r["status"] in (
         "mobilizing", "active", "quality_inspection", "handover_ready")), "delayed_projects":
@@ -161,7 +169,7 @@ def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
         contract = db.scalar(select(func.coalesce(func.sum(Project.contract_value), 0)).where(
             Project.id.in_(fin_ids), Project.status.not_in(["cancelled", "archived"])))
         out["finance"] = {"outstanding": recv[0], "overdue": recv[1], "collected_this_month": collected,
-                          "payments_pending_verification": pending, "contract_value": contract}
+                          "payments_pending_verification": pending, "contract_value": contract, **finance_totals(db, fin_ids)}
     att_ids = _scoped_projects(db, p, "attendance.review")
     if att_ids:
         start, end = _today_bounds()
@@ -176,6 +184,10 @@ def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
         }
     if _scoped_projects(db, p, "quote.manage") or _scoped_projects(db, p, "quote.issue"):
         out["quotation_requests"] = client_requests(db, p)
+    site_ids = _scoped_projects(db, p, "materials.request")
+    if site_ids:
+        out["site"] = site_totals(db, site_ids)
+    out["activity"] = recent_activity(db, p)
     out["my"] = {
         "tasks_open": db.scalar(select(func.count()).select_from(Task).where(
             Task.assignee_id == p.id, Task.status.not_in(["verified"]))),
@@ -333,7 +345,7 @@ PENDING_AT: dict[str, tuple[str, str | None]] = {
     "material_request": ("materials", "materials"), "purchase_order": ("materials", "materials"),
     "bill": ("bills", "bills"), "payment": ("finance", "payments"), "payment_reversal": ("finance", "payments"),
     "attendance_exception": ("attendance", "attendance"), "publication": ("media", None),
-    "daily_report": ("media", None), "snag": ("quality", None), "ticket": ("quality", "quality"),
+    "daily_report": ("media", None), "snag": ("quality", None), "ticket": ("quality", "service"),
 }
 
 
@@ -614,7 +626,7 @@ def list_reports(p: Principal = Depends(principal)):
 
 @router.get("/reports/{key}")
 def run_report(key: str, project_id: uuid.UUID | None = None, start: date | None = None, end: date | None = None,
-               format: str = Query("json", pattern="^(json|csv)$"), p: Principal = Depends(principal),
+               format: str = Query("json", pattern="^(json|csv|pdf)$"), p: Principal = Depends(principal),
                db: Session = Depends(get_db)):
     spec = REPORTS.get(key)
     if spec is None:
@@ -633,6 +645,10 @@ def run_report(key: str, project_id: uuid.UUID | None = None, start: date | None
     rows = jsonable(rows)
     audit(db, "report.run", "report", key, actor=p, authority=spec["perm"], format=format, rows=len(rows))
     db.commit()
+    if format == "pdf":
+        pdf = render_report(spec["title"], f"{s:%d %b %Y} to {e:%d %b %Y}", rows, org_dict(db.scalar(select(Organization))))
+        return Response(pdf, media_type="application/pdf", headers={
+            "Content-Disposition": f'attachment; filename="{key}_{s}_{e}.pdf"', "Cache-Control": "private, no-store"})
     if format == "csv":
         buf = io.StringIO()
         cols = list(rows[0].keys()) if rows else ["no_rows"]

@@ -3,6 +3,7 @@ covering Latin, Telugu and Devanagari. Documents never include internal cost dat
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -67,7 +68,7 @@ class BrandedPDF(FPDF):
 
     def header(self):
         self.set_fill_color(*YELLOW)
-        self.rect(0, 0, 210, 4, "F")
+        self.rect(0, 0, self.w, 4, "F")
         self.set_y(9)
         self.set_text_color(*CHARCOAL)
         self.set_font("NotoSans", "B", 15)
@@ -86,7 +87,7 @@ class BrandedPDF(FPDF):
         self.set_y(max(self.get_y(), 24) + 2)
         self.set_draw_color(*YELLOW)
         self.set_line_width(0.6)
-        self.line(14, self.get_y(), 196, self.get_y())
+        self.line(14, self.get_y(), self.w - 14, self.get_y())
         self.ln(4)
         if self.draft:
             family = {"te": "NotoSansTelugu", "hi": "NotoSansDevanagari"}.get(self.locale, "NotoSans")
@@ -317,4 +318,25 @@ def render_handover(pkg: dict, org: dict) -> bytes:
         pdf.h2(L("documents"))
         for d in pkg["documents"]:
             pdf.para(f"• {d}")
+    return bytes(pdf.output())
+
+
+def render_report(title: str, period: str, rows: list[dict], org: dict) -> bytes:
+    """A report as a table. Wide reports turn the page sideways."""
+    cols = list(rows[0]) if rows else []
+    pdf = BrandedPDF(org=org, title=title, reference=period, locale="en")
+    pdf.add_page(orientation="L" if len(cols) > 7 else "P")
+    if not rows:
+        pdf.para("There is nothing to report for this period.")
+        return bytes(pdf.output())
+
+    def show(v) -> str:
+        return "-" if v in (None, "") else str(v).replace("_", " ")
+
+    # Each column gets room for its longest text, within limits, and numbers line up on the right.
+    longest = [max(len(c), *(len(show(r.get(c))) for r in rows)) for c in cols]
+    widths = tuple(max(7, min(n, 34)) for n in longest)
+    numeric = [all(re.fullmatch(r"-?[\d.]+", str(r.get(c))) for r in rows if r.get(c) not in (None, "")) for c in cols]
+    pdf.table_rows([c.replace("_", " ").capitalize() for c in cols], [[show(r.get(c)) for c in cols] for r in rows],
+                   widths, tuple("RIGHT" if n else "LEFT" for n in numeric))
     return bytes(pdf.output())

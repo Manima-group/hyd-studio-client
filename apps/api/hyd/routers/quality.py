@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from hyd.core.common import next_number, notify, users_with_permission
+from hyd.core.common import next_number, notify, project_labels, users_with_permission
 from hyd.core.deps import (
     Principal,
     audit,
@@ -501,7 +501,9 @@ def all_tickets(status: str | None = None, p: Principal = Depends(principal), db
         .order_by(ServiceTicket.created_at.desc())
     if status:
         stmt = stmt.where(ServiceTicket.status == status)
-    return [dump(t) for t in db.scalars(stmt.limit(500))]
+    tickets = db.scalars(stmt.limit(500)).all()
+    labels = project_labels(db, (t.project_id for t in tickets))
+    return [dump(t, **labels[t.project_id]) for t in tickets]
 
 
 @router.get("/projects/{pid}/service-tickets")

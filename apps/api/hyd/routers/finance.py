@@ -18,7 +18,9 @@ from hyd.core.common import (
     notify,
     page_params,
     paginate,
+    project_labels,
     setting,
+    user_names,
     users_with_permission,
 )
 from hyd.core.deps import (
@@ -161,6 +163,13 @@ def invoice_out(db: Session, inv: Invoice) -> dict:
     return dump(inv, lines=lines, balance=bal, overdue=bool(overdue), pending_verification=pending)
 
 
+def _label(db: Session, rows: list[dict]) -> None:
+    """Adds the project's code and title to rows that come from several projects."""
+    labels = project_labels(db, (uuid.UUID(r["project_id"]) for r in rows))
+    for r in rows:
+        r |= labels[uuid.UUID(r["project_id"])]
+
+
 # ---------------------------------------------------------------- invoices
 class InvoiceIn(BaseModel):
     kind: str = Field(pattern="^(advance|milestone|progress|partial|final)$")
@@ -199,7 +208,9 @@ def all_invoices(status: str | None = None, overdue: bool = False, params: PageP
         stmt = stmt.where(Invoice.status.in_(status.split(",")))
     if overdue:
         stmt = stmt.where(Invoice.due_date < date.today(), Invoice.status.in_(["issued", "partially_paid"]))
-    return paginate(db, stmt, params, lambda i: invoice_out(db, i))
+    page = paginate(db, stmt, params, lambda i: invoice_out(db, i))
+    _label(db, page["items"])
+    return page
 
 
 def _eligible(db: Session, pr: Project) -> QuotationVersion:
@@ -417,7 +428,9 @@ def all_payments(status: str | None = None, params: PageParams = Depends(page_pa
     stmt = select(Payment).where(visible_project_filter(db, p, Payment.project_id)).order_by(Payment.created_at.desc())
     if status:
         stmt = stmt.where(Payment.status.in_(status.split(",")))
-    return paginate(db, stmt, params, lambda x: payment_out(db, x))
+    page = paginate(db, stmt, params, lambda x: payment_out(db, x))
+    _label(db, page["items"])
+    return page
 
 
 def _refresh_invoice(inv: Invoice) -> None:
@@ -638,12 +651,19 @@ def list_bills(pid: uuid.UUID, status: str | None = None, p: Principal = Depends
 @router.get("/bills")
 def bill_queue(status: str | None = None, params: PageParams = Depends(page_params), p: Principal = Depends(principal),
                db: Session = Depends(get_db)):
-    p.require("bills.verify", "bills.review", "bills.approve", "finance.view")
+    p.require("bills.submit", "bills.verify", "bills.review", "bills.approve", "finance.view")
     stmt = (select(ExpenseBill).where(visible_project_filter(db, p, ExpenseBill.project_id))
             .order_by(ExpenseBill.created_at.desc()))
     if status:
         stmt = stmt.where(ExpenseBill.status.in_(status.split(",")))
-    return paginate(db, stmt, params, lambda b: bill_out(db, b))
+    if not any(p.has(x) for x in ("bills.verify", "bills.review", "bills.approve", "finance.view")):
+        stmt = stmt.where(ExpenseBill.submitted_by == p.id)  # site staff see their own bills
+    page = paginate(db, stmt, params, lambda b: bill_out(db, b))
+    names = user_names(db, (uuid.UUID(b["submitted_by"]) for b in page["items"] if b["submitted_by"]))
+    _label(db, page["items"])
+    for b in page["items"]:
+        b["submitter_name"] = names.get(uuid.UUID(b["submitted_by"])) if b["submitted_by"] else None
+    return page
 
 
 def _apply_bill(db: Session, b: ExpenseBill, body: BillIn) -> None:

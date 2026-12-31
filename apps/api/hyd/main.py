@@ -23,6 +23,7 @@ from hyd.routers import (
     estimates,
     finance,
     media,
+    overview,
     portal,
     procurement,
     projects,
@@ -89,7 +90,7 @@ def create_app() -> FastAPI:
 
     for r in (auth.router, auth.me_router, admin.router, crm.router, visits.router, projects.router, surveys.router,
               estimates.router, quotes.router, finance.router, procurement.router, attendance.router, media.router,
-              client_access.router, portal.router, quality.router, reports.router, review.router, public):
+              client_access.router, portal.router, quality.router, reports.router, overview.router, review.router, public):
         app.include_router(r, prefix=API_PREFIX)
 
     @app.get("/health", include_in_schema=False)

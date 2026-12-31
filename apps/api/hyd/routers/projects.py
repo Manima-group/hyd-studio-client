@@ -42,6 +42,7 @@ from hyd.models import (
     User,
     WorkUpdate,
 )
+from hyd.services.overview import verified_progress
 from hyd.services.site_location import SiteLocationIn, directions_url, set_location
 
 router = APIRouter(tags=["projects"])
@@ -72,7 +73,11 @@ def list_projects(status: str | None = None, q: str | None = None, manager_id: u
         stmt = stmt.where(or_(Project.title.ilike(f"%{q}%"), Project.code.ilike(f"%{q}%"), Client.name.ilike(f"%{q}%")))
     if manager_id:
         stmt = stmt.where(Project.manager_user_id == manager_id)
-    return paginate(db, stmt, params, lambda x: project_out(db, x, p))
+    page = paginate(db, stmt, params, lambda x: project_out(db, x, p))
+    done = verified_progress(db, [uuid.UUID(x["id"]) for x in page["items"]])
+    for x in page["items"]:
+        x["verified_progress"] = str(done.get(uuid.UUID(x["id"]), 0))
+    return page
 
 
 class ProjectIn(BaseModel):

@@ -97,6 +97,20 @@ def users_with_permission(db: Session, perm: str, project_id: uuid.UUID | None =
     return sorted(ids)
 
 
+def project_labels(db: Session, ids) -> dict[uuid.UUID, dict]:
+    """The code and title shown beside records of several projects, read in one query."""
+    from hyd.models import Project
+
+    return {i: {"project_code": code, "project_title": title} for i, code, title in db.execute(
+        select(Project.id, Project.code, Project.title).where(Project.id.in_(set(ids))))}
+
+
+def user_names(db: Session, ids) -> dict[uuid.UUID, str]:
+    from hyd.models import User
+
+    return dict(db.execute(select(User.id, User.display_name).where(User.id.in_({i for i in ids if i}))).tuples().all())
+
+
 class PageParams(BaseModel):
     limit: int
     offset: int

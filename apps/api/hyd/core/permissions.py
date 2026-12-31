@@ -82,6 +82,7 @@ ROLE_PRESETS: dict[str, dict] = {
             "reports.daily", "updates.publish", "attendance.review", "attendance.configure",
             "materials.request", "materials.validate", "bills.verify", "media.upload", "client_access.manage",
             "quality.manage", "quality.verify", "warranty.manage", "changeorder.request", "reports.view",
+            "quote.manage", "quote.issue",
         ],
     },
     "designer": {
@@ -104,7 +105,7 @@ ROLE_PRESETS: dict[str, dict] = {
     "accounts": {
         "label": "Accounts",
         "permissions": [
-            "projects.view", "quote.manage", "quote.issue", "tax.configure", "bills.review", "bills.approve",
+            "projects.view", "quote.manage", "quote.issue", "tax.configure", "bills.review",
             "finance.view", "invoices.manage", "payments.record", "payments.verify", "vendorpayments.manage",
             "reports.view",
         ],
@@ -134,6 +135,7 @@ MODULES: dict[str, list[str]] = {
     "payments": ["payments.record", "payments.verify", "vendorpayments.manage"],
     "photos": ["media.upload", "updates.publish"],
     "quality": ["quality.manage", "quality.verify", "handover.finalize", "warranty.manage"],
+    "service": ["warranty.manage"],
     "client_access": ["client_access.manage"],
     "approvals": ["projects.view", "projects.all"],  # everyone: what waits for them, and what they sent
     "reports": ["reports.view"],

@@ -202,9 +202,11 @@ def list_mrs(pid: uuid.UUID, status: str | None = None, p: Principal = Depends(p
 
 @router.get("/material-requests")
 def mr_queue(status: str | None = None, p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    p.require("materials.validate", "materials.approve", "procurement.manage")
+    p.require("materials.request", "materials.validate", "materials.approve", "procurement.manage")
     stmt = (select(MaterialRequest).where(visible_project_filter(db, p, MaterialRequest.project_id))
-            .order_by(MaterialRequest.need_by.nulls_last()))
+            .order_by(MaterialRequest.need_by.nulls_last(), MaterialRequest.created_at.desc()))
+    if not any(p.has(x) for x in ("materials.validate", "materials.approve", "procurement.manage")):
+        stmt = stmt.where(MaterialRequest.requested_by == p.id)
     if status:
         stmt = stmt.where(MaterialRequest.status.in_(status.split(",")))
     return [mr_out(db, m, p) for m in db.scalars(stmt.limit(300))]

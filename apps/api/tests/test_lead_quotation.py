@@ -43,14 +43,15 @@ def _status(api, eid):
 
 def test_an_approved_visit_leads_to_the_quotation(make_user):
     owner, manager, accounts, eid = _lead(make_user)
-    for who in (owner, accounts):  # both prepare quotations
+    for who in (owner, accounts, manager):  # each of them prepares quotations
         note = next(n for n in ok(who.get("/notifications"))["items"] if n["kind"] == "quotation.to_prepare")
         assert note["link"] == f"/quotation-leads/{eid}"
         todo = ok(who.get("/pending"))
         assert [i["kind"] for i in todo["items"] if i["id"] == eid] == ["quotation_lead"] and todo["menu"]["quotations"]
         assert eid in [x["enquiry_id"] for x in ok(who.get("/quotations"))["leads"]]
-    assert manager.get("/quotations").status_code == 403
-    assert manager.post(f"/enquiries/{eid}/quotation").status_code == 403
+    visitor = make_user("supervisor")
+    assert visitor.get("/quotations").status_code == 403
+    assert visitor.post(f"/enquiries/{eid}/quotation").status_code == 403
 
     v = ok(accounts.post(f"/enquiries/{eid}/quotation"), 201)
     line = v["snapshot"]["lines"][0]
@@ -134,7 +135,7 @@ def test_every_enquiry_is_in_quotations_with_its_details(make_user, app):
     assert (lead["status"], lead["ready"], lead["rooms"]) == ("new", False, 0)
     d = ok(accounts.get(f"/enquiries/{e['id']}/quotation-details"))
     assert (d["client"]["phone"], d["requirements"], d["visit"], d["ready"]) == ("+91 00000 11111", "2BHK", None, False)
-    for who in (manager, visitor, designer):
+    for who in (visitor, designer):
         assert who.get(f"/enquiries/{e['id']}/quotation-details").status_code == 403
     assert not [i for i in ok(owner.get("/pending"))["items"] if i["id"] == e["id"] and i["kind"] == "quotation_lead"]
 
