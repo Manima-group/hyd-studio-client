@@ -57,7 +57,7 @@ def main() -> None:
 
     Path("/tmp/first-start.sh").write_text(script())
     # A first start has almost no environment, not even HOME.
-    env = [f"{k}={v}" for k, v in {**keys, "HYD_SSM_ENDPOINT": SSM,
+    env = [f"{k}={v}" for k, v in {**keys, "HYD_SSM_ENDPOINT": SSM, "HYD_BIND": "127.0.0.1:",
                                    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}.items()]
     subprocess.run(["sudo", "env", "-i", *env, "bash", "/tmp/first-start.sh"], check=False)
     moto.terminate()
