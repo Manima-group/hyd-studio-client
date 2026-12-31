@@ -44,6 +44,8 @@ def script() -> str:
 def main() -> None:
     subprocess.run(["git", "clone", "-q", "--bare", str(HERE.parents[1]), "/tmp/source.git"], check=True)
     subprocess.run(["git", "-C", "/tmp/source.git", "branch", "-f", "rehearsal", "HEAD"], check=True)
+    # Git refuses to copy a repository that belongs to someone else, and the script runs as root.
+    subprocess.run(["sudo", "chown", "-R", "root:root", "/tmp/source.git"], check=True)
     moto = subprocess.Popen(["moto_server", "-p", "5000"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     server = HTTPServer(("127.0.0.1", 5001), Ready)
     threading.Thread(target=server.serve_forever, daemon=True).start()
