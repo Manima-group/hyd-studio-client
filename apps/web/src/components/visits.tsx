@@ -35,16 +35,10 @@ function toLocalInput(iso: string): string {
 
 export function Steps({ label, steps, current, finished }: { label: string; steps: string[]; current: number; finished?: boolean }) {
   return (
-    <ol aria-label={label} className="flex flex-wrap gap-1.5">
+    <ol aria-label={label} className="chain">
       {steps.map((s, i) => {
-        const done = finished || i < current;
         const now = !finished && i === current;
-        return (
-          <li key={s} aria-current={now ? "step" : undefined}
-            className={`rounded-full px-2.5 py-1 text-[11px] ${now ? "bg-brand font-semibold text-ink" : done ? "bg-[#e8efdf] text-[#48603a]" : "bg-[#eeeee9] text-[#666b60]"}`}>
-            {done ? "✓ " : ""}{s}
-          </li>
-        );
+        return <li key={s} data-at={finished || i < current ? "done" : now ? "now" : undefined} aria-current={now ? "step" : undefined}><span>{s}</span></li>;
       })}
     </ol>
   );

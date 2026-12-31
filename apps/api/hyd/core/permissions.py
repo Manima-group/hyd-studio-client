@@ -82,7 +82,7 @@ ROLE_PRESETS: dict[str, dict] = {
             "reports.daily", "updates.publish", "attendance.review", "attendance.configure",
             "materials.request", "materials.validate", "bills.verify", "media.upload", "client_access.manage",
             "quality.manage", "quality.verify", "warranty.manage", "changeorder.request", "reports.view",
-            "quote.manage", "quote.issue",
+            "quote.manage", "quote.issue", "finance.view", "bills.submit",
         ],
     },
     "designer": {

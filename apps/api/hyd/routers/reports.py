@@ -17,6 +17,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from hyd.config import get_settings
+from hyd.core.common import project_labels
 from hyd.core.deps import Principal, audit, member_project_ids, principal, visible_project_filter
 from hyd.core.errors import NotFound, Validation
 from hyd.core.serialize import jsonable
@@ -201,6 +202,11 @@ def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
 
 
 # ---------------------------------------------------------------- approvals queue
+# Amounts that everybody who is asked to decide on such a record may see.
+NO_PROJECT = {"project_code": None, "project_title": None}
+WITH_AMOUNT = ("bill", "payment", "payment_reversal", "purchase_order")
+
+
 @dataclass(frozen=True)
 class Queued:
     """One kind of record waiting for a decision, and who may take it."""
@@ -217,7 +223,8 @@ class Queued:
 
     def item(self, obj) -> dict:
         return {"kind": self.kind, "id": str(obj.id), "project_id": str(obj.project_id), "title": self.label(obj),
-                "link": self.link(obj), "since": obj.created_at}
+                "link": self.link(obj), "since": obj.created_at, "status": getattr(obj, "status", None),
+                "amount": getattr(obj, "amount", None) or getattr(obj, "total", None) if self.kind in WITH_AMOUNT else None}
 
 
 def _request_label(o: QuotationResponse) -> str:
@@ -281,7 +288,7 @@ QUEUES = [
 def _visit_item(db: Session, v: SiteVisit) -> dict:
     return {"kind": "site_visit", "id": str(v.id), "project_id": str(v.project_id) if v.project_id else None,
             "title": f"{visit_client(db, v).name} · {db.get(User, v.assigned_user_id).display_name}",
-            "link": f"/visits/{v.id}", "since": v.submitted_at}
+            "link": f"/visits/{v.id}", "since": v.submitted_at, "status": v.status, "amount": None}
 
 
 def _submitted_visits(db: Session) -> list[SiteVisit]:
@@ -320,9 +327,9 @@ def sent_queue(db: Session, p: Principal) -> list[dict]:
 
 
 def _with_codes(db: Session, items: list[dict]) -> list[dict]:
-    codes = dict(db.execute(select(Project.id, Project.code)).all())
+    labels = project_labels(db, {uuid.UUID(i["project_id"]) for i in items if i["project_id"]})
     for i in items:
-        i["project_code"] = codes.get(uuid.UUID(i["project_id"])) if i["project_id"] else None
+        i |= labels.get(uuid.UUID(i["project_id"]), NO_PROJECT) if i["project_id"] else NO_PROJECT
     return jsonable(items)
 
 

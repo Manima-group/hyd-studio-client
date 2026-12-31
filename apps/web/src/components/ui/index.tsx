@@ -1,52 +1,64 @@
 "use client";
 
+import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import {
   useCallback, useEffect, useId, useRef, useState,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type MouseEvent, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
 
+import { useSetPageTitle } from "@/components/page-title";
 import { useToast } from "@/components/toast";
 import { ApiError } from "@/lib/api";
 import { errorText, useI18n } from "@/lib/i18n";
 import { usePending } from "@/lib/pending";
 
 // ---------------------------------------------------------------- layout
-export function PageHead({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+/** Names the page in the header, and puts what it is for and its main actions at the top of the content. */
+export function PageHead({ title, crumb, subtitle, actions }: { title: string; crumb?: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  useSetPageTitle(title, crumb);
+  if (!subtitle && !actions) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-2xl leading-tight font-bold tracking-tight">{title}</h1>
-        {subtitle ? <p className="muted mt-1">{subtitle}</p> : null}
-      </div>
+      {subtitle ? <p className="min-w-0 flex-1 basis-60 text-[12.5px] text-muted">{subtitle}</p> : <span />}
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }
 
-export function Panel({ title, actions, children, className = "" }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+export function Panel({ title, icon: Icon, sub, actions, children, className = "" }: {
+  title?: ReactNode; icon?: LucideIcon; sub?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string;
+}) {
   return (
     <section className={`panel ${className}`}>
       {title || actions ? (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          {title ? <h2 className="text-[15px] font-semibold">{title}</h2> : <span />}
-          {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+        <div className={`${sub ? "mb-1" : "mb-2.5"} flex flex-wrap items-center justify-between gap-2`}>
+          {title ? <h2 className="flex items-center gap-2 text-[15px] font-bold tracking-[-0.01em]">{Icon ? <Icon size={16} aria-hidden className="shrink-0" /> : null}<span>{title}</span></h2> : <span />}
+          {actions ? <div className="flex flex-wrap items-end gap-2">{actions}</div> : null}
         </div>
       ) : null}
+      {sub ? <p className="mb-3 text-[12.5px] text-muted">{sub}</p> : null}
       {children}
     </section>
   );
 }
 
-export function Metric({ label, value, hint, href }: { label: string; value: ReactNode; hint?: ReactNode; href?: string }) {
+/** One figure. `strong` marks the figure that matters most in its row. */
+export function Metric({ label, value, hint, href, strong }: { label: string; value: ReactNode; hint?: ReactNode; href?: string; strong?: boolean }) {
+  const soft = strong ? "text-[#c0c3b8]" : "text-muted";
+  const box = `block rounded-xl border px-4 py-3.5 ${strong ? "border-sidebar bg-sidebar" : "border-line bg-white"}`;
   const body = (
     <>
-      <span className="muted">{label}</span>
-      <strong className="mt-1.5 mb-0.5 block text-[23px] leading-tight font-bold tracking-tight">{value}</strong>
-      {hint ? <span className="muted">{hint}</span> : null}
+      <span className={`block text-xs ${soft}`}>{label}</span>
+      <strong className={`mt-1 block text-[19px] leading-snug font-bold tracking-[-0.03em] break-words sm:text-[23px] ${strong ? "text-brand" : ""}`}>{value}</strong>
+      {hint ? <span className={`mt-0.5 block text-[11.5px] ${soft}`}>{hint}</span> : null}
     </>
   );
-  return href ? <Link href={href} className="panel block hover:border-brand-deep">{body}</Link> : <div className="panel">{body}</div>;
+  return href ? <Link href={href} className={`${box} hover:border-brand-deep`}>{body}</Link> : <div className={box}>{body}</div>;
+}
+
+export function Metrics({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">{children}</div>;
 }
 
 /** Says that this record waits for the signed-in person: something to do, or something of somebody else's to check. */
@@ -58,7 +70,7 @@ export function TodoTag({ id }: { id?: string }) {
 
 const CONTROLS = "a, button, input, select, textarea, label, summary, dialog";
 /** A press anywhere on a row does the same as its title, or its View button when the title leads nowhere. */
-function openRow(e: MouseEvent<HTMLElement>) {
+export function openRow(e: MouseEvent<HTMLElement>) {
   if ((e.target as HTMLElement).closest(CONTROLS) || window.getSelection()?.toString()) return;
   e.currentTarget.querySelector<HTMLElement>("[data-title] a, [data-title] button, [data-view]")?.click();
 }
@@ -175,7 +187,7 @@ export function Check({ label, ...rest }: { label: ReactNode } & InputHTMLAttrib
 }
 
 export function Button({ busy, variant = "primary", children, className = "", disabled, ...rest }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean; variant?: "primary" | "secondary" | "danger" | "ghost" }) {
+  ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean; variant?: "primary" | "secondary" | "danger" | "ghost" | "dark" }) {
   return (
     <button type="button" {...rest} className={`btn-${variant} ${className}`} disabled={busy || disabled} aria-busy={busy || undefined}>
       {children}
@@ -222,10 +234,10 @@ export function Count({ n, className = "" }: { n?: number; className?: string })
 
 export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: string; count?: number }[]; active: string; onChange: (id: string) => void }) {
   return (
-    <div role="tablist" className="no-print flex gap-1 overflow-x-auto rounded-[10px] bg-[#e5e6df] p-1">
+    <div role="tablist" className="no-print flex gap-0.5 overflow-x-auto border-b border-line [scrollbar-width:thin]">
       {tabs.map((tab) => (
         <button key={tab.id} role="tab" type="button" aria-selected={active === tab.id} onClick={() => onChange(tab.id)}
-          className={`rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap ${active === tab.id ? "bg-sidebar text-white" : "text-[#55584e] hover:bg-white/60"}`}>
+          className={`border-b-2 px-3 py-2.5 text-[12.5px] whitespace-nowrap ${active === tab.id ? "border-brand font-semibold text-ink" : "border-transparent text-muted hover:text-ink"}`}>
           {tab.label}<Count n={tab.count} className="ml-1.5" />
         </button>
       ))}

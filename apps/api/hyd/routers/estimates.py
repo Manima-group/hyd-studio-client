@@ -476,7 +476,7 @@ def co_out(db: Session, co: ChangeOrder, p: Principal) -> dict:
 
 @router.get("/projects/{pid}/change-orders")
 def list_cos(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    ensure_project(db, p, pid, "changeorder.request", "changeorder.approve", "finance.view")
+    ensure_project(db, p, pid, "changeorder.request", "changeorder.approve", "finance.view", "tasks.verify")
     return [co_out(db, c, p) for c in db.scalars(select(ChangeOrder).where(ChangeOrder.project_id == pid)
                                                   .order_by(ChangeOrder.created_at.desc()))]
 

@@ -1,20 +1,20 @@
 @import "tailwindcss";
 
-/* Design tokens from the approved palette: white #FFFFFF, yellow #F4CA46, light #F3F4F2, charcoal #292B29. */
+/* Design tokens of the prototype the client approved. */
 @theme {
   --color-brand: #f4ca46;
   --color-brand-deep: #c69b1e;
-  --color-ink: #292b29;
+  --color-ink: #242823;
   --color-sidebar: #252823;
   --color-surface: #ffffff;
-  --color-canvas: #f3f4f2;
+  --color-canvas: #f6f6f1;
   --color-line: #e6e7df;
   --color-muted: #72766e;
-  --color-ok: #4b8b54;
-  --color-warn: #d1961b;
-  --color-bad: #c34c48;
-  --color-info: #48799e;
-  --font-sans: "Noto Sans", "Noto Sans Telugu", "Noto Sans Devanagari", Inter, system-ui, sans-serif;
+  --color-ok: #2f7d4f;
+  --color-warn: #9a6a00;
+  --color-bad: #b3261e;
+  --color-info: #2f5f8a;
+  --font-sans: Inter, "Noto Sans", "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 html {
@@ -24,7 +24,7 @@ html {
 body {
   color: var(--color-ink);
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 /* Telugu and Devanagari need more line height and expand text; avoid clipping. */
 html[lang="te"] body,
@@ -36,49 +36,56 @@ html[lang="hi"] body {
   .panel {
     @apply rounded-xl border border-line bg-surface p-4 min-w-0;
   }
-  .btn, .btn-primary, .btn-secondary, .btn-danger, .btn-ghost {
-    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition
-      disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2
+  .btn, .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .btn-dark {
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-semibold transition-colors
+      disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2
       focus-visible:outline-brand-deep;
   }
-  .btn-primary {
-    @apply text-ink shadow-sm;
-    background: linear-gradient(#ffda69, #f0c13a);
-  }
-  .btn-secondary {
-    @apply border border-[#e1e3d8] bg-[#eeefe8] text-[#353a31] hover:bg-[#e6e7df];
-  }
-  .btn-danger {
-    @apply border border-[#f1d4cf] bg-[#fae8e5] text-[#a33b35];
-  }
-  .btn-ghost {
-    @apply text-[#50574a] hover:bg-[#eeefe8];
-  }
+  .btn-primary { @apply border-brand bg-brand text-ink hover:border-[#efbf2c] hover:bg-[#efbf2c]; }
+  .btn-secondary { @apply border-line bg-white text-ink hover:border-[#c9cbbf]; }
+  .btn-dark { @apply border-sidebar bg-sidebar text-white hover:bg-[#3d4138]; }
+  .btn-danger { @apply border-[#f1d4cf] bg-[#f8e4df] text-[#9c3527]; }
+  .btn-ghost { @apply border-transparent text-[#50574a] hover:bg-[#eeefe8]; }
   .field-label {
-    @apply block text-xs font-medium text-[#62695e];
+    @apply block text-xs text-muted;
   }
   .input {
-    @apply mt-1 w-full min-w-0 rounded-lg border border-[#dcded4] bg-white px-3 py-2 text-sm text-ink
+    @apply mt-1 w-full min-w-0 rounded-lg border border-line bg-white px-2.5 py-2 text-[13px] text-ink
       focus-visible:outline-2 focus-visible:outline-brand-deep aria-[invalid=true]:border-bad;
   }
   .tag, .tag-ok, .tag-warn, .tag-gray, .tag-bad, .tag-info {
-    @apply inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold leading-5 whitespace-nowrap;
+    @apply inline-flex items-center rounded-full px-2 py-px text-[11.5px] font-semibold leading-5 whitespace-nowrap;
   }
-  .tag-ok { @apply bg-[#e8efdf] text-[#48603a]; }
-  .tag-warn { @apply bg-[#fff1d2] text-[#8a6100]; }
-  .tag-gray { @apply bg-[#eeeee9] text-[#666b60]; }
-  .tag-bad { @apply bg-[#fae8e3] text-[#a24a39]; }
-  .tag-info { @apply bg-[#e3edf5] text-[#365d7c]; }
+  .tag-ok { @apply bg-[#e3f2e8] text-[#2a7147]; }
+  .tag-warn { @apply bg-[#fbefd2] text-[#7d5600]; }
+  .tag, .tag-gray { @apply bg-[#eeeee8] text-[#55584e]; }
+  .tag-bad { @apply bg-[#f8e4df] text-[#9c3527]; }
+  .tag-info { @apply bg-[#e2ecf5] text-info; }
   .muted { @apply text-xs text-muted; }
-  [data-row]:has([data-title] a, [data-title] button, [data-view]) { @apply cursor-pointer hover:bg-[#f6f6f1]; }
-  [data-row]:has([data-todo]), [data-todo-row]:has([data-todo]) { @apply bg-[#fff8e3] px-2.5 shadow-[inset_3px_0_0_var(--color-bad)]; }
+  [data-row]:has([data-title] a, [data-title] button, [data-view]) { @apply cursor-pointer hover:bg-[#f6f3e6]; }
+  [data-row]:has([data-todo]), [data-todo-row]:has([data-todo]) { @apply bg-[#fff8e3]; }
+  :is(div, section)[data-row]:has([data-todo]), :is(div, section)[data-todo-row]:has([data-todo]) { @apply px-2.5 shadow-[inset_3px_0_0_var(--color-bad)]; }
+  tr[data-row]:has([data-todo]) > td:first-child { @apply shadow-[inset_3px_0_0_var(--color-bad)]; }
   [data-found] { @apply rounded-lg bg-[#fff8e3] px-2.5 outline-2 outline-offset-2 outline-brand-deep; }
-  .notice { @apply rounded-lg bg-[#fff2d0] px-3 py-2.5 text-xs text-[#6c531a]; }
-  .data-table { @apply w-full border-collapse text-left text-xs; }
-  .data-table th { @apply border-b border-line px-1.5 py-2.5 font-medium text-muted; }
-  .data-table td { @apply border-b border-line px-1.5 py-2.5 align-top; }
-  .track { @apply my-2 h-2 overflow-hidden rounded-full bg-[#edefe8]; }
+  tr[data-found] { @apply outline-offset-[-2px]; }
+  .notice { @apply rounded-[10px] bg-[#fbefd2] px-3 py-2.5 text-[12.5px] text-[#6a4a00]; }
+  .notice-ok { @apply rounded-[10px] bg-[#e3f2e8] px-3 py-2.5 text-[12.5px] text-[#1f5a37]; }
+  .table-wrap { @apply overflow-x-auto rounded-[10px] border border-line; }
+  .data-table { @apply w-full border-collapse bg-white text-left text-[13px] max-sm:min-w-[620px]; }
+  .data-table th { @apply border-b border-line bg-[#fafaf6] px-[11px] py-2 text-[11.5px] font-semibold whitespace-nowrap text-muted; }
+  .data-table td { @apply border-b border-line px-[11px] py-2 align-middle; }
+  .data-table tr[data-row]:hover td { @apply bg-transparent; }
+  .data-table tbody:last-child tr:last-child td, .data-table tfoot tr:last-child td { @apply border-b-0; }
+  .data-table tfoot td { @apply bg-[#fafaf6] font-semibold; }
+  .data-table .num { @apply text-right whitespace-nowrap tabular-nums; }
+  .track { @apply my-1.5 h-2 overflow-hidden rounded-full bg-[#ecece4]; }
   .track > b { @apply block h-full rounded-full bg-brand transition-[width]; }
+  .chain { @apply flex flex-wrap items-center gap-1 text-[11.5px]; }
+  .chain > li { @apply flex items-center gap-1; }
+  .chain > li + li::before { content: "›"; color: #a9ab9f; }
+  .chain > li > span { @apply rounded-md bg-[#eeeee8] px-2 py-[3px] text-[#62665d]; }
+  .chain > li[data-at="done"] > span { @apply bg-[#e3f2e8] text-[#2a7147]; }
+  .chain > li[data-at="now"] > span { @apply bg-brand font-semibold text-ink; }
   .hero { @apply rounded-xl p-5 text-white; background: linear-gradient(125deg, #343a2e, #252823); }
 }
 

@@ -80,11 +80,11 @@ export function ReviewSheet({ of }: { of: ReviewRef }) {
         {d.facts.map((x) => <div key={x.key}><dt className="muted">{label(x.key)}</dt><dd className="text-[13px] font-medium break-words">{show(x.type, x.value)}</dd></div>)}
       </dl>
       {d.table ? (
-        <div className="overflow-x-auto">
+        <div className="table-wrap">
           <table className="data-table">
-            <thead><tr>{d.table.columns.map((c) => <th key={c.key} className={NUMERIC.includes(c.type) ? "text-right" : ""}>{label(c.key)}</th>)}</tr></thead>
+            <thead><tr>{d.table.columns.map((c) => <th key={c.key} className={NUMERIC.includes(c.type) ? "num" : ""}>{label(c.key)}</th>)}</tr></thead>
             <tbody>{d.table.rows.map((r, i) => (
-              <tr key={i}>{r.map((v, j) => <td key={j} className={NUMERIC.includes(d.table!.columns[j].type) ? "text-right" : ""}>{show(d.table!.columns[j].type, v)}</td>)}</tr>
+              <tr key={i}>{r.map((v, j) => <td key={j} className={NUMERIC.includes(d.table!.columns[j].type) ? "num" : ""}>{show(d.table!.columns[j].type, v)}</td>)}</tr>
             ))}</tbody>
           </table>
         </div>

@@ -29,9 +29,13 @@ def test_money_totals_follow_an_invoice_and_its_payment(app, make_user, project)
     assert grown == {"invoiced": Decimal("118000"), "received": Decimal("5000"), "outstanding": Decimal("113000")}
     row = next(i for i in ok(accounts.get("/invoices"))["items"] if i["id"] == inv["id"])
     assert row["project_title"] == pr.title
-    assert manager.get("/finance/overview").status_code == 403
-    charts = ok(manager.get("/overview/reports"))
-    assert charts["money"] is False and all(x["contract_value"] is None for x in charts["projects"])
+    # The project manager sees what a project is worth and what came in, but not costs and margins.
+    summary = ok(manager.get(f"/projects/{pr.id}/finance-summary"))
+    assert summary["contract_value"] == "1180000.00" and "projected_margin" not in summary
+    assert "payments" not in ok(manager.get("/me"))["modules"]
+    supervisor = make_user("supervisor")
+    assert supervisor.get("/finance/overview").status_code == 403
+    assert "finance" not in ok(supervisor.get("/dashboard"))
     assert next(x for x in ok(owner.get("/overview/reports"))["projects"] if x["id"] == str(pr.id))["contract_value"] == "1180000.00"
 
 
