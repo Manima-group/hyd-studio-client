@@ -18,6 +18,7 @@
 - One person can hold several roles. Their permissions add up. Use **Permission overrides** to grant or deny a single permission, for all projects or one project. A deny always wins.
 - Approvals that move money or verify work need a second person; nobody can approve what they recorded themselves.
 - **Sign out all devices** ends a person's sessions immediately. **Password reset link** creates a one-time link.
+- **Two-step sign-in**: each person turns it on or off in **My account**; turning it off asks for the password and a current code. If somebody loses their phone, press **Reset two-step sign-in** beside their name in **People**. They are signed out everywhere and sign in with only their password until they set it up again. Only an owner can reset another owner, and nobody can reset their own, so keep at least two owners.
 - **Support access** gives a support engineer time-limited access; every action is audited.
 
 ## From enquiry to project
