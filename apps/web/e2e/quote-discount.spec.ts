@@ -70,7 +70,7 @@ test("a client asks for a discount, the owner revises, and the client sees the o
   page.on("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Issue to client" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Issue to client" }).click();
-  await expect(page.getByRole("link", { name: "PDF" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "PDF", exact: true })).toBeVisible();
 
   await client.reload();
   await client.getByRole("tab", { name: "Quotations" }).click();
