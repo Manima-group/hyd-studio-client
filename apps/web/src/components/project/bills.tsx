@@ -178,7 +178,7 @@ function BillActions({ b, onDone, onEdit, onPay }: { b: Bill; onDone: () => void
       {pay ? <Button className="min-h-8 px-2.5 text-xs" onClick={onPay}>{t("bills.pay")}</Button> : null}
       {["approved", "partially_paid", "paid"].includes(b.status) && may("bills.approve") ?
         <ActionButton path={`/bills/${b.id}/reverse`} label={t("finance.reverse")} reason={t("common.reason")} variant="ghost" onDone={onDone} /> : null}
-      {!forward && !pay && BILL_NEXT[b.status] ? <span className="muted">{t("common.next_role", { role: t(`role.${BILL_NEXT[b.status]}`) })}{mine ? ` · ${t("bills.not_own")}` : ""}</span> : null}
+      {!forward && !pay && BILL_NEXT[b.status] ? <span className="muted">{t("common.next_role", { role: t(`role.${BILL_NEXT[b.status]}`) })}</span> : null}
     </div>
   );
 }

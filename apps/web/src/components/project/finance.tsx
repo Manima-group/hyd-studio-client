@@ -153,7 +153,7 @@ function Breakdown({ project }: TabProps) {
     <Panel title={t("finance.expense_breakdown")} actions={<SelectField label={t("finance.group_by")} className="w-40" value={by} onChange={(e) => setBy(e.target.value)}
       options={["category", "vendor", "month"].map((k) => ({ value: k, label: t(`finance.by_${k}`) }))} />}>
       {res.error ? <ErrorNote error={res.error} /> : !res.data ? <Loading /> : res.data.length === 0 ? <Empty>{t("finance.no_expenses")}</Empty> :
-        res.data.map((r) => <Line key={r.key} title={by === "category" ? t(`work_type.${r.key}`) : r.key} right={inr(r.amount)} />)}
+        res.data.map((r) => <Line key={r.key} title={by === "category" ? t(`bill_cat.${r.key}`) : r.key} right={inr(r.amount)} />)}
     </Panel>
   );
 }
@@ -189,7 +189,7 @@ function Figures({ project }: { project: TabProps["project"] }) {
 
 export function FinanceTab({ project, reload }: TabProps) {
   const { t, locale } = useI18n();
-  const { can } = useSession();
+  const { can, me } = useSession();
   const invoices = useLoad((s) => api.get<Invoice[]>(`/projects/${project.id}/invoices`, s), [project.id]);
   const payments = useLoad((s) => api.get<Payment[]>(`/projects/${project.id}/payments`, s), [project.id]);
   const [dialog, setDialog] = useState<"invoice" | "payment" | Payment | null>(null);
@@ -235,7 +235,7 @@ export function FinanceTab({ project, reload }: TabProps) {
               right={<div className={ACTIONS_ROW}>
                 <StatusTag status={p.status} />
                 <ViewButton of={{ kind: "payment", id: p.id }} />
-                {p.status === "pending" && verify ? <>
+                {p.status === "pending" && verify && p.recorded_by !== me?.id ? <>
                   <ActionButton path={`/payments/${p.id}/verify`} check={{ kind: "payment", id: p.id }} label={t("common.verify")} variant="primary" onDone={done} />
                   <ActionButton path={`/payments/${p.id}/reject`} label={t("common.reject")} reason={t("common.reason")} variant="ghost" onDone={done} />
                 </> : null}

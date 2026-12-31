@@ -20,7 +20,7 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   // The owner adds the enquiry and assigns the visit to the site supervisor.
   await signIn(page);
   await page.goto("/enquiries");
-  await page.getByRole("button", { name: "New enquiry" }).click();
+  await page.getByRole("link", { name: "New enquiry" }).first().click();
   await page.getByLabel("Name *").fill(lead);
   await page.getByLabel("Phone").fill("+91 00000 33333");
   await page.getByLabel("Requirements").fill("2BHK full interiors");
@@ -102,7 +102,6 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
 
   // The owner is told, checks the photos and location, approves the visit, wins the lead and starts the project.
   await page.goto("/visits");
-  await page.getByLabel("Show").selectOption("review");
   const waiting = page.locator("[data-item]").filter({ hasText: lead });
   await expect(waiting.getByRole("link", { name: "Check and approve" })).toHaveAttribute("href", /\/visits\//);
   await shot(page, `${info.project.name}-4a-waiting`);

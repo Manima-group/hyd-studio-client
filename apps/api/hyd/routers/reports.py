@@ -17,13 +17,14 @@ from sqlalchemy import and_, false, func, or_, select, true
 from sqlalchemy.orm import Session
 
 from hyd.config import get_settings
-from hyd.core.bulk import once, read_memo
+from hyd.core.bulk import group, once, read_memo
 from hyd.core.common import project_labels
 from hyd.core.deps import Principal, audit, member_project_ids, principal, visible_project_filter
 from hyd.core.errors import NotFound, Validation
 from hyd.core.serialize import jsonable
 from hyd.db import get_db
 from hyd.models import (
+    AttendanceEvent,
     AttendanceException,
     AttendanceSession,
     ChangeOrder,
@@ -37,6 +38,7 @@ from hyd.models import (
     Invoice,
     Material,
     MaterialRequest,
+    MaterialRequestLine,
     Organization,
     Payment,
     Project,
@@ -100,6 +102,12 @@ def scope(db: Session, p: Principal, perm: str) -> Callable:
 
 
 # ---------------------------------------------------------------- dashboard
+def _my_running_tasks(p: Principal):
+    """Tasks of a project that was cancelled, archived or handed over are no longer work for anybody."""
+    return and_(Task.assignee_id == p.id, Task.project_id.not_in(
+        select(Project.id).where(Project.status.in_(["cancelled", "archived", "handed_over"]))))
+
+
 def _todo_today(db: Session, p: Principal) -> dict:
     """One priority list for the day: the person's own site visits and tasks, including anything overdue."""
     end = day_bounds()[1]
@@ -114,7 +122,7 @@ def _todo_today(db: Session, p: Principal) -> dict:
                      "overdue": out["overdue"], "_rank": (PRIORITY_RANK[v.priority], v.scheduled_at.timestamp())})
     due = func.coalesce(Task.revised_due, Task.planned_due)
     tasks = db.execute(select(Task, Project, due).join(Project, Project.id == Task.project_id).where(
-        Task.assignee_id == p.id, Task.status.not_in(["verified", "submitted"]), due <= today))
+        _my_running_tasks(p), Task.status.not_in(["verified", "submitted"]), due <= today))
     for task, project, due_on in tasks:
         late = due_on < today
         todo.append({"kind": "task", "id": task.id, "title": task.title, "detail": project.title,
@@ -221,9 +229,9 @@ def _dashboard(db: Session, p: Principal) -> dict:
     out["activity"] = recent_activity(db, p)
     out["my"] = {
         "tasks_open": db.scalar(select(func.count()).select_from(Task).where(
-            Task.assignee_id == p.id, Task.status.not_in(["verified"]))),
+            _my_running_tasks(p), Task.status.not_in(["verified"]))),
         "tasks_overdue": db.scalar(select(func.count()).select_from(Task).where(
-            Task.assignee_id == p.id, Task.status != "verified",
+            _my_running_tasks(p), Task.status != "verified",
             func.coalesce(Task.revised_due, Task.planned_due) < today)),
         "approvals": len(approvals_queue(db, p)),
         **_todo_today(db, p),
@@ -252,8 +260,8 @@ class Queued:
     deciders: Callable | None = None  # exactly who may decide, when it depends on the record
 
     def item(self, obj) -> dict:
-        return {"kind": self.kind, "id": str(obj.id), "project_id": str(obj.project_id), "title": self.label(obj),
-                "link": self.link(obj), "since": obj.created_at, "status": getattr(obj, "status", None),
+        return {"kind": self.kind, "id": str(obj.id), "record": str(obj.id), "project_id": str(obj.project_id),
+                "title": self.label(obj), "link": self.link(obj), "since": obj.created_at, "status": getattr(obj, "status", None),
                 "amount": getattr(obj, "amount", None) or getattr(obj, "total", None) if self.kind in WITH_AMOUNT else None}
 
 
@@ -263,7 +271,7 @@ def _request_label(o: QuotationResponse) -> str:
 
 
 def _bill_label(o: ExpenseBill) -> str:
-    return f"Bill {o.bill_number or ''} {o.vendor_name or ''}".strip()
+    return " · ".join(x for x in (o.bill_number, o.notes or o.vendor_name) if x)[:120] or "Bill"
 
 
 QUEUES = [
@@ -298,9 +306,9 @@ QUEUES = [
            _bill_label, lambda o: f"/bills/{o.id}",
            ("submitted_by", "accounts_reviewed_by")),
     Queued("payments.verify", Payment, Payment.status == "pending", "payment",
-           lambda o: f"Payment {o.amount} ({o.method})", lambda o: f"/payments/{o.id}", ("recorded_by",)),
+           lambda o: o.reference or o.method.replace("_", " ").capitalize(), lambda o: f"/payments/{o.id}", ("recorded_by",)),
     Queued("payments.verify", Payment, Payment.status == "reversal_pending", "payment_reversal",
-           lambda o: f"Reversal of payment {o.amount}", lambda o: f"/payments/{o.id}",
+           lambda o: o.reference or o.method.replace("_", " ").capitalize(), lambda o: f"/payments/{o.id}",
            ("recorded_by", "reversal_requested_by"), "reversal_requested_by"),
     Queued("attendance.review", AttendanceException, AttendanceException.status == "open",
            "attendance_exception", lambda o: f"Attendance: {o.kind.replace('_', ' ')}",
@@ -357,7 +365,38 @@ def sent_queue(db: Session, p: Principal) -> list[dict]:
     return items
 
 
+def _describe(db: Session, items: list[dict]) -> None:
+    """Says what a record is about, where its number alone would not: the task, the materials, the person."""
+    by_kind: dict[str, dict[uuid.UUID, dict]] = {}
+    for i in items:
+        if i.get("record"):
+            by_kind.setdefault(i["kind"], {})[uuid.UUID(i.pop("record"))] = i
+
+    def about(kind: str) -> dict[uuid.UUID, dict]:
+        return by_kind.get(kind, {})
+
+    if about("work_update"):
+        for uid, title, name in db.execute(select(WorkUpdate.id, Task.title, User.display_name)
+                                           .join(Task, Task.id == WorkUpdate.task_id)
+                                           .join(User, User.id == func.coalesce(WorkUpdate.on_behalf_of, WorkUpdate.submitted_by))
+                                           .where(WorkUpdate.id.in_(about("work_update")))):
+            about("work_update")[uid]["title"] = f"{title} · {name}"
+    if about("material_request"):
+        for rid, lines in group(db, MaterialRequestLine.request_id, about("material_request"), MaterialRequestLine.id).items():
+            first = lines[0]
+            more = f" + {len(lines) - 1}" if len(lines) > 1 else ""
+            about("material_request")[rid]["title"] = f"{first.description} · {first.quantity.normalize():f} {first.unit}{more}"
+    if about("attendance_exception"):
+        far = (select(func.max(AttendanceEvent.distance_m)).where(AttendanceEvent.session_id == AttendanceException.session_id)
+               .correlate(AttendanceException).scalar_subquery())
+        for eid, name, distance in db.execute(select(AttendanceException.id, User.display_name, far)
+                                              .join(User, User.id == AttendanceException.user_id)
+                                              .where(AttendanceException.id.in_(about("attendance_exception")))):
+            about("attendance_exception")[eid]["title"] = f"{name} · {distance:.0f} m" if distance else name
+
+
 def _with_codes(db: Session, items: list[dict]) -> list[dict]:
+    _describe(db, items)
     labels = project_labels(db, {uuid.UUID(i["project_id"]) for i in items if i["project_id"]})
     for i in items:
         i |= labels.get(uuid.UUID(i["project_id"]), NO_PROJECT) if i["project_id"] else NO_PROJECT
@@ -392,7 +431,7 @@ PENDING_AT: dict[str, tuple[str, str | None]] = {
 def _own_work(db: Session, p: Principal) -> list[dict]:
     """Next steps that belong to this person but are not decisions."""
     def rows(kind: str, model: type, title: Callable, link: Callable, *where) -> list[dict]:
-        return [{"kind": kind, "title": title(o), "link": link(o), "project_id": str(o.project_id)}
+        return [{"kind": kind, "title": title(o), "link": link(o), "project_id": str(o.project_id), "record": str(o.id)}
                 for o in db.scalars(select(model).where(*where).order_by(model.created_at).limit(200))]
 
     def held(perm: str):
@@ -400,7 +439,7 @@ def _own_work(db: Session, p: Principal) -> list[dict]:
 
     return [
         *rows("task", Task, lambda o: o.title, lambda o: f"/tasks/{o.id}",
-              Task.assignee_id == p.id, Task.status.not_in(["verified", "submitted"])),
+              _my_running_tasks(p), Task.status.not_in(["verified", "submitted"])),
         *rows("material_request", MaterialRequest, lambda o: o.number, lambda o: f"/materials/requests/{o.id}",
               MaterialRequest.status == "approved", MaterialRequest.project_id.in_(held("procurement.manage"))),
         *rows("quotation", QuotationVersion, lambda o: f"Quotation revision {o.revision}", lambda o: f"/quotations/{o.id}",
@@ -453,7 +492,7 @@ def pending(p: Principal = Depends(principal), db: Session = Depends(get_db)):
 
 def _pending(db: Session, p: Principal) -> dict:
     queue = approvals_queue(db, p)
-    items = ([{k: i[k] for k in ("kind", "title", "link", "project_id")} | {"act": "check"} for i in queue]
+    items = ([{k: i.get(k) for k in ("kind", "title", "link", "project_id", "record")} | {"act": "check"} for i in queue]
              + [i | {"act": "do"} for i in _own_work(db, p) + _own_leads(db, p)])
     menu: Counter = Counter(approvals=len(queue))
     projects: dict[str, Counter] = {}

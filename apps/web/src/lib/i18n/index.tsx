@@ -81,6 +81,9 @@ export function useI18n(): Ctx {
   return ctx;
 }
 
+/** Whether there are words for a key, for identifiers from the server that may or may not have some of their own. */
+export const hasWords = (key: string): boolean => key in en;
+
 /** Translates a key, or returns the server-provided text when the key has no translation (e.g. custom labels). */
 export function tOr(t: TFunc, key: string, fallback: string): string {
   const s = t(key);

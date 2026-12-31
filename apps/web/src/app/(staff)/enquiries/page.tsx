@@ -84,7 +84,7 @@ function NewEnquiry({ onDone }: { onDone: (id: string) => void }) {
         ))}
       </div>
       {mode === "new" ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <TextField label={t("clients.name")} required value={f.name} onChange={set("name")} error={fieldErrors.name} />
           <TextField label={t("clients.phone")} type="tel" value={f.phone} onChange={set("phone")} />
           <TextField label={t("clients.email")} type="email" value={f.email} onChange={set("email")} error={fieldErrors.email} />
@@ -98,7 +98,7 @@ function NewEnquiry({ onDone }: { onDone: (id: string) => void }) {
             placeholder={t("common.choose")} options={(clients.data ?? []).map((c) => ({ value: c.id, label: `${c.name}${c.phone ? ` · ${c.phone}` : ""}` }))} />
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <TextField label={t("enquiries.source")} value={f.source} onChange={set("source")} placeholder={t("enquiries.source_hint")} />
         <TextField label={t("enquiries.next_followup")} type="datetime-local" value={f.next_followup_at} onChange={set("next_followup_at")} />
         <TextField label={t("enquiries.budget_min")} type="number" min={0} value={f.budget_min} onChange={set("budget_min")} />

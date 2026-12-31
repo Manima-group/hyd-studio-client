@@ -31,7 +31,7 @@ export default function Visits() {
         <TextField label={t("visits.day")} type="date" value={day} onChange={(e) => setDay(e.target.value)} />
         {day ? <Button variant="ghost" className="self-end" onClick={() => setDay("")}>{t("common.all")}</Button> : null}</>} />
       <Group key={`r${day}`} title={t("visits.view_review")} status="submitted" day={day} hideEmpty />
-      <Group key={`o${day}`} title={t("visits.view_open")} status="open" day={day} />
+      <Group key={`o${day}`} title={t("visits.view_open")} status="todo" day={day} />
       <Group key={`c${day}`} title={t("visits.view_completed")} status="completed" day={day} />
     </>
   );

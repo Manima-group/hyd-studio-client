@@ -38,6 +38,7 @@ from hyd.models import (
     UserRole,
 )
 from hyd.services.media import store_upload
+from hyd.services.office_team import join_running
 
 router = APIRouter(tags=["administration"])
 
@@ -171,6 +172,7 @@ def _assign_role(db: Session, p: Principal, u: User, key: str) -> None:
                                               UserRole.revoked_at.is_(None)))
     if not exists:
         db.add(UserRole(user_id=u.id, role_id=role.id, granted_by=p.id))
+        join_running(db, u, role, p)
     _bump(u)
 
 

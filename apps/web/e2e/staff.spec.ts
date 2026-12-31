@@ -10,7 +10,7 @@ test("an unauthenticated visitor is sent to sign in", async ({ page }) => {
 
 test("owner signs in, sees the dashboard and opens the sample project", async ({ page, isMobile }) => {
   await signIn(page);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Welcome");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Dashboard");
   if (!isMobile) await expect(page.getByText("Technology by")).toBeVisible();
   await page.goto("/projects");
   await page.getByText("Sample 2BHK interior").first().click();

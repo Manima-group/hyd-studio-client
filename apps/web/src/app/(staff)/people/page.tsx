@@ -68,7 +68,7 @@ function UserForm({ user, roles, onDone }: { user?: User; roles: Role[]; onDone:
         </div>
         <p className="muted">{t("people.multi_role_hint")}</p>
       </fieldset>
-      <Button type="submit" busy={busy} className="sm:col-span-2">{user ? t("common.save") : t("people.send_invite")}</Button>
+      <Button type="submit" busy={busy} className="justify-self-start">{user ? t("common.save") : t("people.send_invite")}</Button>
     </form>
   );
 }

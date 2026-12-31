@@ -30,6 +30,7 @@ from hyd.routers.media import media_out, read_upload
 from hyd.routers.surveys import ROOM_TYPES
 from hyd.services.enquiry_flow import (
     OPEN_VISIT,
+    TODO_VISIT,
     approvers,
     cancel_visit,
     day_bounds,
@@ -156,7 +157,8 @@ def schedule_visit(body: VisitIn, p: Principal = Depends(principal), db: Session
 @router.get("/site-visits")
 def list_visits(start: date | None = None, end: date | None = None, status: str | None = None, mine: bool = False,
                 params: PageParams = Depends(page_params), p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    """``status`` is one status, or ``open`` for everything still to do. Dates are days in the office time zone."""
+    """``status`` is one status, ``open`` for everything not finished, or ``todo`` for what still has to be done on
+    site. Dates are days in the office time zone."""
     stmt = select(SiteVisit)
     visible = [SiteVisit.assigned_user_id == p.id]
     if not mine:
@@ -172,10 +174,12 @@ def list_visits(start: date | None = None, end: date | None = None, status: str 
         stmt = stmt.where(SiteVisit.scheduled_at < day_bounds(end)[1])
     if status == "open":
         stmt = stmt.where(SiteVisit.status.in_(OPEN_VISIT))
+    elif status == "todo":
+        stmt = stmt.where(SiteVisit.status.in_(TODO_VISIT))
     elif status:
         stmt = stmt.where(SiteVisit.status == status)
     day = func.date(func.timezone(str(day_bounds()[0].tzinfo), SiteVisit.scheduled_at))
-    past = status not in (None, "open", *OPEN_VISIT)
+    past = status not in (None, "open", "todo", *OPEN_VISIT)
     stmt = stmt.order_by(day.desc() if past else day, *visit_order(), SiteVisit.id)
 
     def out(rows):

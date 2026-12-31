@@ -85,3 +85,69 @@ def test_reports_download_as_pdf(make_user, project):
     for key in ("project_status", "collections"):
         r = owner.get(f"/reports/{key}?format=pdf")
         assert r.status_code == 200 and r.content.startswith(b"%PDF")
+
+
+def test_accounts_and_procurement_are_put_on_every_running_project(make_user):
+    owner, buyer = make_user("owner"), make_user("procurement")
+
+    def new_project(name: str) -> str:
+        cid = ok(owner.post("/clients", json={"name": f"{name} client"}), 201)["id"]
+        return ok(owner.post("/projects", json={"title": name, "client_id": cid}), 201)["id"]
+
+    first = new_project("First")
+    assert buyer.get(f"/projects/{first}").status_code == 200
+    late = make_user()
+    assert late.get(f"/projects/{first}").status_code in (403, 404)
+    ok(owner.put(f"/users/{late.user.id}/roles", json={"role_keys": ["accounts"]}))
+    ok(late.login(late.user.email))
+    assert late.get(f"/projects/{first}").status_code == 200
+    # Somebody who was taken off a project is not put back by a change of role.
+    ok(owner.post(f"/projects/{first}/members/{late.user.id}/remove"))
+    ok(owner.put(f"/users/{late.user.id}/roles", json={"role_keys": ["accounts", "procurement"]}))
+    assert late.get(f"/projects/{first}").status_code == 404
+
+
+def test_client_sees_stage_progress_only_as_far_as_it_was_published(app, make_user, project):
+    owner, worker = make_user("owner"), make_user("worker")
+    pr = project(owner, worker)
+    st = ok(owner.post(f"/projects/{pr.id}/stages", json={"name": "Carpentry", "weight": 1}), 201)
+    tasks = [ok(owner.post(f"/projects/{pr.id}/tasks", json={"stage_id": st["id"], "title": n, "assignee_id": str(worker.user.id)}),
+                201) for n in ("Frame", "Shutters")]
+
+    def finish(task) -> None:
+        wu = ok(worker.post(f"/tasks/{task['id']}/updates", json={"status": "submitted"}), 201)
+        ok(owner.post(f"/work-updates/{wu['id']}/verify"))
+
+    client, *_ = client_session(app, owner, pr.id)
+
+    def seen() -> int:
+        return ok(client.get("/api/v1/portal/project"))["stages"][0]["completion"]
+
+    finish(tasks[0])
+    assert seen() == 0
+    ok(owner.post(f"/projects/{pr.id}/progress/publish"))
+    assert seen() == 50
+    finish(tasks[1])
+    assert seen() == 50
+
+
+def test_work_of_a_cancelled_project_is_nobodys_to_do(make_user, project):
+    owner, worker = make_user("owner"), make_user("worker")
+    pr = project(owner, worker)
+    st = ok(owner.post(f"/projects/{pr.id}/stages", json={"name": "Carpentry", "weight": 1}), 201)
+    ok(owner.post(f"/projects/{pr.id}/tasks", json={"stage_id": st["id"], "title": "Frame", "assignee_id": str(worker.user.id)}), 201)
+    assert [i["title"] for i in ok(worker.get("/pending"))["items"]] == ["Frame"]
+    ok(owner.post(f"/projects/{pr.id}/transitions", json={"to": "cancelled", "reason": "Client moved away"}))
+    assert ok(worker.get("/pending"))["items"] == []
+    assert ok(worker.get("/dashboard"))["my"]["tasks_open"] == 0
+
+
+def test_approvals_say_what_they_are_about(make_user, project):
+    owner, worker = make_user("owner"), make_user("worker", name="Test Worker")
+    pr = project(owner, worker)
+    ok(worker.post(f"/projects/{pr.id}/material-requests", json={"reason": "Wardrobe", "lines": [
+        {"description": "Plywood", "quantity": 4, "unit": "sheet"}, {"description": "Glue", "quantity": 1, "unit": "kg"}]}), 201)
+    ok(worker.post(f"/projects/{pr.id}/attendance/check-in", json={"idempotency_key": uuid.uuid4().hex, "permission": "denied"}))
+    titles = {i["kind"]: i["title"] for i in ok(owner.get("/approvals")) if i["project_id"] == str(pr.id)}
+    assert titles.pop("material_request") in ("Plywood · 4 sheet + 1", "Glue · 1 kg + 1")
+    assert titles == {"attendance_exception": "Test Worker"}

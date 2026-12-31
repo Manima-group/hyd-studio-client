@@ -269,7 +269,8 @@ manager.post(f"/projects/{c}/progress/publish")
 invoice(c, "Final milestone", 20, -98, [(826000, "bank_transfer", "UTR ending 3310", True)])
 owner.post(f"/projects/{c}/transitions", {"to": "quality_inspection"})
 for item in manager.get(f"/projects/{c}/handover")["items"]:
-    owner.post(f"/handover-items/{item['id']}/waive", {"reason": "Sample project, nothing to hand over"})
+    if item["key"] != "client_acceptance":
+        owner.post(f"/handover-items/{item['id']}/waive", {"reason": "Sample project, nothing to hand over"})
 owner.post(f"/projects/{c}/warranty", {"title": "Carpentry", "start_date": day(-100), "end_date": day(265)})
 owner.post(f"/projects/{c}/transitions", {"to": "handover_ready"})
 client_c.post("/portal/handover/accept", {"confirm": True})

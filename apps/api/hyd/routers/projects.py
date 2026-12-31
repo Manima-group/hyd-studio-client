@@ -43,6 +43,7 @@ from hyd.models import (
     User,
     WorkUpdate,
 )
+from hyd.services.office_team import join_project
 from hyd.services.overview import verified_progress
 from hyd.services.site_location import SiteLocationIn, directions_url, set_location
 
@@ -109,6 +110,7 @@ def create_project(body: ProjectIn, p: Principal = Depends(principal), db: Sessi
     db.flush()
     for uid in {p.id, pr.manager_user_id}:
         db.add(ProjectMember(project_id=pr.id, user_id=uid, responsibility="management", added_by=p.id))
+    join_project(db, pr, p)
     audit(db, "project.created", "project", pr.id, actor=p, authority=authority, project_id=pr.id)
     db.commit()
     return project_out(db, pr, p)

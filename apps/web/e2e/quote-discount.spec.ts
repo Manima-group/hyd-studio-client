@@ -28,7 +28,7 @@ test("a client asks for a discount, the owner revises, and the client sees the o
   await client.getByLabel("Access code").fill(grant.code);
   await client.getByRole("button", { name: "Open" }).click();
   await client.getByRole("tab", { name: "Quotations" }).click();
-  await expect(client.getByText("Measurements: 10 ft × 2 ft 10 in")).toBeVisible();
+  await expect(client.getByRole("cell", { name: "10 ft × 2 ft 10 in" })).toBeVisible();
   await client.getByRole("button", { name: "Ask for a discount" }).click();
   const ask = client.getByRole("dialog");
   await ask.getByRole("button", { name: "10%" }).click();

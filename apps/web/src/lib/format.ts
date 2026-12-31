@@ -6,7 +6,8 @@ export function inr(value: string | number | null | undefined, opts: { symbol?: 
   if (value === null || value === undefined || value === "") return "—";
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n)) return String(value);
-  const s = n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const paise = Math.round(n * 100) % 100 !== 0; // whole rupees are written without ".00"
+  const s = n.toLocaleString("en-IN", { minimumFractionDigits: paise ? 2 : 0, maximumFractionDigits: 2 });
   return opts.symbol === false ? s : `₹${s}`;
 }
 
@@ -30,6 +31,12 @@ export function fmtDateTime(value: string | null | undefined, locale = "en"): st
   return d.toLocaleString(LOCALE_TAG[locale] ?? "en-IN", {
     day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata",
   });
+}
+
+/** The time of day at the sites, whatever clock the device is set to. */
+export function fmtTime(value: string | null | undefined, locale = "en"): string {
+  if (!value) return "—";
+  return new Date(value).toLocaleTimeString(LOCALE_TAG[locale] ?? "en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 }
 
 export function todayISO(): string {

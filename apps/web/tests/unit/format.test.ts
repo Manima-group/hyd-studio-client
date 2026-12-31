@@ -1,10 +1,10 @@
 import { addDaysISO, areaSqft, fmtDate, inr, qty } from "@/lib/format";
 
 describe("money and quantity formatting", () => {
-  it("formats rupees with Indian grouping and two decimals", () => {
+  it("formats rupees with Indian grouping, and paise only when there are any", () => {
     expect(inr("1234567.5")).toBe("₹12,34,567.50");
-    expect(inr(0)).toBe("₹0.00");
-    expect(inr("99.999", { symbol: false })).toBe("100.00");
+    expect(inr(0)).toBe("₹0");
+    expect(inr("99.999", { symbol: false })).toBe("100");
   });
   it("shows a dash for missing values and passes through non-numbers", () => {
     expect(inr(null)).toBe("—");

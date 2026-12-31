@@ -30,6 +30,7 @@ from hyd.models import (
     SiteVisitMeasurement,
 )
 from hyd.services.enquiry_flow import carry_into_project, notify_stage, room_size
+from hyd.services.office_team import join_project
 
 TO_QUOTE = ("site_visit_completed", "requirements_captured", "estimate_requested")
 OPEN = ("new", "contacted", "site_visit_scheduled", "site_visit_in_progress", "site_visit_review", *TO_QUOTE)
@@ -125,6 +126,7 @@ def project_for_lead(db: Session, e: Enquiry, p: Principal, *, title: str, statu
     db.add(pr)
     db.flush()
     add_members(db, pr, p, {p.id, manager_id})
+    join_project(db, pr, p)
     if visit:
         carry_into_project(db, visit, pr.id)
     return pr

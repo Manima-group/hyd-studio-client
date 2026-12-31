@@ -87,7 +87,7 @@ ROLE_PRESETS: dict[str, dict] = {
     },
     "designer": {
         "label": "Interior Designer",
-        "permissions": ["projects.view", "survey.edit", "design.manage", "design.publish", "media.upload"],
+        "permissions": ["projects.view", "survey.edit", "design.manage", "design.publish", "media.upload", "tasks.submit"],
     },
     "supervisor": {
         "label": "Site Supervisor",

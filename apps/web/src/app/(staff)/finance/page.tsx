@@ -19,7 +19,7 @@ import { resolveLink } from "@/lib/links";
 import { useSession } from "@/lib/session";
 
 type Inv = { id: string; project_id: string; project_title: string; number: string | null; label: string; status: string; invoice_date: string; due_date: string; total: string; paid: string; balance: string; overdue: boolean };
-type Pay = { id: string; project_id: string; project_title: string; kind: string; amount: string; method: string; reference: string | null; paid_on: string; status: string; duplicate_warning: boolean };
+type Pay = { recorded_by: string; id: string; project_id: string; project_title: string; kind: string; amount: string; method: string; reference: string | null; paid_on: string; status: string; duplicate_warning: boolean };
 type Totals = { invoiced: string; received: string; outstanding: string; vendor_paid: string; vendor_to_pay: string };
 
 /** A payment against one open invoice. Anything more involved is recorded in the project. */
@@ -51,7 +51,7 @@ function RecordPayment({ invoices, onDone }: { invoices: Inv[]; onDone: () => vo
 
 export default function FinancePage() {
   const { t, locale } = useI18n();
-  const { can } = useSession();
+  const { can, me } = useSession();
   const [overdue, setOverdue] = useState(false);
   const totals = useLoad((s) => api.get<Totals>("/finance/overview", s), []);
   const invoices = usePaged<Inv>("/invoices", { overdue: overdue || undefined });
@@ -96,7 +96,7 @@ export default function FinancePage() {
                 <td><StatusTag status={p.status} /></td>
                 <td><div className={ACTIONS_ROW}>
                   <ViewButton of={{ kind: "payment", id: p.id }} name={p.reference ?? undefined} />
-                  {p.status === "pending" && can("payments.verify", p.project_id) ? <>
+                  {p.status === "pending" && p.recorded_by !== me?.id && can("payments.verify", p.project_id) ? <>
                     <ActionButton path={`/payments/${p.id}/verify`} check={{ kind: "payment", id: p.id }} label={t("common.verify")} variant="primary" onDone={done} />
                     <ActionButton path={`/payments/${p.id}/reject`} label={t("common.reject")} reason={t("common.reason")} variant="ghost" onDone={done} />
                   </> : null}

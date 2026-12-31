@@ -12,7 +12,7 @@ import { useToast } from "@/components/toast";
 import { Button, Empty, ErrorNote, Loading, Modal, PageHead, Pager, Panel, SelectField, StatusTag, TextArea, TextField, useAction, useLoad } from "@/components/ui";
 import { Num, Row, Table } from "@/components/ui/table";
 import { api, items, newIdempotencyKey, qs, type Page } from "@/lib/api";
-import { fmtDate, fmtDateTime } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtTime } from "@/lib/format";
 import { readLocation } from "@/lib/geo";
 import { useI18n } from "@/lib/i18n";
 import { sendOrQueue } from "@/lib/offline";
@@ -124,7 +124,6 @@ function Register({ reviews, tick }: { reviews: boolean; tick: number }) {
   const waiting = useLoad((s) => (reviews ? api.get<AttException[]>("/attendance/exceptions?status=open", s) : Promise.resolve([])), [reviews, tick]);
   const inTable = new Set((list.data?.items ?? []).map((x) => x.exception?.id));
   const others = (waiting.data ?? []).filter((x) => !inTable.has(x.id)); // corrections and forgotten taps have no check-in to show
-  const time = (v: string | null) => (v ? new Date(v).toLocaleTimeString(locale === "en" ? "en-IN" : `${locale}-IN`, { hour: "2-digit", minute: "2-digit" }) : "—");
   return (
     <Panel title={reviews ? t("attendance.day_register") : t("attendance.my_history")} icon={ListChecks}
       actions={<TextField label={t("common.date")} type="date" value={day} onChange={(e) => { setDay(e.target.value); setOffset(0); }} />}>
@@ -139,8 +138,8 @@ function Register({ reviews, tick }: { reviews: boolean; tick: number }) {
               <Row key={s.id} item={s.exception?.id ?? s.id} title={s.user_name}>
                 <td>{s.project_title}</td>
                 <td className="whitespace-nowrap">{fmtDate(s.started_at, locale)}</td>
-                <td className="whitespace-nowrap">{time(s.started_at)}</td>
-                <td className="whitespace-nowrap">{time(s.ended_at)}</td>
+                <td className="whitespace-nowrap">{fmtTime(s.started_at, locale)}</td>
+                <td className="whitespace-nowrap">{fmtTime(s.ended_at, locale)}</td>
                 <Num>{s.distance_m === null ? "—" : `${Math.round(s.distance_m)} m`}</Num>
                 <td><StatusTag status={s.exception?.status === "open" ? "exception" : s.exception ? s.exception.status : s.status === "open" ? "on_site" : s.status} />
                   {s.exception ? <div className="text-[11.5px] text-muted">{s.exception.reasons.map((r) => t(`geo_reason.${r}`)).join(", ")}</div> : null}</td>

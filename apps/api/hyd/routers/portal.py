@@ -15,7 +15,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, Request, Response, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -59,6 +59,7 @@ from hyd.models import (
     Task,
     User,
     WarrantyItem,
+    WorkUpdate,
 )
 from hyd.routers.client_access import code_hash
 from hyd.routers.estimates import apply_client_co_decision
@@ -230,13 +231,20 @@ def _org(db: Session) -> dict:
 def project(c: ClientCtx = Depends(client), db: Session = Depends(get_db)):
     pr = db.get(Project, c.project_id)
     manager = db.get(User, pr.manager_user_id) if pr.manager_user_id else None
+    # Per stage the client sees what was verified when the progress was last published, never what has happened since.
+    verified_at = (select(func.max(WorkUpdate.reviewed_at))
+                   .where(WorkUpdate.task_id == Task.id, WorkUpdate.decision == "verified").correlate(Task).scalar_subquery())
+    shown = and_(Task.status == "verified", verified_at <= (pr.published_progress_at or pr.created_at))
+    done = dict(db.execute(
+        select(Task.stage_id, func.coalesce(func.sum(Task.weight).filter(shown), 0) * 100 / func.sum(Task.weight))
+        .where(Task.project_id == pr.id).group_by(Task.stage_id)).tuples().all())
     stages = []
     for s in db.scalars(select(Stage).where(Stage.project_id == pr.id).order_by(Stage.sort)):
         window = db.execute(select(func.min(Task.planned_start), func.max(func.coalesce(Task.revised_due,
                                                                                         Task.planned_due)))
                             .where(Task.stage_id == s.id)).one()
         stages.append({"id": str(s.id), "name": s.name, "planned_start": window[0], "planned_end": window[1],
-                       "milestone_status": s.milestone_status})
+                       "milestone_status": s.milestone_status, "completion": round(done.get(s.id) or 0)})
     decisions = db.scalar(select(func.count()).select_from(DecisionRequest).where(
         DecisionRequest.project_id == pr.id, DecisionRequest.status == "pending"))
     quotes_pending = db.scalar(select(func.count()).select_from(QuotationVersion).where(

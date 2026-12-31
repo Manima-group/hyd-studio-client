@@ -70,15 +70,13 @@ function LinesInput({ lines, setLines, materials, withRate }: {
 /** Details and the decision on one request. An administrator confirms that the client's project needs it, then approves. */
 export function RequestActions({ m, onDone }: { m: MR; onDone: () => void }) {
   const { t } = useI18n();
-  const { can } = useSession();
   const path = `/material-requests/${m.id}/decision`;
-  const waiting = ["requested", "validated"].includes(m.status);
   return (
     <>
       <ViewButton of={{ kind: "material_request", id: m.id }} name={m.number} />
       {m.can_approve ? <ActionButton path={path} body={{ decision: "approve" }} check={{ kind: "material_request", id: m.id }} label={t("materials.check_approve")}
         tick={{ key: "need_verified", label: t("materials.need_verified") }} variant="primary" onDone={onDone} /> : null}
-      {waiting && (m.can_approve || can("materials.validate", m.project_id)) ?
+      {m.can_approve ?
         <ActionButton path={path} body={{ decision: "reject" }} reasonKey="note" reason={t("common.reason")} label={t("common.reject")} variant="ghost" onDone={onDone} /> : null}
     </>
   );
@@ -162,7 +160,7 @@ function NewMR({ project, materials, onDone }: { project: { id: string }; materi
       <LinesInput lines={lines} setLines={setLines} materials={materials} />
       <TextArea label={t("materials.request_reason")} required minLength={3} value={reason} onChange={(e) => setReason(e.target.value)} />
       <p className="muted">{t("materials.request_hint")}</p>
-      <Button type="submit" busy={busy}>{t("materials.submit_request")}</Button>
+      <Button type="submit" busy={busy} className="justify-self-start">{t("materials.submit_request")}</Button>
     </form>
   );
 }

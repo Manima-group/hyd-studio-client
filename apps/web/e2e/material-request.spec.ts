@@ -24,7 +24,7 @@ test("a request from the project manager goes to the administrator, who checks t
   await form.getByLabel("What is it needed for?").fill("Kitchen shutters");
   await shot(site, `${info.project.name}-mat-1-request`);
   await form.getByRole("button", { name: "Submit request" }).click();
-  await expect(site.getByText("Waiting for an administrator").first()).toBeVisible();
+  await expect(site.getByText("Waiting for approval").first()).toBeVisible();
   await expect(site.getByRole("button", { name: "Check and approve" })).toHaveCount(0);
 
   await signIn(page);

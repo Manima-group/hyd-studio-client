@@ -40,14 +40,13 @@ const DECIDE: Record<string, (id: string) => Step[]> = {
   snag: (id) => [{ path: `/snags/${id}/verify`, label: "common.verify", body: { accepted: true } }, back(`/snags/${id}/verify`, "note", { accepted: false })],
 };
 
-
 /** One line per record that waits for a decision. View shows everything that was sent, with the decisions underneath. */
 export function QueueList({ items, onDone, decide }: { items: QueueItem[]; onDone: () => void; decide?: boolean }) {
   const { t, locale } = useI18n();
   return items.map((i) => {
     const href = resolveLink(i.link, i.project_id);
     return (
-      <Line key={`${i.kind}-${i.id}`}
+      <Line key={`${i.kind}-${i.id}`} item={i.link.split("/").pop()}
         title={<><span className="tag mr-2">{t(`record.${i.kind}`)}</span><Link className="hover:underline" href={href}>{i.title}</Link></>}
         hint={[i.project_title, i.amount ? inr(i.amount) : null, t("approvals.waiting_since", { time: fmtDateTime(i.since, locale) })].filter(Boolean).join(" · ")}
         right={<div className={ACTIONS_ROW}>{!decide && i.status ? <StatusTag status={i.status} /> : null}<ViewButton of={i} name={i.title} primary={decide}>
