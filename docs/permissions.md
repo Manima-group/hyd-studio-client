@@ -4,7 +4,7 @@ Generated from `apps/api/hyd/core/permissions.py` (`ROLE_PRESETS`). Roles are da
 
 Role presets are a starting point for a small team: one person can hold several roles and gets the union of their permissions in one sign-in.
 
-**Owners and admins.** There can be any number of owners, all with the same access; each gets the notifications, and the first to decide settles an approval. An admin sees and does what an owner does and creates the other people, except that only an owner can add, change, switch off or reset an owner. Nobody can hand out access that they do not have themselves. At least one owner who can sign in always remains; somebody who has not yet accepted the invitation does not count (`services/people.py`).
+**Owners and admins.** There can be any number of owners, all with the same access; each gets the notifications, and the first to decide settles an approval. An admin sees and does what an owner does and creates the other people, except that only an owner can add, change, switch off or reset an owner, two-step sign-in included. Nobody can hand out access that they do not have themselves. At least one owner who can sign in always remains; somebody who has not yet accepted the invitation does not count (`services/people.py`).
 
 **The office team is on every project.** Whoever issues invoices (`invoices.manage`) or places orders (`procurement.manage`) is added as a member of each new project, and of every running project when they are given such a role, so that accounts and procurement can work without being added by hand. They are ordinary members: an administrator can remove them from a project, and they are not put back (`services/office_team.py`).
 

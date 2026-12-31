@@ -4,10 +4,13 @@ import io
 import uuid
 from datetime import UTC, date, datetime
 
+import pyotp
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy import select
 
-from tests.conftest import Api, ok
+from hyd.models import AuditEvent
+from tests.conftest import PASSWORD, Api, ok
 
 
 # ---------------------------------------------------------------- staff authentication
@@ -36,6 +39,81 @@ def test_password_hash_and_tokens_never_serialized(make_user):
     users = ok(owner.get("/users"))
     body = str(users)
     assert "password_hash" not in body and "token_hash" not in body and "mfa_secret" not in body
+
+
+def _two_step(api) -> pyotp.TOTP:
+    totp = pyotp.TOTP(ok(api.post("/auth/mfa/setup"))["secret"])
+    ok(api.post("/auth/mfa/enable", json={"code": totp.now()}))
+    return totp
+
+
+def _code(r, status) -> str:
+    assert r.status_code == status, r.text
+    return r.json()["error"]["code"]
+
+
+def _wrong(totp) -> str:
+    return "000000" if not totp.verify("000000", valid_window=2) else "111111"
+
+
+def _done(db, user) -> list[str]:
+    return list(db.scalars(select(AuditEvent.action).where(AuditEvent.resource_id == str(user.id))))
+
+
+def test_turning_two_step_off_needs_the_password_and_a_code(app, make_user, db):
+    u = make_user("worker")
+    assert _code(u.post("/auth/mfa/disable", json={"current_password": PASSWORD, "code": "123456"}), 422) == "mfa_already_off"
+    totp = _two_step(u)
+    waiting = Api(app)  # signed in with the password only
+    assert ok(waiting.login(u.user.email))["mfa_required"]
+    good = {"current_password": PASSWORD, "code": totp.now()}
+    assert _code(waiting.post("/auth/mfa/disable", json=good), 403) == "mfa_required"
+    assert _code(u.post("/auth/mfa/disable", json={**good, "current_password": "Wrong-Password-123"}), 422) == "current_password_wrong"
+    assert _code(u.post("/auth/mfa/disable", json={**good, "code": _wrong(totp)}), 422) == "invalid_mfa_code"
+    assert ok(u.get("/me"))["mfa_enabled"]
+    ok(u.post("/auth/mfa/disable", json=good))
+    assert not ok(u.get("/me"))["mfa_enabled"]
+    assert not ok(Api(app).login(u.user.email))["mfa_required"]
+    done = _done(db, u.user)
+    assert done.count("auth.mfa_disable_failed") == 2 and done.count("auth.mfa_disabled") == 1
+    assert _two_step(u).secret != totp.secret  # it can be set up again, with a new key
+
+
+def test_guessing_to_turn_two_step_off_locks(make_user):
+    u = make_user("worker")
+    totp = _two_step(u)
+    for _ in range(5):
+        u.post("/auth/mfa/disable", json={"current_password": PASSWORD, "code": _wrong(totp)})
+    assert _code(u.post("/auth/mfa/disable", json={"current_password": PASSWORD, "code": totp.now()}), 429) == "account_locked"
+
+
+def test_two_step_stays_on_where_the_settings_require_it(make_user):
+    owner, worker = make_user("owner"), make_user("worker")
+    mine, theirs = _two_step(owner), _two_step(worker)
+    ok(owner.put("/settings/security.require_mfa_for_admins", json={"value": True}))
+    try:
+        assert ok(owner.get("/me"))["mfa_required"] and not ok(worker.get("/me"))["mfa_required"]
+        assert _code(owner.post("/auth/mfa/disable", json={"current_password": PASSWORD, "code": mine.now()}), 403) == "mfa_must_stay_on"
+        ok(worker.post("/auth/mfa/disable", json={"current_password": PASSWORD, "code": theirs.now()}))
+    finally:
+        ok(owner.put("/settings/security.require_mfa_for_admins", json={"value": False}))
+
+
+def test_resetting_two_step_for_somebody_who_lost_their_phone(app, make_user, db):
+    owner, second, admin, worker = make_user("owner"), make_user("owner"), make_user("admin"), make_user("worker")
+    for who in (owner, second, worker):
+        _two_step(who)
+    path = f"/users/{worker.user.id}/reset-mfa"
+    assert worker.post(path).status_code == 403
+    assert _code(admin.post(f"/users/{second.user.id}/reset-mfa"), 403) == "owners_only"
+    assert _code(owner.post(f"/users/{owner.user.id}/reset-mfa"), 403) == "mfa_reset_self"
+    assert not ok(admin.post(path))["mfa_enabled"]
+    assert worker.get("/me").status_code == 401  # the lost phone is signed out
+    assert not ok(worker.login(worker.user.email))["mfa_required"]
+    ok(worker.get("/me/sessions"))
+    assert _code(admin.post(path), 422) == "mfa_already_off"
+    ok(owner.post(f"/users/{second.user.id}/reset-mfa"))
+    assert _done(db, worker.user).count("user.mfa_reset") == 1
 
 
 # ---------------------------------------------------------------- authorization scope

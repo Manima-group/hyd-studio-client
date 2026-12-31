@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { ActionButton } from "@/components/project/common";
-import { Button, ErrorNote, Line, Loading, PageHead, Panel, SelectField, TextField, useAction, useLoad } from "@/components/ui";
+import { Button, ErrorNote, Line, Loading, Modal, PageHead, Panel, SelectField, TextField, useAction, useLoad } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { LOCALES, useI18n, type Locale } from "@/lib/i18n";
@@ -11,13 +11,42 @@ import { useSession } from "@/lib/session";
 
 type S = { id: string; created_at: string; last_seen_at: string | null; user_agent: string | null; current: boolean };
 
+function MfaOn() {
+  const { t } = useI18n();
+  const { me, refresh } = useSession();
+  const { run, busy, fieldErrors } = useAction();
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ current_password: "", code: "" });
+  const close = () => { setOpen(false); setF({ current_password: "", code: "" }); };
+  return (
+    <div className="grid justify-items-start gap-2">
+      <p className="tag-ok">{t("account.mfa_on")}</p>
+      {me?.mfa_required ? <p className="muted">{t("account.mfa_must_stay_on")}</p>
+        : <Button variant="secondary" onClick={() => setOpen(true)}>{t("account.mfa_turn_off")}</Button>}
+      <Modal open={open} onClose={close} title={t("account.mfa_turn_off")}>
+        <form className="grid gap-3" onSubmit={async (e) => {
+          e.preventDefault();
+          if (await run(() => api.post("/auth/mfa/disable", f), t("account.mfa_disabled"))) { close(); await refresh(); }
+        }}>
+          <p className="muted">{t("account.mfa_off_hint")}</p>
+          <TextField label={t("account.current_password")} type="password" autoComplete="current-password" required value={f.current_password}
+            onChange={(e) => setF({ ...f, current_password: e.target.value })} error={fieldErrors.current_password} />
+          <TextField label={t("auth.mfa_code")} inputMode="numeric" autoComplete="one-time-code" required minLength={6} maxLength={6} value={f.code}
+            onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, "") })} error={fieldErrors.code} />
+          <Button type="submit" variant="danger" busy={busy}>{t("account.mfa_turn_off")}</Button>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
 function Mfa() {
   const { t } = useI18n();
   const { me, refresh } = useSession();
   const { run, busy } = useAction();
   const [setup, setSetup] = useState<{ secret: string; otpauth_uri: string } | null>(null);
   const [code, setCode] = useState("");
-  if (me?.mfa_enabled) return <p className="tag-ok">{t("account.mfa_on")}</p>;
+  if (me?.mfa_enabled) return <MfaOn />;
   return (
     <div className="grid gap-2">
       <p className="muted">{t("account.mfa_hint")}</p>

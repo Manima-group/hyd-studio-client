@@ -17,6 +17,7 @@ export type Me = {
   project_permissions: Record<string, string[]>;
   mfa_enabled: boolean;
   mfa_pending: boolean;
+  mfa_required: boolean;
   mfa_setup_required: boolean;
   must_change_password: boolean;
   csrf_token: string;

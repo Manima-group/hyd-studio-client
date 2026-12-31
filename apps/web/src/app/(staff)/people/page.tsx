@@ -157,6 +157,8 @@ function Users({ roles, perms }: { roles: Role[]; perms: Perm[] }) {
                     if (r) setDialog({ kind: "link", token: r.reset_token, path: "/reset-password" });
                   }}>{t("people.reset_link")}</Button>
                   <ActionButton path={`/users/${u.id}/revoke-sessions`} label={t("people.sign_out")} variant="ghost" onDone={list.reload} />
+                  {u.mfa_enabled && u.id !== me?.id ? <ActionButton path={`/users/${u.id}/reset-mfa`} label={t("people.mfa_reset")} variant="ghost"
+                    confirm={t("people.mfa_reset_confirm", { name: u.display_name })} success={t("people.mfa_reset_done", { name: u.display_name })} onDone={list.reload} /> : null}
                 </div>}</td>
               </Row>
             ))}
