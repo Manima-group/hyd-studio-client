@@ -104,7 +104,8 @@ services:
     environment:
       HYD_DOMAIN: ${HYD_DOMAIN}
       HYD_CONTACT_EMAIL: ${HYD_CONTACT_EMAIL:?set HYD_CONTACT_EMAIL}
-    ports: ["80:80", "443:443", "443:443/udp"]
+    # HYD_BIND is empty on the server. The launch rehearsal sets "127.0.0.1:", because GitHub's runners use 127.0.0.2:443.
+    ports: ["${HYD_BIND:-}80:80", "${HYD_BIND:-}443:443", "${HYD_BIND:-}443:443/udp"]
     volumes:
       - ./aws/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
