@@ -31,7 +31,7 @@ Run on 2026-12-17 in the development container (Linux, Python 3.13 venv, Node 22
 
 ## Not yet evidenced
 
-- Load and performance test on the chosen hosting (NOT STARTED). A local run on 2026-12-30 is recorded in [runbooks/aws-lightsail.md](runbooks/aws-lightsail.md#size).
+- Load and performance test on the chosen hosting (NOT STARTED). A local run on 2026-12-30 is recorded in [runbooks/aws.md](runbooks/aws.md#size-and-cost).
 - Real-device review on owner phones and tablets, and 320 px layouts (needs owner devices).
 - Fluent review of Telugu and Hindi.
 - Owner UAT of the full enquiry → warranty journey.

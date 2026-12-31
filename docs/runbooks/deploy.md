@@ -2,7 +2,7 @@
 
 > **Production deployment needs the owner's separate written approval.** Nothing in this repository deploys automatically.
 
-For a single AWS server, follow [aws-lightsail.md](aws-lightsail.md) instead: it has HTTPS, S3 storage and nightly backups ready to use. The steps below are for any other host.
+On AWS, follow [aws.md](aws.md) instead: one file sets up the server, HTTPS, storage and backups. The steps below are for any other host.
 
 ## Prerequisites
 

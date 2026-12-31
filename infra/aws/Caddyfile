@@ -1,4 +1,8 @@
-# Caddy gets and renews the HTTPS certificate for HYD_DOMAIN by itself.
+# Caddy gets and renews the HTTPS certificate for HYD_DOMAIN by itself. The email lets it use a second certificate
+# provider when the first one is unavailable.
+{
+	email {$HYD_CONTACT_EMAIL}
+}
 {$HYD_DOMAIN} {
 	encode zstd gzip
 	# The largest upload the app accepts is a 60 MB video.

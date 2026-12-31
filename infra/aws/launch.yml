@@ -1,0 +1,288 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  HYD Studio - one server in this Region with HTTPS, database, private file storage and nightly backups.
+  It sets itself up. When the stack is complete, the Outputs tab has the app address and the owner's sign-up link.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Fill these in }
+        Parameters: [OwnerName, OwnerEmail]
+      - Label: { default: Optional }
+        Parameters: [Domain, InstanceType, MonthlyBudget]
+      - Label: { default: Leave as they are }
+        Parameters: [Branch, Repository]
+
+Parameters:
+  OwnerName:
+    Type: String
+    AllowedPattern: "[A-Za-z][A-Za-z .-]{1,60}"
+    ConstraintDescription: letters, spaces, dots and hyphens only
+    Description: Name of the first administrator, as shown in the app
+  OwnerEmail:
+    Type: String
+    AllowedPattern: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]{2,}"
+    ConstraintDescription: a valid email address
+    Description: The first administrator signs in with this. AWS cost alerts and certificate notices also go here.
+  Domain:
+    Type: String
+    Default: ""
+    AllowedPattern: "([a-z0-9-]+[.])+[a-z]{2,}|"
+    ConstraintDescription: lower case, for example app.example.in, or empty
+    Description: Leave empty to start on a temporary secure address. A domain can be added later.
+  InstanceType:
+    Type: String
+    Default: t4g.small
+    AllowedValues: [t4g.small, t4g.medium, t4g.large]
+    Description: t4g.small has 2 GB (up to 5 staff), t4g.medium 4 GB, t4g.large 8 GB
+  MonthlyBudget:
+    Type: Number
+    Default: 30
+    Description: US dollars. An email is sent when the bill approaches this. Nothing is switched off.
+  Branch:
+    Type: String
+    Default: main
+    Description: The server runs this branch and updates itself when it changes
+  Repository:
+    Type: String
+    Default: https://github.com/Manima-group/hyd-studio-client.git
+
+Resources:
+  Files:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Tags: [{ Key: Project, Value: hyd-studio }]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      # A file deleted or overwritten by mistake can be recovered for 30 days.
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          - Id: drop-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 30 }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 7 }
+
+  Backups:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Tags: [{ Key: Project, Value: hyd-studio }]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          - Id: keep-30-days
+            Status: Enabled
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration: { NoncurrentDays: 7 }
+
+  # The server reads its address from here every few minutes, so a domain can be added without touching the server.
+  DomainSetting:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /hyd-studio/domain
+      Type: String
+      Value: !If [HasDomain, !Ref Domain, auto]
+
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Tags: [{ Key: Project, Value: hyd-studio }]
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      # Lets the owner open a terminal from the AWS console. No SSH port or key exists.
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+      Policies:
+        - PolicyName: hyd-studio
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${Files.Arn}/*"
+              # No delete: a compromised server cannot remove backups.
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub "${Backups.Arn}/*"
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: [!GetAtt Files.Arn, !GetAtt Backups.Arn]
+              - Effect: Allow
+                Action: [ssm:GetParameter, ssm:PutParameter]
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/hyd-studio/*"
+
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref ServerRole] }
+
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: HYD Studio - web traffic only
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP redirects to HTTPS }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS }
+        - { IpProtocol: udp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTP/3 }
+      Tags: [{ Key: Project, Value: hyd-studio }]
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags: [{ Key: Project, Value: hyd-studio }]
+
+  # Looks up the newest Ubuntu image once, when the stack is created. Referring to "latest" directly would replace
+  # the server, and its database, on a later stack update.
+  ImageLookupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
+      Policies:
+        - PolicyName: read-image-id
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/canonical/*"
+  ImageLookup:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.13
+      Handler: index.handler
+      Timeout: 30
+      Role: !GetAtt ImageLookupRole.Arn
+      Code:
+        ZipFile: |
+          import boto3, cfnresponse
+          NAME = "/aws/service/canonical/ubuntu/server/noble/stable/current/arm64/hvm/ebs-gp3/ami-id"
+          def handler(event, context):
+              try:
+                  data = {}
+                  if event["RequestType"] != "Delete":
+                      data["ImageId"] = boto3.client("ssm").get_parameter(Name=NAME)["Parameter"]["Value"]
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, data, "ubuntu-image")
+              except Exception as e:
+                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, "ubuntu-image", reason=str(e))
+  Image:
+    Type: Custom::UbuntuImage
+    Properties:
+      ServiceToken: !GetAtt ImageLookup.Arn
+
+  Server:
+    Type: AWS::EC2::Instance
+    DependsOn: DomainSetting
+    Properties:
+      ImageId: !GetAtt Image.ImageId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref ServerProfile
+      SecurityGroupIds: [!GetAtt Firewall.GroupId]
+      # Containers sit one network hop away from the credentials service, hence 2.
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 2, HttpEndpoint: enabled }
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeType: gp3, VolumeSize: 30, Encrypted: true, DeleteOnTermination: false }
+      PropagateTagsToVolumeOnCreation: true
+      Tags: [{ Key: Name, Value: hyd-studio }, { Key: Project, Value: hyd-studio }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          exec > >(tee -a /var/log/hyd-launch.log) 2>&1
+          mkdir -p /etc/hyd && chmod 700 /etc/hyd
+          cat > /etc/hyd/launch.env <<'SETTINGS'
+          AWS_DEFAULT_REGION=${AWS::Region}
+          HYD_PUBLIC_IP=${Address}
+          HYD_BRANCH=${Branch}
+          HYD_REPOSITORY=${Repository}
+          HYD_S3_BUCKET=${Files}
+          HYD_BACKUP_BUCKET=${Backups}
+          HYD_OWNER_NAME="${OwnerName}"
+          HYD_OWNER_EMAIL=${OwnerEmail}
+          SETTINGS
+          report() {
+            python3 - "$1" "$2" <<'PY' | curl -sS --retry 5 -X PUT -H "Content-Type:" --data-binary @- "${Ready}"
+          import json, sys
+          ok = sys.argv[1] == "ok"
+          print(json.dumps({"Status": "SUCCESS" if ok else "FAILURE", "UniqueId": "owner-link",
+                            "Data": sys.argv[2] if ok else "", "Reason": "Ready" if ok else sys.argv[2][-900:]}))
+          PY
+          }
+          # The fixed address is attached just after the server starts; wait so downloads are not cut off.
+          for _ in $(seq 60); do
+            token=$(curl -s -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 60" http://169.254.169.254/latest/api/token)
+            [ "$(curl -s -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/public-ipv4)" = "${Address}" ] && break
+            sleep 5
+          done
+          for _ in 1 2 3 4 5; do
+            git clone --branch "${Branch}" "${Repository}" /opt/hyd-studio && break
+            rm -rf /opt/hyd-studio; sleep 10
+          done
+          if /opt/hyd-studio/infra/aws/bootstrap.sh; then
+            report ok "$(cat /etc/hyd/owner-link)"
+          else
+            report failed "$(tail -n 15 /var/log/hyd-launch.log)"
+          fi
+
+  AddressAttachment:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt Address.AllocationId
+      InstanceId: !Ref Server
+
+  Ready:
+    Type: AWS::CloudFormation::WaitConditionHandle
+  Launched:
+    Type: AWS::CloudFormation::WaitCondition
+    DependsOn: AddressAttachment
+    Properties: { Handle: !Ref Ready, Timeout: "2700" }
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref MonthlyBudget, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref OwnerEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref OwnerEmail }]
+
+Conditions:
+  HasDomain: !Not [!Equals [!Ref Domain, ""]]
+
+Outputs:
+  OwnerSignUpLink:
+    Description: Open once within 7 days to choose the owner's password. Do not share it.
+    Value: !GetAtt Launched.Data
+  ServerAddress:
+    Description: Point the domain's A record here
+    Value: !Ref Address

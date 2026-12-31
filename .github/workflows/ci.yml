@@ -120,3 +120,45 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -f infra/docker/api.Dockerfile -t hyd-api:ci .
       - run: docker build -f infra/docker/web.Dockerfile -t hyd-web:ci .
+
+  # The production server is ARM: build there, start the real production stack and sign the first owner up.
+  production:
+    runs-on: ubuntu-24.04-arm
+    needs: [api, web]
+    timeout-minutes: 30
+    env:
+      HYD_ENV_FILE: /tmp/prod.env
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -x infra/aws/*.sh
+      - run: pip install -q cfn-lint && cfn-lint infra/aws/launch.yml
+      - name: Settings
+        run: |
+          cat > "$HYD_ENV_FILE" <<'ENV'
+          HYD_DOMAIN=localhost
+          HYD_CONTACT_EMAIL=ci@example.com
+          HYD_SECRET_KEY=ci-only-secret-key-not-used-anywhere-else-0000
+          POSTGRES_PASSWORD=ci-only-password
+          HYD_S3_BUCKET=unused
+          HYD_BACKUP_BUCKET=unused
+          ENV
+      - name: Set the server up from plain Ubuntu, as on AWS
+        run: |
+          sudo systemctl stop docker docker.socket containerd
+          sudo apt-get purge -y -q 'docker-*' 'containerd*' moby-\* > /dev/null
+          sudo infra/aws/server-setup.sh
+          sudo systemd-analyze verify hyd-backup.timer hyd-update.timer
+          /usr/bin/python3 -c 'import boto3'
+      - name: Build and start
+        run: sudo -E infra/aws/deploy.sh
+      - name: Sign up the first owner
+        run: |
+          compose="sudo -E docker compose -f infra/docker-compose.prod.yml --env-file $HYD_ENV_FILE"
+          export HYD_RELEASE="$(git rev-parse --short=12 HEAD)"
+          link="$($compose exec -T api hyd invite-admin --email owner@example.com --name Owner)"
+          json='Content-Type: application/json'
+          curl -kfsS -H "$json" -d "{\"token\":\"${link#*token=}\",\"new_password\":\"Synthetic-CI-Pass-42\"}" https://localhost/api/v1/auth/accept-invite
+          curl -kfsS -o /dev/null -H "$json" -d '{"email":"owner@example.com","password":"Synthetic-CI-Pass-42"}' https://localhost/api/v1/auth/login
+          sudo docker stats --no-stream
+      - if: failure()
+        run: sudo docker ps -a; sudo docker logs --tail 100 hyd-prod-api-1; sudo docker logs --tail 50 hyd-prod-caddy-1

@@ -57,8 +57,10 @@ class S3Storage:
         self.bucket = s.s3_bucket
         self.ttl = s.signed_url_seconds
         self.client = boto3.client(
-            "s3", endpoint_url=s.s3_endpoint_url, region_name=s.s3_region, aws_access_key_id=s.s3_access_key,
-            aws_secret_access_key=s.s3_secret_key, config=Config(signature_version="s3v4"),
+            "s3", endpoint_url=s.s3_endpoint_url, region_name=s.s3_region,
+            # Empty keys fall back to the server's own AWS role.
+            aws_access_key_id=s.s3_access_key or None, aws_secret_access_key=s.s3_secret_key or None,
+            config=Config(signature_version="s3v4"),
         )
 
     def put(self, key: str, data: bytes, content_type: str) -> None:

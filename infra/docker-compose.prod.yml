@@ -1,5 +1,5 @@
-# Production stack for one AWS Lightsail server: Caddy (HTTPS) -> web -> API, with PostgreSQL, Redis and the worker.
-# Files and backups go to private S3 buckets. Setup steps: docs/runbooks/aws-lightsail.md. Run it with infra/aws/deploy.sh.
+# Production stack for one AWS server: Caddy (HTTPS) -> web -> API, with PostgreSQL, Redis and the worker.
+# Files and backups go to private S3 buckets. Setup steps: docs/runbooks/aws.md. Run it with infra/aws/deploy.sh.
 name: hyd-prod
 
 x-logging: &logging
@@ -24,8 +24,9 @@ x-api: &api
     HYD_S3_REGION: ${HYD_S3_REGION:-ap-south-1}
     HYD_S3_BUCKET: ${HYD_S3_BUCKET:?set HYD_S3_BUCKET}
     HYD_BACKUP_BUCKET: ${HYD_BACKUP_BUCKET:?set HYD_BACKUP_BUCKET}
-    HYD_S3_ACCESS_KEY: ${HYD_S3_ACCESS_KEY:?set HYD_S3_ACCESS_KEY}
-    HYD_S3_SECRET_KEY: ${HYD_S3_SECRET_KEY:?set HYD_S3_SECRET_KEY}
+    # Empty on AWS: the server's own role gives short-lived access, so no key is stored anywhere.
+    HYD_S3_ACCESS_KEY: ${HYD_S3_ACCESS_KEY:-}
+    HYD_S3_SECRET_KEY: ${HYD_S3_SECRET_KEY:-}
     HYD_OCR_MODE: ${HYD_OCR_MODE:-off}
     HYD_TIMEZONE: ${HYD_TIMEZONE:-Asia/Kolkata}
     # Only the web container can reach the API, and Caddy replaces any forwarded address a visitor sends.
@@ -69,6 +70,8 @@ services:
 
   api:
     <<: *api
+    # The image's own check, asked every 2 seconds while starting, so an update interrupts people as briefly as possible.
+    healthcheck: &quick-start { start_period: 60s, start_interval: 2s }
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -88,6 +91,7 @@ services:
     build: { context: .., dockerfile: infra/docker/web.Dockerfile }
     environment:
       HYD_API_ORIGIN: http://api:8000
+    healthcheck: *quick-start
     depends_on: { api: { condition: service_healthy } }
     restart: unless-stopped
     logging: *logging
@@ -96,6 +100,7 @@ services:
     image: caddy:2-alpine
     environment:
       HYD_DOMAIN: ${HYD_DOMAIN}
+      HYD_CONTACT_EMAIL: ${HYD_CONTACT_EMAIL:?set HYD_CONTACT_EMAIL}
     ports: ["80:80", "443:443", "443:443/udp"]
     volumes:
       - ./aws/Caddyfile:/etc/caddy/Caddyfile:ro
