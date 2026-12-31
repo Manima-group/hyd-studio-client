@@ -23,7 +23,9 @@ jobs:
       - run: shellcheck scripts/dev_start.sh
       - run: python3 -m json.tool .devcontainer/devcontainer.json
       - name: Start it
-        run: scripts/dev_start.sh | sed 's/^Password.*/Password: (hidden)/'
+        run: |
+          set -o pipefail
+          scripts/dev_start.sh | sed 's/^Password.*/Password (hidden)/'
       - name: Sign in and see the sample projects
         run: |
           sign_in() {
