@@ -70,6 +70,8 @@ class AttendanceSession(Entity, Base):
     adjusted_start: Mapped[datetime | None] = ts()
     adjusted_end: Mapped[datetime | None] = ts()
     __table_args__ = (
+        Index("ix_attendance_sessions_user_started", "user_id", "started_at"),
+        Index("ix_attendance_sessions_project_started", "project_id", "started_at"),
         Index("uq_one_open_session_per_user", "user_id", unique=True, postgresql_where=sql_text("status = 'open'")),
     )
 
@@ -282,7 +284,11 @@ class ExpenseBill(Entity, Base):
     paid_amount: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"), nullable=False)
     reversal_reason: Mapped[str | None] = text()
     reversed_by: Mapped[uuid.UUID | None] = user_fk()
-    __table_args__ = (CheckConstraint("amount IS NULL OR amount > 0", name="amount_pos"),)
+    __table_args__ = (
+        CheckConstraint("amount IS NULL OR amount > 0", name="amount_pos"),
+        Index("ix_expense_bills_created_at", "created_at"),
+        Index("ix_expense_bills_po_id", "po_id"),
+    )
 
 
 class BillExtractionJob(Entity, Base):
@@ -347,6 +353,7 @@ class Invoice(Entity, Base):
     cancelled_by: Mapped[uuid.UUID | None] = user_fk()
     cancel_reason: Mapped[str | None] = text()
     __table_args__ = (
+        Index("ix_invoices_created_at", "created_at"),
         CheckConstraint("net >= 0 AND tax >= 0 AND total = net + tax", name="amounts"),
         CheckConstraint("paid >= 0 AND paid <= total", name="paid"),
     )
@@ -385,6 +392,7 @@ class Payment(Entity, Base):
     original_payment_id: Mapped[uuid.UUID | None] = fk("payments.id", index=False)
     duplicate_warning: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     __table_args__ = (
+        Index("ix_payments_created_at", "created_at"),
         CheckConstraint("amount > 0", name="amount_pos"),
         CheckConstraint("method in ('cash','upi','bank_transfer','cheque','other')", name="method"),
     )

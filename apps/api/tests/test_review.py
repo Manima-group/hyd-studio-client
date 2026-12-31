@@ -172,9 +172,9 @@ def test_site_request_goes_to_the_administrator_who_checks_the_need(make_user, p
     assert not {first["id"], mine["id"]} & (waiting(manager) | waiting(proc) | waiting(supervisor))
     note = next(n for n in ok(owner.get("/notifications"))["items"] if n["kind"] == "material_request.created")
     assert "Fevicol drum 10 drum" in note["body"]
-    flags = {m["id"]: m["can_approve"] for m in ok(owner.get("/material-requests"))}
+    flags = {m["id"]: m["can_approve"] for m in ok(owner.get("/material-requests?limit=200"))["items"]}
     assert flags[first["id"]] and flags[mine["id"]]
-    assert not any(m["can_approve"] for m in ok(manager.get("/material-requests")))
+    assert not any(m["can_approve"] for m in ok(manager.get("/material-requests?limit=200"))["items"])
 
     sheet = ok(owner.get(f"/review/material_request/{mine['id']}"))
     assert "requested_before" in sheet["warnings"] and "Wardrobes" in str(sheet["notes"])

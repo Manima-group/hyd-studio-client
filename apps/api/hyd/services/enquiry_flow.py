@@ -10,10 +10,11 @@ import uuid
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from hyd.config import get_settings
+from hyd.core.bulk import counts, group, load, names_of, once
 from hyd.core.common import notify, users_with_permission
 from hyd.core.deps import Principal, audit
 from hyd.core.serialize import dump
@@ -48,11 +49,6 @@ def day_bounds(day: date | None = None) -> tuple[datetime, datetime]:
 
 def when_text(at: datetime) -> str:
     return at.astimezone(local_tz()).strftime("%d %b, %I:%M %p")
-
-
-def _name(db: Session, user_id: uuid.UUID | None) -> str | None:
-    user = db.get(User, user_id) if user_id else None
-    return user.display_name if user else None
 
 
 def visit_client(db: Session, v: SiteVisit) -> Client | None:
@@ -122,7 +118,8 @@ def approvers(db: Session, v: SiteVisit) -> set[uuid.UUID]:
 
     Only if the office has no such person does it go to an enquiry or project manager, and then never to the visitor."""
     def active(perm: str) -> set[uuid.UUID]:
-        return {u for u in users_with_permission(db, perm, v.project_id) if db.get(User, u).is_active}
+        working = once(db, "active_users", lambda: set(db.scalars(select(User.id).where(User.is_active.is_(True)))))
+        return working & set(users_with_permission(db, perm, v.project_id))
 
     return active("visits.approve") or active("crm.manage" if v.enquiry_id else "projects.manage") - {v.assigned_user_id}
 
@@ -131,32 +128,52 @@ def may_approve(db: Session, user_id: uuid.UUID, v: SiteVisit) -> bool:
     return v.status == "submitted" and user_id in approvers(db, v)
 
 
-def visit_counts(db: Session, v: SiteVisit) -> tuple[int, int]:
-    photos = db.scalar(select(func.count()).select_from(MediaAsset).where(
-        MediaAsset.site_visit_id == v.id, MediaAsset.status == "active"))
-    rooms = db.scalar(select(func.count()).select_from(SiteVisitMeasurement).where(SiteVisitMeasurement.visit_id == v.id))
-    return photos, rooms
+def visit_counts(db: Session, visits: list[SiteVisit]) -> dict[uuid.UUID, tuple[int, int]]:
+    """Photos and measured rooms of each visit."""
+    ids = [v.id for v in visits]
+    photos = counts(db, MediaAsset.site_visit_id, ids, MediaAsset.status == "active")
+    rooms = counts(db, SiteVisitMeasurement.visit_id, ids)
+    return {i: (photos.get(i, 0), rooms.get(i, 0)) for i in ids}
+
+
+def visits_out(db: Session, visits: list[SiteVisit], *, detail: bool = False) -> list[dict]:
+    if not visits:
+        return []
+    enquiries = load(db, Enquiry, (v.enquiry_id for v in visits))
+    projects = load(db, Project, (v.project_id for v in visits))
+    clients = load(db, Client, (x.client_id for x in (*enquiries.values(), *projects.values())))
+    names = names_of(db, (x for v in visits for x in (v.assigned_user_id, v.reviewed_by)))
+    counted, now = visit_counts(db, visits), utcnow()
+    out = []
+    for v in visits:
+        e = enquiries.get(v.enquiry_id)
+        site = e or projects[v.project_id]
+        client = clients[site.client_id]
+        photos, rooms = counted[v.id]
+        out.append(dump(v, directions_url=directions_url(site, v.address),
+                        client_name=client.name, client_phone=client.phone, assignee_name=names.get(v.assigned_user_id),
+                        reviewer_name=names.get(v.reviewed_by),
+                        requirements=e.requirements if e else None, enquiry_status=e.status if e else None,
+                        photo_count=photos, measurement_count=rooms,
+                        overdue=v.status == "scheduled" and v.scheduled_at < now))
+    if detail:
+        from hyd.routers.media import medias_out
+
+        ids = [v.id for v in visits]
+        rooms_of = group(db, SiteVisitMeasurement.visit_id, ids, SiteVisitMeasurement.created_at)
+        photos_of: dict[str, list] = {}
+        assets = db.scalars(select(MediaAsset).where(MediaAsset.site_visit_id.in_(ids), MediaAsset.status == "active")
+                            .order_by(MediaAsset.created_at)).all()
+        for photo in medias_out(db, assets):
+            photos_of.setdefault(photo["site_visit_id"], []).append(photo)
+        for v, o in zip(visits, out, strict=True):
+            o["measurements"] = [dump(m) for m in rooms_of[v.id]]
+            o["photos"] = photos_of.get(str(v.id), [])
+    return out
 
 
 def visit_out(db: Session, v: SiteVisit, *, detail: bool = False) -> dict:
-    client = visit_client(db, v)
-    e = db.get(Enquiry, v.enquiry_id) if v.enquiry_id else None
-    photos, rooms = visit_counts(db, v)
-    site = e or db.get(Project, v.project_id)
-    out = dump(v, directions_url=directions_url(site, v.address),
-               client_name=client.name, client_phone=client.phone, assignee_name=_name(db, v.assigned_user_id),
-               reviewer_name=_name(db, v.reviewed_by),
-               requirements=e.requirements if e else None, enquiry_status=e.status if e else None,
-               photo_count=photos, measurement_count=rooms,
-               overdue=v.status == "scheduled" and v.scheduled_at < utcnow())
-    if detail:
-        from hyd.routers.media import media_out
-
-        out["measurements"] = [dump(m) for m in db.scalars(select(SiteVisitMeasurement).where(
-            SiteVisitMeasurement.visit_id == v.id).order_by(SiteVisitMeasurement.created_at))]
-        out["photos"] = [media_out(db, m) for m in db.scalars(select(MediaAsset).where(
-            MediaAsset.site_visit_id == v.id, MediaAsset.status == "active").order_by(MediaAsset.created_at))]
-    return out
+    return visits_out(db, [v], detail=detail)[0]
 
 
 def visit_order():

@@ -10,7 +10,8 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from hyd.core.common import next_number, notify, setting, users_with_permission
+from hyd.core.bulk import group, load, names_of, read_memo
+from hyd.core.common import PageParams, next_number, notify, page_params, paginate, setting, users_with_permission
 from hyd.core.deps import (
     Principal,
     audit,
@@ -36,7 +37,6 @@ from hyd.models import (
     PurchaseOrder,
     PurchaseOrderLine,
     StockMovement,
-    User,
     Vendor,
     VendorRate,
 )
@@ -179,13 +179,22 @@ def _mr_summary(db: Session, mr: MaterialRequest) -> str:
     return ", ".join(f"{ln.description} {float(ln.approved_quantity or ln.quantity):g} {ln.unit}" for ln in lines)[:300]
 
 
+def mrs_out(db: Session, rows: list[MaterialRequest], p: Principal | None = None) -> list[dict]:
+    lines = group(db, MaterialRequestLine.request_id, (mr.id for mr in rows))
+    projects = load(db, Project, (mr.project_id for mr in rows))
+    names = names_of(db, (mr.requested_by for mr in rows))
+    out = []
+    for mr in rows:
+        can_approve = bool(p and mr.status in WAITING and p.has("materials.approve", mr.project_id)
+                           and p.id in request_approvers(db, mr))
+        project = projects[mr.project_id]
+        out.append(dump(mr, lines=[dump(ln) for ln in lines[mr.id]], can_approve=can_approve, project_code=project.code,
+                        project_title=project.title, requester_name=names[mr.requested_by]))
+    return out
+
+
 def mr_out(db: Session, mr: MaterialRequest, p: Principal | None = None) -> dict:
-    lines = [dump(ln) for ln in db.scalars(select(MaterialRequestLine).where(MaterialRequestLine.request_id == mr.id))]
-    project, requester = db.get(Project, mr.project_id), db.get(User, mr.requested_by)
-    can_approve = bool(p and mr.status in WAITING and p.has("materials.approve", mr.project_id)
-                       and p.id in request_approvers(db, mr))
-    return dump(mr, lines=lines, can_approve=can_approve, project_code=project.code, project_title=project.title,
-                requester_name=requester.display_name)
+    return mrs_out(db, [mr], p)[0]
 
 
 @router.get("/projects/{pid}/material-requests")
@@ -197,11 +206,13 @@ def list_mrs(pid: uuid.UUID, status: str | None = None, p: Principal = Depends(p
         stmt = stmt.where(MaterialRequest.requested_by == p.id)
     if status:
         stmt = stmt.where(MaterialRequest.status.in_(status.split(",")))
-    return [mr_out(db, m, p) for m in db.scalars(stmt)]
+    with read_memo(db):
+        return mrs_out(db, db.scalars(stmt).all(), p)
 
 
 @router.get("/material-requests")
-def mr_queue(status: str | None = None, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+def mr_queue(status: str | None = None, params: PageParams = Depends(page_params), p: Principal = Depends(principal),
+             db: Session = Depends(get_db)):
     p.require("materials.request", "materials.validate", "materials.approve", "procurement.manage")
     stmt = (select(MaterialRequest).where(visible_project_filter(db, p, MaterialRequest.project_id))
             .order_by(MaterialRequest.need_by.nulls_last(), MaterialRequest.created_at.desc()))
@@ -209,7 +220,8 @@ def mr_queue(status: str | None = None, p: Principal = Depends(principal), db: S
         stmt = stmt.where(MaterialRequest.requested_by == p.id)
     if status:
         stmt = stmt.where(MaterialRequest.status.in_(status.split(",")))
-    return [mr_out(db, m, p) for m in db.scalars(stmt.limit(300))]
+    with read_memo(db):
+        return paginate(db, stmt, params, bulk=lambda rows: mrs_out(db, rows, p))
 
 
 @router.post("/projects/{pid}/material-requests", status_code=201)
@@ -294,19 +306,26 @@ class POIn(BaseModel):
     lines: list[POLineIn] = Field(min_length=1)
 
 
+def pos_out(db: Session, rows: list[PurchaseOrder], p: Principal) -> list[dict]:
+    lines = group(db, PurchaseOrderLine.po_id, (po.id for po in rows))
+    vendors = load(db, Vendor, (po.vendor_id for po in rows))
+    out = []
+    for po in rows:
+        costs = p.has("costing.view", po.project_id) or p.has("procurement.manage", po.project_id)
+        out.append(dump(po, exclude=set() if costs else {"total"}, vendor_name=vendors[po.vendor_id].name,
+                        lines=[dump(ln, exclude=set() if costs else {"rate"}) for ln in lines[po.id]]))
+    return out
+
+
 def po_out(db: Session, po: PurchaseOrder, p: Principal) -> dict:
-    costs = p.has("costing.view", po.project_id) or p.has("procurement.manage", po.project_id)
-    lines = [dump(ln, exclude=set() if costs else {"rate"}) for ln in
-             db.scalars(select(PurchaseOrderLine).where(PurchaseOrderLine.po_id == po.id))]
-    v = db.get(Vendor, po.vendor_id)
-    return dump(po, exclude=set() if costs else {"total"}, lines=lines, vendor_name=v.name if v else None)
+    return pos_out(db, [po], p)[0]
 
 
 @router.get("/projects/{pid}/purchase-orders")
 def list_pos(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     ensure_project(db, p, pid, "procurement.manage", "materials.validate", "finance.view")
-    return [po_out(db, po, p) for po in db.scalars(select(PurchaseOrder).where(PurchaseOrder.project_id == pid)
-                                                    .order_by(PurchaseOrder.created_at.desc()))]
+    return pos_out(db, db.scalars(select(PurchaseOrder).where(PurchaseOrder.project_id == pid)
+                                  .order_by(PurchaseOrder.created_at.desc())).all(), p)
 
 
 @router.post("/projects/{pid}/purchase-orders", status_code=201)

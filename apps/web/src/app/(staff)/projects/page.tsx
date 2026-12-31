@@ -13,6 +13,8 @@ import { Num, Row, Table } from "@/components/ui/table";
 import { api, items, qs, type Page } from "@/lib/api";
 import { inr } from "@/lib/format";
 import { useUsers } from "@/lib/hooks";
+import { useDebounced } from "@/lib/hooks";
+import { usePaged } from "@/lib/paged";
 import { useI18n } from "@/lib/i18n";
 import { pendingIn, usePending } from "@/lib/pending";
 import { useSession } from "@/lib/session";
@@ -32,7 +34,8 @@ function NewProject({ onDone }: { onDone: (id: string) => void }) {
   const users = useUsers();
   const { run, busy, fieldErrors } = useAction();
   const [q, setQ] = useState("");
-  const clients = useLoad((s) => api.get<Page<{ id: string; name: string }>>(`/clients${qs({ q, limit: 20 })}`, s).then(items), [q]);
+  const search = useDebounced(q);
+  const clients = useLoad((s) => api.get<Page<{ id: string; name: string }>>(`/clients${qs({ q: search, limit: 20 })}`, s).then(items), [search]);
   const [f, setF] = useState({ title: "", client_id: "", manager_user_id: "", site_address: "", start_date: "", target_handover: "", manager_contact_phone: "" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async (e: FormEvent) => {
@@ -65,18 +68,17 @@ export default function Projects() {
   const { can } = useSession();
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
-  const [offset, setOffset] = useState(0);
   const [creating, setCreating] = useState(false);
   const money = can("finance.view");
-  const list = useLoad((s) => api.get<Page<Project>>(`/projects${qs({ status, q, limit: 50, offset })}`, s), [status, q, offset]);
+  const list = usePaged<Project>("/projects", { status, q });
   return (
     <>
       <PageHead title={t("projects.title")} />
       <TodoPanel />
       <Panel title={t("projects.title")} icon={Building2} actions={can("projects.manage") ? <Button onClick={() => setCreating(true)}>{t("projects.new")}</Button> : null}>
         <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_220px]">
-          <TextField label={t("common.search")} value={q} onChange={(e) => { setQ(e.target.value); setOffset(0); }} />
-          <SelectField label={t("common.status")} value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }} placeholder={t("common.all")}
+          <TextField label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
+          <SelectField label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
             options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} />
         </div>
         {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : !list.data ? <Loading /> :
@@ -96,7 +98,7 @@ export default function Projects() {
               ))}
             </Table>
           )}
-        <Pager page={list.data} onChange={setOffset} />
+        <Pager page={list.data} onChange={list.setOffset} />
       </Panel>
       <Modal open={creating} onClose={() => setCreating(false)} title={t("projects.new")} wide>
         <NewProject onDone={(id) => router.push(`/projects/${id}`)} />

@@ -9,7 +9,7 @@ import {
 
 import { useSetPageTitle } from "@/components/page-title";
 import { useToast } from "@/components/toast";
-import { ApiError } from "@/lib/api";
+import { ApiError, type Page } from "@/lib/api";
 import { errorText, useI18n } from "@/lib/i18n";
 import { usePending } from "@/lib/pending";
 
@@ -99,6 +99,20 @@ export function Progress({ value, label }: { value: number | string; label: stri
 
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="rounded-lg bg-[#f6f6f1] px-3 py-4 text-center text-xs text-muted">{children}</p>;
+}
+
+/** Under a list: which rows these are, and the way to the others. Nothing when they all fit on one page. */
+export function Pager({ page, onChange }: { page?: Pick<Page<unknown>, "total" | "limit" | "offset">; onChange: (offset: number) => void }) {
+  const { t } = useI18n();
+  if (!page || (page.total <= page.limit && page.offset === 0)) return null;
+  const { total, limit, offset } = page;
+  return (
+    <nav aria-label={t("common.pages")} className="no-print mt-3 flex flex-wrap items-center gap-2">
+      <Button variant="secondary" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>{t("common.previous")}</Button>
+      <span className="muted" role="status">{t("common.showing", { from: Math.min(offset + 1, total), to: Math.min(offset + limit, total), total })}</span>
+      <Button variant="secondary" disabled={offset + limit >= total} onClick={() => onChange(offset + limit)}>{t("common.next")}</Button>
+    </nav>
+  );
 }
 
 export function Loading() {
@@ -241,20 +255,6 @@ export function Tabs({ tabs, active, onChange }: { tabs: { id: string; label: st
           {tab.label}<Count n={tab.count} className="ml-1.5" />
         </button>
       ))}
-    </div>
-  );
-}
-
-/** Moves through a long list a page at a time. Nothing is shown when everything fits on one page. */
-export function Pager({ page, onChange }: { page: { total: number; limit: number; offset: number } | null | undefined; onChange: (offset: number) => void }) {
-  const { t } = useI18n();
-  if (!page || page.total <= page.limit) return null;
-  const { total, limit, offset } = page;
-  return (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
-      <Button variant="secondary" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>{t("common.previous")}</Button>
-      <span className="muted">{t("common.showing", { from: offset + 1, to: Math.min(offset + limit, total), total })}</span>
-      <Button variant="secondary" disabled={offset + limit >= total} onClick={() => onChange(offset + limit)}>{t("common.next")}</Button>
     </div>
   );
 }

@@ -242,12 +242,12 @@ def respond_feedback(fid: uuid.UUID, body: FeedbackReply, p: Principal = Depends
 
 @router.get("/projects/{pid}/client-uploads")
 def list_client_uploads(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    from hyd.routers.media import media_out
+    from hyd.routers.media import medias_out
 
     ensure_project(db, p, pid, *CLIENT_INBOX_PERMS, "design.manage")
     rows = db.scalars(select(MediaAsset).where(MediaAsset.project_id == pid, MediaAsset.uploaded_by_grant.is_not(None))
                       .order_by(MediaAsset.created_at.desc()))
-    return [media_out(db, m) for m in rows]
+    return medias_out(db, rows.all())
 
 
 @router.get("/projects/{pid}/decision-requests")

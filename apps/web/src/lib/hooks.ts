@@ -4,6 +4,16 @@ import { useEffect, useState } from "react";
 
 import { api, items, type Page } from "@/lib/api";
 
+/** The value once it has stopped changing, so that a search does not ask the server for every letter. */
+export function useDebounced<T>(value: T, ms = 250): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const id = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(id);
+  }, [value, ms]);
+  return settled;
+}
+
 export type UserLite = { id: string; display_name: string; trade?: string | null };
 
 let usersCache: Promise<UserLite[]> | null = null;

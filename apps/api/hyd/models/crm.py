@@ -1,4 +1,4 @@
-from sqlalchemy import Float
+from sqlalchemy import Float, Index
 
 from hyd.db import Base, Entity
 from hyd.models._types import (
@@ -14,6 +14,7 @@ from hyd.models._types import (
     status_col,
     string,
     text,
+    trgm,
     ts,
     user_fk,
     uuid,
@@ -31,6 +32,11 @@ class Client(Entity, Base):
     preferred_language: Mapped[str | None] = string(5)
     notes: Mapped[str | None] = text()
     created_by: Mapped[uuid.UUID | None] = user_fk()
+    __table_args__ = (
+        trgm("ix_clients_name_trgm", "name"),
+        trgm("ix_clients_phone_trgm", "phone"),
+        trgm("ix_clients_email_trgm", "email"),
+    )
 
 
 class Property(Entity, Base):
@@ -59,6 +65,11 @@ class Enquiry(SiteLocated, Entity, Base):
     next_followup_at: Mapped[datetime | None] = ts()
     closed_reason: Mapped[str | None] = text()
     converted_project_id: Mapped[uuid.UUID | None] = fk("projects.id")
+    __table_args__ = (
+        Index("ix_enquiries_created_at", "created_at"),
+        Index("ix_enquiries_next_followup_at", "next_followup_at"),
+        trgm("ix_enquiries_requirements_trgm", "requirements"),
+    )
 
 
 class CommunicationLog(Entity, Base):
@@ -100,6 +111,9 @@ class SiteVisit(Entity, Base):
     closed_at: Mapped[datetime | None] = ts()
     outcome: Mapped[str | None] = text()  # visit summary, or the reason it was declined or cancelled
     created_by: Mapped[uuid.UUID | None] = user_fk()
+    __table_args__ = (
+        Index("ix_site_visits_scheduled_at", "scheduled_at"),
+    )
 
 
 class SiteVisitMeasurement(Entity, Base):

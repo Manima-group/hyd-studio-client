@@ -8,10 +8,11 @@ import {
   Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Pager, Panel, SelectField, StatusTag, Tabs, TextArea, TextField, useAction, useLoad,
 } from "@/components/ui";
 import { Row, Table } from "@/components/ui/table";
-import { api, items, qs, type Page } from "@/lib/api";
+import { api, items, type Page } from "@/lib/api";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { clearUsersCache } from "@/lib/hooks";
 import { LOCALES, useI18n } from "@/lib/i18n";
+import { usePaged } from "@/lib/paged";
 
 type User = {
   id: string; email: string; display_name: string; phone: string | null; trade: string | null; locale: string; is_active: boolean; roles: string[];
@@ -110,9 +111,8 @@ function Users({ roles, perms }: { roles: Role[]; perms: Perm[] }) {
   const { t, locale } = useI18n();
   const { run } = useAction();
   const [q, setQ] = useState("");
-  const [offset, setOffset] = useState(0);
   const [round, setRound] = useState(0);
-  const list = useLoad((s) => api.get<Page<User>>(`/users${qs({ q, limit: 50, offset })}`, s), [q, offset]);
+  const list = usePaged<User>("/users", { q });
   const [dialog, setDialog] = useState<{ kind: "edit" | "overrides" | "link"; user?: User; token?: string; path?: string } | null>(null);
   const done = (token?: string) => {
     clearUsersCache();
@@ -124,7 +124,7 @@ function Users({ roles, perms }: { roles: Role[]; perms: Perm[] }) {
   return (
     <>
       <Panel title={t("nav.people")} icon={ShieldCheck} sub={t("people.intro")} actions={<a className="btn-primary" href="#invite">{t("people.invite")}</a>}>
-        <TextField className="mb-3" label={t("common.search")} value={q} onChange={(e) => { setQ(e.target.value); setOffset(0); }} />
+        <TextField className="mb-3" label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
         {list.error ? <ErrorNote error={list.error} /> : !list.data ? <Loading /> : list.data.items.length === 0 ? <Empty>{t("people.none")}</Empty> : (
           <Table label={t("nav.people")} head={[t("common.name"), t("people.roles"), t("common.status"), t("people.last_login"), ""]}>
             {list.data.items.map((u) => (
@@ -146,7 +146,7 @@ function Users({ roles, perms }: { roles: Role[]; perms: Perm[] }) {
             ))}
           </Table>
         )}
-        <Pager page={list.data} onChange={setOffset} />
+        <Pager page={list.data} onChange={list.setOffset} />
       </Panel>
       <div id="invite" className="scroll-mt-4"><Panel title={t("people.invite_member")} icon={Plus}><UserForm key={round} roles={roles} onDone={done} /></Panel></div>
       <Modal open={dialog !== null} onClose={() => setDialog(null)} wide title={dialog ? t(`people.dialog_${dialog.kind}`) : ""}>

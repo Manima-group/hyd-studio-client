@@ -113,7 +113,7 @@ def test_visit_shows_on_the_assigned_persons_day_in_priority_order(team):
     assert "site_visit.assigned" in _kinds(visitor)
     assert "visits" not in ok(visitor.get("/dashboard"))
     assert urgent["id"] in [x["id"] for x in ok(manager.get("/dashboard"))["visits"]["today"]]
-    assert {x["id"] for x in ok(visitor.get("/site-visits?status=open"))} == {normal["id"], urgent["id"], later["id"]}
+    assert {x["id"] for x in ok(visitor.get("/site-visits?status=open"))["items"]} == {normal["id"], urgent["id"], later["id"]}
 
 
 def test_nothing_is_recorded_until_the_client_agrees(team):
@@ -157,7 +157,7 @@ def test_only_the_assigned_person_and_managers_can_open_a_visit(team, make_user)
     for path in (f"/site-visits/{v['id']}", f"/media/{photo['id']}/file"):
         assert stranger.get(path).status_code == 404
         assert visitor.get(path).status_code == 200
-    assert stranger.get("/site-visits").json() == []
+    assert stranger.get("/site-visits").json()["items"] == []
     assert stranger.post("/site-visits", json={"enquiry_id": e["id"], "assigned_user_id": str(stranger.user.id),
                                                "scheduled_at": "2030-01-01T10:00:00Z"}).status_code == 403
     v2 = _schedule(manager, _enquiry(manager)["id"], visitor)
@@ -252,7 +252,7 @@ def test_an_administrator_approves_their_own_visit(make_user, db):
     e, v, _ = _visited(owner, owner)
     vid = v["id"]
     assert ok(owner.get(f"/site-visits/{vid}"))["can_approve"] is True
-    assert next(x for x in ok(owner.get("/site-visits?status=submitted")) if x["id"] == vid)["can_approve"] is True
+    assert next(x for x in ok(owner.get("/site-visits?status=submitted&limit=200"))["items"] if x["id"] == vid)["can_approve"] is True
     assert ok(owner.get(f"/enquiries/{e['id']}"))["site_visits"][0]["can_approve"] is True
     assert "site_visit.to_approve" in _kinds(owner)
     assert vid in [i["id"] for i in ok(owner.get("/approvals"))]
@@ -343,7 +343,7 @@ def test_database_matches_the_models(db):
     from hyd.db import Base
 
     diffs = compare_metadata(MigrationContext.configure(db.connection()), Base.metadata)
-    assert [d for d in diffs if "site_visit" in str(d)] == []
+    assert [d for d in diffs if "site_visit" in str(d) or "error_events" in str(d) or d[0] in ("add_index", "remove_index")] == []
 
 
 def test_enquiry_owner_defaults_to_the_creator(team, db):

@@ -16,6 +16,8 @@ import { ScheduleVisit, Steps, VisitLine, VisitReport, type Visit, type VisitDet
 import { api, items, qs, type Page } from "@/lib/api";
 import { fmtDateTime, inr } from "@/lib/format";
 import { useUsers } from "@/lib/hooks";
+import { useDebounced } from "@/lib/hooks";
+import { usePaged } from "@/lib/paged";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
@@ -44,7 +46,8 @@ function NewEnquiry({ onDone }: { onDone: (id: string) => void }) {
   const [clientId, setClientId] = useState("");
   const [added, setAdded] = useState(""); // the client saved by an earlier attempt, so that a retry does not add them twice
   const [q, setQ] = useState("");
-  const clients = useLoad((s) => api.get<Page<Client>>(`/clients${qs({ q, limit: 20 })}`, s).then(items), [q]);
+  const search = useDebounced(q);
+  const clients = useLoad((s) => api.get<Page<Client>>(`/clients${qs({ q: search, limit: 20 })}`, s).then(items), [search]);
   const blank = { name: "", phone: "", email: "", preferred_language: "en", source: "", requirements: "",
     budget_min: "", budget_max: "", next_followup_at: "", site_address: "", site_location: "" };
   const [f, setF] = useState(blank);
@@ -290,13 +293,12 @@ function EnquiriesPage() {
   const { t, locale } = useI18n();
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
-  const [offset, setOffset] = useState(0);
   const router = useRouter();
   const openId = useSearchParams().get("open"); // in the address, so a notification can lead straight to one enquiry
   const setOpen = (id: string | null) => router.replace(id ? `/enquiries?open=${id}` : "/enquiries", { scroll: false });
   const open = useLoad((s) => (openId ? api.get<EnquiryFull>(`/enquiries/${openId}`, s) : Promise.resolve(null)), [openId]);
   const current = open.data?.id === openId ? open.data : null;
-  const list = useLoad((s) => api.get<Page<Enquiry>>(`/enquiries${qs({ status, q, limit: 50, offset })}`, s), [status, q, offset]);
+  const list = usePaged<Enquiry>("/enquiries", { status, q });
   const due = useLoad((s) => api.get<Enquiry[]>("/followups/due", s).catch(() => []), []);
   const refresh = () => { list.reload(); due.reload(); };
   return (
@@ -312,14 +314,14 @@ function EnquiriesPage() {
       ) : null}
       <Panel title={t("enquiries.title")} icon={Users} sub={t("enquiries.intro")} actions={<a className="btn-primary" href="#new-enquiry">{t("enquiries.new")}</a>}>
         <div className="mb-1 grid gap-2 sm:grid-cols-[1fr_220px]">
-          <TextField label={t("common.search")} value={q} onChange={(e) => { setQ(e.target.value); setOffset(0); }} />
-          <SelectField label={t("common.status")} value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }} placeholder={t("common.all")}
+          <TextField label={t("common.search")} value={q} onChange={(e) => setQ(e.target.value)} />
+          <SelectField label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
             options={STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))} />
         </div>
         {list.error ? <ErrorNote error={list.error} onRetry={list.reload} /> : !list.data ? <Loading /> :
           list.data.items.length === 0 ? <Empty>{t("enquiries.none")}</Empty> :
             list.data.items.map((e) => <LeadRow key={e.id} e={e} onOpen={() => setOpen(e.id)} onChanged={refresh} />)}
-        <Pager page={list.data} onChange={setOffset} />
+        <Pager page={list.data} onChange={list.setOffset} />
       </Panel>
       <div id="new-enquiry" className="scroll-mt-4">
         <Panel title={t("enquiries.add")} icon={Plus}>

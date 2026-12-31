@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from hyd.core.common import next_number, notify, project_labels, users_with_permission
+from hyd.core.bulk import group
+from hyd.core.common import PageParams, next_number, notify, page_params, paginate, project_labels, users_with_permission
 from hyd.core.deps import (
     Principal,
     audit,
@@ -84,12 +85,9 @@ class InspectionIn(BaseModel):
 @router.get("/projects/{pid}/inspections")
 def list_inspections(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     ensure_project(db, p, pid, "quality.manage", "quality.verify", "projects.view")
-    out = []
-    for i in db.scalars(select(Inspection).where(Inspection.project_id == pid).order_by(Inspection.created_at.desc())):
-        items = [dump(x) for x in db.scalars(select(InspectionItem).where(InspectionItem.inspection_id == i.id)
-                                             .order_by(InspectionItem.created_at))]
-        out.append(dump(i, items=items))
-    return out
+    rows = db.scalars(select(Inspection).where(Inspection.project_id == pid).order_by(Inspection.created_at.desc())).all()
+    items = group(db, InspectionItem.inspection_id, (i.id for i in rows), InspectionItem.created_at)
+    return [dump(i, items=[dump(x) for x in items[i.id]]) for i in rows]
 
 
 @router.post("/projects/{pid}/inspections", status_code=201)
@@ -495,15 +493,19 @@ class TicketIn(BaseModel):
 
 
 @router.get("/service-tickets")
-def all_tickets(status: str | None = None, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+def all_tickets(status: str | None = None, params: PageParams = Depends(page_params), p: Principal = Depends(principal),
+                db: Session = Depends(get_db)):
     p.require("warranty.manage", "projects.view")
     stmt = select(ServiceTicket).where(visible_project_filter(db, p, ServiceTicket.project_id)) \
         .order_by(ServiceTicket.created_at.desc())
     if status:
         stmt = stmt.where(ServiceTicket.status == status)
-    tickets = db.scalars(stmt.limit(500)).all()
-    labels = project_labels(db, (t.project_id for t in tickets))
-    return [dump(t, **labels[t.project_id]) for t in tickets]
+
+    def labelled(tickets: list[ServiceTicket]) -> list[dict]:
+        labels = project_labels(db, (t.project_id for t in tickets))
+        return [dump(t, **labels[t.project_id]) for t in tickets]
+
+    return paginate(db, stmt, params, bulk=labelled)
 
 
 @router.get("/projects/{pid}/service-tickets")

@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bell, BookOpen, Building2, CalendarCheck, ClipboardCheck, FileBarChart, FileText, Footprints, LayoutDashboard, ListChecks, LogOut, MapPin,
+  Bell, BookOpen, Bug, Building2, CalendarCheck, ClipboardCheck, FileBarChart, FileText, Footprints, LayoutDashboard, ListChecks, LogOut, MapPin,
   Package, Receipt, Settings, ShieldCheck, Users, Wallet,
 } from "lucide-react";
 import Link from "next/link";
@@ -37,6 +37,7 @@ const NAV: NavItem[] = [
   { href: "/people", key: "nav.people", module: "people", icon: ShieldCheck },
   { href: "/settings", key: "nav.settings", module: "settings", icon: Settings },
   { href: "/audit", key: "nav.audit", module: "audit", icon: BookOpen },
+  { href: "/errors", key: "nav.errors", module: "audit", icon: Bug },
 ];
 
 const CREDIT = process.env.NEXT_PUBLIC_TECH_CREDIT ?? "Manima AI-Tech Solutions";

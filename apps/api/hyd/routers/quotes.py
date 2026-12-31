@@ -11,10 +11,20 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Header
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from hyd.core.common import idem_lookup, idem_store, next_number, notify, setting, users_with_permission
+from hyd.core.common import (
+    PageParams,
+    idem_lookup,
+    idem_store,
+    like,
+    next_number,
+    notify,
+    page_params,
+    setting,
+    users_with_permission,
+)
 from hyd.core.deps import (
     Principal,
     audit,
@@ -56,6 +66,7 @@ from hyd.services.lead_quotation import (
     buyer_of,
     follow_quotation,
     latest_visit,
+    latest_visits,
     open_quoting,
     site_label,
     visited_rooms,
@@ -274,30 +285,43 @@ def lead_details(eid: uuid.UUID, p: Principal = Depends(principal), db: Session 
 
 
 @router.get("/quotations")
-def all_quotations(p: Principal = Depends(principal), db: Session = Depends(get_db)):
+def all_quotations(q: str | None = None, status: str | None = None, params: PageParams = Depends(page_params),
+                   p: Principal = Depends(principal), db: Session = Depends(get_db)):
     """Every lead that has no quotation yet, those ready for one first, and the latest revision of every quotation
     this person may see."""
     p.require("quote.manage", "quote.issue")
-    leads = [{"enquiry_id": e.id, "client_name": c.name, "requirements": e.requirements, "site_address": e.site_address,
-              "status": e.status, "ready": e.status in TO_QUOTE,
-              "rooms": visit_counts(db, v)[1] if (v := latest_visit(db, e.id)) else 0,
-              "photos": visit_counts(db, v)[0] if v else 0}
-             for e, c in db.execute(select(Enquiry, Client).join(Client, Client.id == Enquiry.client_id)
-                                    .where(Enquiry.status.in_(OPEN))
-                                    .order_by(Enquiry.status.in_(TO_QUOTE).desc(), Enquiry.created_at.desc()))]
+    leads = []
+    if p.has("quote.manage"):
+        waiting = db.execute(select(Enquiry, Client).join(Client, Client.id == Enquiry.client_id)
+                             .where(Enquiry.status.in_(OPEN))
+                             .order_by(Enquiry.status.in_(TO_QUOTE).desc(), Enquiry.created_at.desc()).limit(300)).all()
+        visits = latest_visits(db, [e.id for e, _ in waiting])
+        counted = visit_counts(db, list(visits.values()))
+        for e, c in waiting:
+            photos, rooms = counted[visits[e.id].id] if e.id in visits else (0, 0)
+            leads.append({"enquiry_id": e.id, "client_name": c.name, "requirements": e.requirements,
+                          "site_address": e.site_address, "status": e.status, "ready": e.status in TO_QUOTE,
+                          "rooms": rooms, "photos": photos})
     newest = (select(func.max(QuotationVersion.revision)).where(QuotationVersion.quotation_id == Quotation.id)
               .correlate(Quotation).scalar_subquery())
-    rows = db.execute(select(QuotationVersion, Quotation, Project, Client)
-                      .join(Quotation, Quotation.id == QuotationVersion.quotation_id)
-                      .join(Project, Project.id == Quotation.project_id).join(Client, Client.id == Project.client_id)
-                      .where(QuotationVersion.revision == newest, visible_project_filter(db, p, Project.id))
-                      .order_by(QuotationVersion.updated_at.desc()).limit(300))
-    return jsonable({"leads": leads if p.has("quote.manage") else [], "quotations": [{
-        "id": v.id, "number": q.number, "title": q.title, "revision": v.revision, "status": v.status,
+    mine = visible_project_filter(db, p, Project.id)
+    stmt = (select(QuotationVersion, Quotation, Project, Client)
+            .join(Quotation, Quotation.id == QuotationVersion.quotation_id)
+            .join(Project, Project.id == Quotation.project_id).join(Client, Client.id == Project.client_id)
+            .where(QuotationVersion.revision == newest, mine))
+    if status:
+        stmt = stmt.where(QuotationVersion.status == status)
+    if q:
+        stmt = stmt.where(or_(*(c.ilike(like(q)) for c in (Quotation.number, Quotation.title, Client.name, Project.title))))
+    total = db.scalar(select(func.count()).select_from(stmt.with_only_columns(QuotationVersion.id).subquery()))
+    rows = db.execute(stmt.order_by(QuotationVersion.updated_at.desc(), QuotationVersion.id)
+                      .limit(params.limit).offset(params.offset))
+    return jsonable({"total": total, "limit": params.limit, "offset": params.offset, "leads": leads, "quotations": [{
+        "id": v.id, "number": quote.number, "title": quote.title, "revision": v.revision, "status": v.status,
         "total": (v.issued_snapshot or {}).get("totals", {}).get("total") or v.totals.get("total"),
         "issued_at": v.issued_at, "valid_until": v.valid_until, "client_name": c.name, "project_id": pr.id,
         "project_code": pr.code, "project_title": pr.title, "project_status": pr.status, "enquiry_id": pr.enquiry_id,
-    } for v, q, pr, c in rows]})
+    } for v, quote, pr, c in rows]})
 
 
 @router.get("/quotation-versions/{vid}")
@@ -790,7 +814,7 @@ def client_requests(db: Session, p: Principal, open_only: bool = True) -> list[d
             .join(Client, Client.id == Project.client_id)
             .where(QuotationResponse.action != "APPROVE",
                    visible_project_filter(db, p, QuotationResponse.project_id))
-            .order_by(QuotationResponse.created_at.desc()))
+            .order_by(QuotationResponse.created_at.desc()).limit(300))
     if open_only:
         stmt = stmt.where(QuotationResponse.handled_at.is_(None))
     return [dump(r, number=q.number, revision=v.revision, version_status=v.status, project_code=pr.code,

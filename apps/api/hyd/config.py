@@ -64,6 +64,11 @@ class Settings(BaseSettings):
 
     timezone: str = "Asia/Kolkata"
 
+    # Finding problems (docs/runbooks/debugging.md). "auto" writes JSON lines in staging and production.
+    log_format: Literal["auto", "json", "text"] = "auto"
+    slow_request_ms: int = 1000
+    release: str = ""  # shown next to each error, so that a trace can be read against the right version of the code
+
     def require_secret(self) -> str:
         if len(self.secret_key) < 32:
             raise RuntimeError("HYD_SECRET_KEY must be set to at least 32 random characters")

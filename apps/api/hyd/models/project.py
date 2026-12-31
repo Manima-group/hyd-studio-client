@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import Boolean, CheckConstraint, Date, Integer, Numeric, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, Index, Integer, Numeric, UniqueConstraint
 
 from hyd.db import Base, Entity
 from hyd.models._types import (
@@ -17,6 +17,7 @@ from hyd.models._types import (
     status_col,
     string,
     text,
+    trgm,
     ts,
     user_fk,
     uuid,
@@ -44,6 +45,11 @@ class Project(SiteLocated, Entity, Base):
     manager_contact_phone: Mapped[str | None] = string(30)
     notes: Mapped[str | None] = text()
     closed_reason: Mapped[str | None] = text()
+    __table_args__ = (
+        Index("ix_projects_created_at", "created_at"),
+        trgm("ix_projects_title_trgm", "title"),
+        trgm("ix_projects_code_trgm", "code"),
+    )
 
 
 class Room(Entity, Base):

@@ -7,11 +7,14 @@ import { useState } from "react";
 import { ActionButton, ACTIONS_ROW, clean, useForm } from "@/components/project/common";
 import { METHODS } from "@/components/project/finance";
 import { ViewButton } from "@/components/review-sheet";
-import { Button, Check, Empty, ErrorNote, Loading, Metric, Metrics, PageHead, Pager, Panel, SelectField, StatusTag, TextField, useAction, useLoad } from "@/components/ui";
+import {
+  Button, Check, Empty, ErrorNote, Loading, Metric, Metrics, PageHead, Pager, Panel, SelectField, StatusTag, TextField, useAction, useLoad,
+} from "@/components/ui";
 import { Num, Row, Table } from "@/components/ui/table";
-import { api, newIdempotencyKey, qs, type Page } from "@/lib/api";
+import { api, newIdempotencyKey, type Page } from "@/lib/api";
 import { fmtDate, inr, todayISO } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { usePaged } from "@/lib/paged";
 import { resolveLink } from "@/lib/links";
 import { useSession } from "@/lib/session";
 
@@ -50,12 +53,10 @@ export default function FinancePage() {
   const { t, locale } = useI18n();
   const { can } = useSession();
   const [overdue, setOverdue] = useState(false);
-  const [offset, setOffset] = useState(0);
-  const [payOffset, setPayOffset] = useState(0);
   const totals = useLoad((s) => api.get<Totals>("/finance/overview", s), []);
-  const invoices = useLoad((s) => api.get<Page<Inv>>(`/invoices${qs({ overdue: overdue || undefined, limit: 50, offset })}`, s), [overdue, offset]);
+  const invoices = usePaged<Inv>("/invoices", { overdue: overdue || undefined });
   const open = useLoad((s) => (can("payments.record") ? api.get<Page<Inv>>("/invoices?status=issued,partially_paid&limit=100", s) : Promise.resolve(null)), [can]);
-  const payments = useLoad((s) => api.get<Page<Pay>>(`/payments${qs({ limit: 50, offset: payOffset })}`, s), [payOffset]);
+  const payments = usePaged<Pay>("/payments");
   const done = () => { totals.reload(); invoices.reload(); open.reload(); payments.reload(); };
   const f = totals.data;
   return (
@@ -67,7 +68,7 @@ export default function FinancePage() {
         <Metric label={t("finance.outstanding")} value={inr(f.outstanding)} hint={t("finance.outstanding_hint")} />
         <Metric label={t("finance.vendor_payments")} value={inr(f.vendor_paid)} hint={t("finance.approved_to_pay", { amount: inr(f.vendor_to_pay) })} />
       </Metrics> : totals.error ? <ErrorNote error={totals.error} onRetry={totals.reload} /> : <Loading />}
-      <Panel title={t("finance.invoices")} icon={FileText} actions={<Check label={t("finance.overdue_only")} checked={overdue} onChange={(e) => { setOverdue(e.target.checked); setOffset(0); }} />}>
+      <Panel title={t("finance.invoices")} icon={FileText} actions={<Check label={t("finance.overdue_only")} checked={overdue} onChange={(e) => setOverdue(e.target.checked)} />}>
         {invoices.error ? <ErrorNote error={invoices.error} /> : !invoices.data ? <Loading /> : invoices.data.items.length === 0 ? <Empty>{t("finance.no_invoices")}</Empty> : (
           <Table label={t("finance.invoices")} head={[t("finance.invoice"), t("reports.project"), t("common.due_date"), { label: t("common.amount"), num: true }, { label: t("finance.received"), num: true }, t("common.status")]}>
             {invoices.data.items.map((i) => (
@@ -80,7 +81,7 @@ export default function FinancePage() {
             ))}
           </Table>
         )}
-        <Pager page={invoices.data} onChange={setOffset} />
+        <Pager page={invoices.data} onChange={invoices.setOffset} />
       </Panel>
       <Panel title={t("portal.payments_received")} icon={Wallet}>
         {payments.error ? <ErrorNote error={payments.error} /> : !payments.data ? <Loading /> : payments.data.items.length === 0 ? <Empty>{t("finance.no_payments")}</Empty> : (
@@ -104,7 +105,7 @@ export default function FinancePage() {
             ))}
           </Table>
         )}
-        <Pager page={payments.data} onChange={setPayOffset} />
+        <Pager page={payments.data} onChange={payments.setOffset} />
       </Panel>
       {can("payments.record") ? <Panel title={t("finance.record_received")} icon={Plus}>
         {open.data ? <RecordPayment invoices={open.data.items} onDone={done} /> : <Loading />}

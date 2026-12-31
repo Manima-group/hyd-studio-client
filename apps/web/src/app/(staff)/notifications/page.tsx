@@ -3,10 +3,11 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
-import { Button, Empty, ErrorNote, Line, Loading, PageHead, Panel, useAction, useLoad } from "@/components/ui";
+import { Button, Empty, ErrorNote, Line, Loading, PageHead, Pager, Panel, useAction } from "@/components/ui";
 import { api, type Page } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { usePaged } from "@/lib/paged";
 import { resolveLink } from "@/lib/links";
 
 type N = { id: string; kind: string; title: string; body: string | null; link: string | null; project_id: string | null; read_at: string | null; created_at: string };
@@ -14,7 +15,7 @@ type N = { id: string; kind: string; title: string; body: string | null; link: s
 export default function Notifications() {
   const { t, locale } = useI18n();
   const { run, busy } = useAction();
-  const res = useLoad((s) => api.get<Page<N> & { unread: number }>("/notifications?limit=100", s), []);
+  const res = usePaged<N, Page<N> & { unread: number }>("/notifications");
   return (
     <>
       <PageHead title={t("notifications.title")} actions={res.data?.unread ? <Button variant="secondary" busy={busy}
@@ -30,6 +31,7 @@ export default function Notifications() {
                   <ChevronRight size={16} aria-hidden /></span>} />
             </Link>
           ))}
+        <Pager page={res.data} onChange={res.setOffset} />
       </Panel>
     </>
   );

@@ -13,10 +13,11 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, false, func, or_, select, true
 from sqlalchemy.orm import Session
 
 from hyd.config import get_settings
+from hyd.core.bulk import once, read_memo
 from hyd.core.common import project_labels
 from hyd.core.deps import Principal, audit, member_project_ids, principal, visible_project_filter
 from hyd.core.errors import NotFound, Validation
@@ -57,7 +58,7 @@ from hyd.models import (
 from hyd.routers.admin import org_dict
 from hyd.routers.finance import finance_summary
 from hyd.routers.quotes import client_requests
-from hyd.services.enquiry_flow import PRIORITY_RANK, TODO_VISIT, approvers, day_bounds, visit_client, visit_order, visit_out
+from hyd.services.enquiry_flow import PRIORITY_RANK, TODO_VISIT, approvers, day_bounds, visit_order, visits_out
 from hyd.services.lead_quotation import TO_QUOTE
 from hyd.services.material_requests import WAITING, request_approvers
 from hyd.services.overview import finance_totals, recent_activity, site_totals, verified_progress
@@ -76,10 +77,26 @@ def _today_bounds() -> tuple[datetime, datetime]:
 def _scoped_projects(db: Session, p: Principal, perm: str | None = None) -> list[uuid.UUID]:
     """Visible projects where the principal holds ``perm`` (globally or by project grant)."""
     if p.has("projects.all"):
-        ids = list(db.scalars(select(Project.id)))
+        ids = once(db, "project_ids", lambda: list(db.scalars(select(Project.id))))
     else:
         ids = list(member_project_ids(db, p))
     return [i for i in ids if perm is None or p.has(perm, i)]
+
+
+def _in_scope(db: Session, p: Principal, perm: str | None, column):
+    """``column in (_scoped_projects)``, without listing every project for people who see them all. None: no project."""
+    if p.has("projects.all") and not p.project_denies and (perm is None or perm in p.permissions):
+        return true()
+    ids = _scoped_projects(db, p, perm)
+    return column.in_(ids) if ids else None
+
+
+def scope(db: Session, p: Principal, perm: str) -> Callable:
+    """``_in_scope`` for one permission, to hand to totals that read several tables."""
+    def within(column):
+        found = _in_scope(db, p, perm, column)
+        return false() if found is None else found
+    return within
 
 
 # ---------------------------------------------------------------- dashboard
@@ -89,8 +106,8 @@ def _todo_today(db: Session, p: Principal) -> dict:
     today = day_bounds()[0].date()
     mine = select(SiteVisit).where(SiteVisit.assigned_user_id == p.id, SiteVisit.status.in_(TODO_VISIT))
     todo = []
-    for v in db.scalars(mine.where(or_(SiteVisit.scheduled_at < end, SiteVisit.status == "in_progress"))):
-        out = visit_out(db, v)
+    due_visits = db.scalars(mine.where(or_(SiteVisit.scheduled_at < end, SiteVisit.status == "in_progress"))).all()
+    for v, out in zip(due_visits, visits_out(db, due_visits), strict=True):
         todo.append({"kind": "visit", "id": out["id"], "title": out["client_name"], "detail": out["address"],
                      "directions_url": out["directions_url"],
                      "at": v.scheduled_at, "due": None, "priority": v.priority, "status": v.status,
@@ -108,7 +125,7 @@ def _todo_today(db: Session, p: Principal) -> dict:
     todo.sort(key=lambda x: x.pop("_rank"))
     upcoming = db.scalars(mine.where(SiteVisit.status == "scheduled", SiteVisit.scheduled_at >= end,
                                      SiteVisit.scheduled_at < end + timedelta(days=7)).order_by(SiteVisit.scheduled_at))
-    return {"todo": todo, "upcoming_visits": [visit_out(db, v) for v in upcoming]}
+    return {"todo": todo, "upcoming_visits": visits_out(db, upcoming.all())}
 
 
 def _visits_overview(db: Session) -> dict:
@@ -123,31 +140,46 @@ def _visits_overview(db: Session) -> dict:
               .order_by(SiteVisit.closed_at.desc()).limit(1).correlate(Enquiry).scalar_subquery())
     visited = db.scalars(select(SiteVisit).join(Enquiry, Enquiry.id == SiteVisit.enquiry_id).where(
         Enquiry.status == "site_visit_completed", SiteVisit.id == latest).order_by(SiteVisit.closed_at.desc()).limit(20))
-    return {"today": [visit_out(db, v) for v in today], "to_decide": [visit_out(db, v) for v in visited]}
+    return {"today": visits_out(db, today.all()), "to_decide": visits_out(db, visited.all())}
+
+
+RUNNING = ("mobilizing", "active", "quality_inspection", "handover_ready")
+DASHBOARD_PROJECTS = 100
+
+
+def _projects_overview(db: Session, p: Principal, today: date) -> dict:
+    """Counts over every project, and the open ones to show: those due first. Handed over projects are on their own page."""
+    due = func.coalesce(Project.revised_handover, Project.target_handover)
+    late_tasks = (select(Task.project_id, func.count().label("n")).where(
+        Task.status != "verified", func.coalesce(Task.revised_due, Task.planned_due) < today)
+        .group_by(Task.project_id).subquery())
+    overdue = func.coalesce(late_tasks.c.n, 0)
+    delayed = func.coalesce(or_(and_(due < today, Project.status != "handed_over"), overdue > 0), false())
+    mine = and_(visible_project_filter(db, p, Project.id), Project.status.not_in(["archived", "cancelled", "quoting"]))
+    running, behind = db.execute(select(func.count().filter(Project.status.in_(RUNNING)), func.count().filter(delayed))
+                                 .select_from(Project).outerjoin(late_tasks, late_tasks.c.project_id == Project.id)
+                                 .where(mine)).one()
+    rows = db.execute(select(Project, Client.name, due, overdue, delayed)
+                      .join(Client, Client.id == Project.client_id)
+                      .outerjoin(late_tasks, late_tasks.c.project_id == Project.id)
+                      .where(mine, Project.status != "handed_over")
+                      .order_by(Project.target_handover.nulls_last(), Project.code).limit(DASHBOARD_PROJECTS)).all()
+    done = verified_progress(db, [row[0].id for row in rows])
+    return {"projects": [{"id": pr.id, "code": pr.code, "title": pr.title, "status": pr.status,
+                          "client_name": client, "progress": done.get(pr.id, 0), "handover": handover, "overdue_tasks": n,
+                          "delayed": late} for pr, client, handover, n, late in rows],
+            "metrics": {"active_projects": running, "delayed_projects": behind}}
 
 
 @router.get("/dashboard")
 def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    with read_memo(db):
+        return _dashboard(db, p)
+
+
+def _dashboard(db: Session, p: Principal) -> dict:
     today = date.today()
-    vis = visible_project_filter(db, p, Project.id)
-    projects = db.scalars(select(Project).where(vis, Project.status.not_in(["archived", "cancelled", "quoting"]))
-                          .order_by(Project.target_handover.nulls_last())).all()
-    clients = dict(db.execute(select(Project.id, Client.name).join(Client, Client.id == Project.client_id)
-                              .where(Project.id.in_([x.id for x in projects]))).tuples().all())
-    done = verified_progress(db, [x.id for x in projects])
-    rows = []
-    for pr in projects:
-        due = pr.revised_handover or pr.target_handover
-        overdue_tasks = db.scalar(select(func.count()).select_from(Task).where(
-            Task.project_id == pr.id, Task.status != "verified",
-            func.coalesce(Task.revised_due, Task.planned_due) < today))
-        rows.append({"id": pr.id, "code": pr.code, "title": pr.title, "status": pr.status,
-                     "client_name": clients[pr.id], "progress": done.get(pr.id, 0), "handover": due,
-                     "overdue_tasks": overdue_tasks,
-                     "delayed": bool(due and due < today and pr.status not in ("handed_over",)) or overdue_tasks > 0})
-    out: dict = {"projects": rows, "metrics": {"active_projects": sum(1 for r in rows if r["status"] in (
-        "mobilizing", "active", "quality_inspection", "handover_ready")), "delayed_projects":
-        sum(1 for r in rows if r["delayed"])}}
+    out: dict = _projects_overview(db, p, today)
     if p.has("crm.manage"):
         out["metrics"]["open_enquiries"] = db.scalar(select(func.count()).select_from(Enquiry).where(
             Enquiry.status.not_in(["converted", "lost", "cancelled"])))
@@ -155,39 +187,37 @@ def dashboard(p: Principal = Depends(principal), db: Session = Depends(get_db)):
         out["metrics"]["followups_due"] = db.scalar(select(func.count()).select_from(Enquiry).where(
             Enquiry.status.not_in(["converted", "lost", "cancelled"]), Enquiry.next_followup_at < end))
         out["visits"] = _visits_overview(db)
-    fin_ids = _scoped_projects(db, p, "finance.view")
-    if fin_ids:
+    if _scoped_projects(db, p, "finance.view"):
         recv = db.execute(select(func.coalesce(func.sum(Invoice.total - Invoice.paid), 0),
                                  func.coalesce(func.sum(Invoice.total - Invoice.paid).filter(Invoice.due_date < today), 0))
-                          .where(Invoice.project_id.in_(fin_ids),
+                          .where(_in_scope(db, p, "finance.view", Invoice.project_id),
                                  Invoice.status.in_(["issued", "partially_paid"]))).one()
         month_start = today.replace(day=1)
         collected = db.scalar(select(func.coalesce(func.sum(Payment.amount), 0)).where(
-            Payment.project_id.in_(fin_ids), Payment.kind == "payment", Payment.status == "verified",
+            _in_scope(db, p, "finance.view", Payment.project_id), Payment.kind == "payment", Payment.status == "verified",
             Payment.paid_on >= month_start))
         pending = db.scalar(select(func.count()).select_from(Payment).where(
-            Payment.project_id.in_(fin_ids), Payment.status == "pending"))
+            _in_scope(db, p, "finance.view", Payment.project_id), Payment.status == "pending"))
         contract = db.scalar(select(func.coalesce(func.sum(Project.contract_value), 0)).where(
-            Project.id.in_(fin_ids), Project.status.not_in(["cancelled", "archived"])))
+            _in_scope(db, p, "finance.view", Project.id), Project.status.not_in(["cancelled", "archived"])))
         out["finance"] = {"outstanding": recv[0], "overdue": recv[1], "collected_this_month": collected,
-                          "payments_pending_verification": pending, "contract_value": contract, **finance_totals(db, fin_ids)}
-    att_ids = _scoped_projects(db, p, "attendance.review")
-    if att_ids:
+                          "payments_pending_verification": pending, "contract_value": contract,
+                          **finance_totals(db, scope(db, p, "finance.view"))}
+    if _scoped_projects(db, p, "attendance.review"):
         start, end = _today_bounds()
         out["attendance"] = {
             "checked_in_now": db.scalar(select(func.count()).select_from(AttendanceSession).where(
-                AttendanceSession.project_id.in_(att_ids), AttendanceSession.status == "open")),
+                _in_scope(db, p, "attendance.review", AttendanceSession.project_id), AttendanceSession.status == "open")),
             "sessions_today": db.scalar(select(func.count()).select_from(AttendanceSession).where(
-                AttendanceSession.project_id.in_(att_ids), AttendanceSession.started_at >= start,
+                _in_scope(db, p, "attendance.review", AttendanceSession.project_id), AttendanceSession.started_at >= start,
                 AttendanceSession.started_at < end)),
             "open_exceptions": db.scalar(select(func.count()).select_from(AttendanceException).where(
-                AttendanceException.project_id.in_(att_ids), AttendanceException.status == "open")),
+                _in_scope(db, p, "attendance.review", AttendanceException.project_id), AttendanceException.status == "open")),
         }
     if _scoped_projects(db, p, "quote.manage") or _scoped_projects(db, p, "quote.issue"):
         out["quotation_requests"] = client_requests(db, p)
-    site_ids = _scoped_projects(db, p, "materials.request")
-    if site_ids:
-        out["site"] = site_totals(db, site_ids)
+    if _scoped_projects(db, p, "materials.request"):
+        out["site"] = site_totals(db, scope(db, p, "materials.request"))
     out["activity"] = recent_activity(db, p)
     out["my"] = {
         "tasks_open": db.scalar(select(func.count()).select_from(Task).where(
@@ -285,10 +315,11 @@ QUEUES = [
 ]
 
 
-def _visit_item(db: Session, v: SiteVisit) -> dict:
-    return {"kind": "site_visit", "id": str(v.id), "project_id": str(v.project_id) if v.project_id else None,
-            "title": f"{visit_client(db, v).name} · {db.get(User, v.assigned_user_id).display_name}",
-            "link": f"/visits/{v.id}", "since": v.submitted_at, "status": v.status, "amount": None}
+def _visit_items(db: Session, visits: list[SiteVisit]) -> list[dict]:
+    return [{"kind": "site_visit", "id": v["id"], "project_id": v["project_id"],
+             "title": f"{v['client_name']} · {v['assignee_name']}",
+             "link": f"/visits/{v['id']}", "since": row.submitted_at, "status": row.status, "amount": None}
+            for row, v in zip(visits, visits_out(db, visits), strict=True)]
 
 
 def _submitted_visits(db: Session) -> list[SiteVisit]:
@@ -299,14 +330,13 @@ def approvals_queue(db: Session, p: Principal) -> list[dict]:
     """What waits for this person's decision."""
     items: list[dict] = []
     for q in QUEUES:
-        ids = _scoped_projects(db, p, q.perm)
-        if ids:
-            rows = db.scalars(select(q.model).where(q.model.project_id.in_(ids), q.waiting)
-                              .order_by(q.model.created_at).limit(200))
+        scope = _in_scope(db, p, q.perm, q.model.project_id)
+        if scope is not None:
+            rows = db.scalars(select(q.model).where(scope, q.waiting).order_by(q.model.created_at).limit(200))
             items += [q.item(o) for o in rows if (
                 p.id in q.deciders(db, o) if q.deciders else not any(getattr(o, c, None) == p.id for c in q.actors))]
     if p.has("visits.approve") or p.has("crm.manage") or p.has("projects.manage"):
-        items += [_visit_item(db, v) for v in _submitted_visits(db) if p.id in approvers(db, v)]
+        items += _visit_items(db, [v for v in _submitted_visits(db) if p.id in approvers(db, v)])
     items.sort(key=lambda x: x["since"])
     return items
 
@@ -314,14 +344,15 @@ def approvals_queue(db: Session, p: Principal) -> list[dict]:
 def sent_queue(db: Session, p: Principal) -> list[dict]:
     """What this person sent and is still waiting on."""
     items: list[dict] = []
-    ids = _scoped_projects(db, p)
     for q in QUEUES:
         sender = q.sender or (q.actors[0] if q.actors else None)
-        if ids and sender:
+        scope = _in_scope(db, p, None, q.model.project_id)
+        if scope is not None and sender:
             items += [q.item(o) for o in db.scalars(select(q.model).where(
-                q.model.project_id.in_(ids), q.waiting, getattr(q.model, sender) == p.id)
+                scope, q.waiting, getattr(q.model, sender) == p.id)
                 .order_by(q.model.created_at).limit(200))]
-    items += [_visit_item(db, v) for v in _submitted_visits(db) if v.assigned_user_id == p.id and p.id not in approvers(db, v)]
+    items += _visit_items(db, [v for v in _submitted_visits(db)
+                               if v.assigned_user_id == p.id and p.id not in approvers(db, v)])
     items.sort(key=lambda x: x["since"], reverse=True)
     return items
 
@@ -335,12 +366,14 @@ def _with_codes(db: Session, items: list[dict]) -> list[dict]:
 
 @router.get("/approvals")
 def approvals(p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    return _with_codes(db, approvals_queue(db, p))
+    with read_memo(db):
+        return _with_codes(db, approvals_queue(db, p))
 
 
 @router.get("/approvals/sent")
 def approvals_sent(p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    return _with_codes(db, sent_queue(db, p))
+    with read_memo(db):
+        return _with_codes(db, sent_queue(db, p))
 
 
 # ---------------------------------------------------------------- pending counts on the menu
@@ -393,7 +426,7 @@ def _own_leads(db: Session, p: Principal) -> list[dict]:
     visits = db.scalars(select(SiteVisit).where(SiteVisit.assigned_user_id == p.id, SiteVisit.status.in_(TODO_VISIT))
                         .order_by(SiteVisit.scheduled_at)).all()
     out = [{"kind": "site_visit", "title": v["client_name"], "link": f"/visits/{v['id']}"}
-           for v in (visit_out(db, x) for x in visits)]
+           for v in visits_out(db, visits)]
     if p.has("quote.manage"):  # the visit is approved, so the quotation is next
         out += [{"kind": "quotation_lead", "title": name, "link": f"/quotation-leads/{eid}"} for eid, name in db.execute(
             select(Enquiry.id, Client.name).join(Client, Client.id == Enquiry.client_id)
@@ -414,6 +447,11 @@ def pending(p: Principal = Depends(principal), db: Session = Depends(get_db)):
 
     ``act`` is "check" for a decision on somebody else's work and "do" for the person's own next step. ``id`` is the
     record that carries the mark on the screens, which for a task update is its task."""
+    with read_memo(db):
+        return _pending(db, p)
+
+
+def _pending(db: Session, p: Principal) -> dict:
     queue = approvals_queue(db, p)
     items = ([{k: i[k] for k in ("kind", "title", "link", "project_id")} | {"act": "check"} for i in queue]
              + [i | {"act": "do"} for i in _own_work(db, p) + _own_leads(db, p)])

@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, Time
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text, Time
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -40,12 +40,18 @@ def string(n: int = 200, nullable: bool = True, **kw):
     return mapped_column(String(n), nullable=nullable, **kw)
 
 
+def trgm(name: str, column: str) -> Index:
+    """Lets a search for any part of the text (ILIKE '%…%') use an index instead of reading the whole table."""
+    return Index(name, column, postgresql_using="gin", postgresql_ops={column: "gin_trgm_ops"})
+
+
 def ts(nullable: bool = True):
     return mapped_column(DateTime(timezone=True), nullable=nullable)
 
 
 __all__ = [
     "JSONType", "MONEY", "QTY", "RATE", "fk", "project_fk", "user_fk", "money", "status_col", "text", "string", "ts",
+    "trgm",
     "Mapped", "mapped_column", "uuid", "date", "datetime", "time", "Decimal", "Boolean", "Date", "Integer", "Numeric",
     "String", "Text", "Time", "UUID",
 ]

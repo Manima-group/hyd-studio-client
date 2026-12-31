@@ -1,14 +1,18 @@
-"""Totals across projects for the dashboard, finance and report screens. Each figure is one grouped query."""
+"""Totals across projects for the dashboard, finance and report screens. Each figure is one grouped query.
+
+``within`` limits a project column to the projects whose figures the person may see."""
 
 import uuid
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from hyd.core.common import project_labels, user_names
+from hyd.core.bulk import names_of
+from hyd.core.common import project_labels
 from hyd.core.deps import Principal
 from hyd.core.money import ZERO
 from hyd.core.workflow import weighted_progress
@@ -30,16 +34,16 @@ def verified_progress(db: Session, ids) -> dict[uuid.UUID, Decimal]:
     return {pid: weighted_progress(stages) for pid, stages in data.items()}
 
 
-def finance_totals(db: Session, ids) -> dict:
+def finance_totals(db: Session, within: Callable) -> dict:
     invoiced, paid = db.execute(select(func.coalesce(func.sum(Invoice.total), 0), func.coalesce(func.sum(Invoice.paid), 0))
-                                .where(Invoice.project_id.in_(ids), Invoice.status.in_(ISSUED))).one()
+                                .where(within(Invoice.project_id), Invoice.status.in_(ISSUED))).one()
     money_in = dict(db.execute(select(Payment.kind, func.sum(Payment.amount)).where(
-        Payment.project_id.in_(ids), Payment.status == "verified").group_by(Payment.kind)).tuples().all())
+        within(Payment.project_id), Payment.status == "verified").group_by(Payment.kind)).tuples().all())
     bills = {s: (n, total) for s, n, total in db.execute(
         select(ExpenseBill.status, func.count(), func.coalesce(func.sum(ExpenseBill.amount - ExpenseBill.paid_amount), 0))
-        .where(ExpenseBill.project_id.in_(ids), ExpenseBill.status.in_(BILLS_OPEN)).group_by(ExpenseBill.status))}
+        .where(within(ExpenseBill.project_id), ExpenseBill.status.in_(BILLS_OPEN)).group_by(ExpenseBill.status))}
     vendor_paid = db.scalar(select(func.coalesce(func.sum(VendorPayment.amount), 0)).where(
-        VendorPayment.project_id.in_(ids), VendorPayment.status == "recorded"))
+        within(VendorPayment.project_id), VendorPayment.status == "recorded"))
     return {
         "invoiced": invoiced, "received": money_in.get("payment", ZERO) - money_in.get("refund", ZERO),
         "outstanding": invoiced - paid, "vendor_paid": vendor_paid,
@@ -48,18 +52,18 @@ def finance_totals(db: Session, ids) -> dict:
     }
 
 
-def bills_by_stage(db: Session, ids) -> list[dict]:
+def bills_by_stage(db: Session, within: Callable) -> list[dict]:
     totals = dict(db.execute(select(ExpenseBill.status, func.sum(ExpenseBill.amount)).where(
-        ExpenseBill.project_id.in_(ids), ExpenseBill.status.in_(BILL_STAGES)).group_by(ExpenseBill.status)).tuples().all())
+        within(ExpenseBill.project_id), ExpenseBill.status.in_(BILL_STAGES)).group_by(ExpenseBill.status)).tuples().all())
     return [{"status": s, "amount": totals[s]} for s in BILL_STAGES if totals.get(s)]
 
 
-def site_totals(db: Session, ids) -> dict:
+def site_totals(db: Session, within: Callable) -> dict:
     return {
         "materials_on_the_way": db.scalar(select(func.count()).select_from(PurchaseOrder).where(
-            PurchaseOrder.project_id.in_(ids), PurchaseOrder.status.in_(["ordered", "partially_received"]))),
+            within(PurchaseOrder.project_id), PurchaseOrder.status.in_(["ordered", "partially_received"]))),
         "photos_shared_week": db.scalar(select(func.count()).select_from(Publication).where(
-            Publication.project_id.in_(ids), Publication.kind == "photo", Publication.status == "published",
+            within(Publication.project_id), Publication.kind == "photo", Publication.status == "published",
             Publication.published_at >= date.today() - timedelta(days=7))),
     }
 
@@ -70,7 +74,7 @@ def recent_activity(db: Session, p: Principal, limit: int = 6) -> list[dict]:
     if not p.has("admin.audit"):
         stmt = stmt.where(AuditEvent.actor_user_id == p.id)
     events = db.scalars(stmt.order_by(AuditEvent.id.desc()).limit(limit)).all()
-    names = user_names(db, (e.actor_user_id for e in events))
+    names = names_of(db, (e.actor_user_id for e in events))
     labels = project_labels(db, (e.project_id for e in events if e.project_id))
     return [{"id": e.id, "at": e.at, "action": e.action, "actor_name": names.get(e.actor_user_id),
              "by_client": e.actor_grant_id is not None, "project_id": e.project_id,

@@ -7,6 +7,7 @@ import { Button, Check, Modal, SelectField, TextArea, useAction } from "@/compon
 import type { Project } from "@/app/(staff)/projects/page";
 import { api, uploadWithProgress } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { lighterPhoto } from "@/lib/photo";
 
 export type TabProps = { project: Project; reload: () => void };
 
@@ -112,7 +113,7 @@ export function MediaUploader({ projectId, kind = "photo", accept = "image/*,app
     const done: Media[] = [];
     for (const file of Array.from(files)) {
       const form = new FormData();
-      form.set("file", file);
+      form.set("file", kind === "photo" ? await lighterPhoto(file) : file);
       form.set("kind", kind);
       for (const [k, v] of Object.entries(extra ?? {})) if (v) form.set(k, v);
       const m = await run(() => uploadWithProgress<Media>(`/projects/${projectId}/media`, form, setPct));

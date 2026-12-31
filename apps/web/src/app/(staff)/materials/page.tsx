@@ -5,9 +5,12 @@ import { useState } from "react";
 
 import { clean, useForm } from "@/components/project/common";
 import { RequestMaterials, RequestsTable, type Material, type MR, type Vendor } from "@/components/project/materials";
-import { Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Pager, Panel, SelectField, TextField, useAction, useLoad } from "@/components/ui";
-import { api, items, qs, type Page } from "@/lib/api";
+import {
+  Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Pager, Panel, SelectField, TextField, useAction, useLoad,
+} from "@/components/ui";
+import { api, items } from "@/lib/api";
 import { inr, todayISO } from "@/lib/format";
+import { usePaged } from "@/lib/paged";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
@@ -74,8 +77,7 @@ export default function MaterialsPage() {
   const { can, canAny } = useSession();
   const { run, busy } = useAction();
   const [status, setStatus] = useState("");
-  const [offset, setOffset] = useState(0);
-  const mrs = useLoad((s) => api.get<MR[] | Page<MR>>(`/material-requests${qs({ status, limit: 50, offset })}`, s), [status, offset]);
+  const mrs = usePaged<MR>("/material-requests", { status });
   const materials = useLoad((s) => api.get<Material[]>("/materials", s), []);
   const vendors = useLoad((s) => api.get<VendorFull[]>("/vendors", s), []);
   const [dialog, setDialog] = useState<{ kind: "vendor" | "rates"; vendor?: VendorFull } | null>(null);
@@ -85,11 +87,11 @@ export default function MaterialsPage() {
     <>
       <PageHead title={t("nav.materials")} />
       {canAny(["materials.request", "materials.validate", "materials.approve", "procurement.manage"]) ? (
-        <Panel title={t("materials.requests")} icon={Package} sub={t("materials.intro")} actions={<SelectField className="w-48" label={t("common.status")} value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }} placeholder={t("common.all")}
+        <Panel title={t("materials.requests")} icon={Package} sub={t("materials.intro")} actions={<SelectField className="w-48" label={t("common.status")} value={status} onChange={(e) => setStatus(e.target.value)} placeholder={t("common.all")}
           options={["requested", "approved", "ordered", "partially_received", "received", "rejected"].map((s) => ({ value: s, label: t(`status.${s}`) }))} />}>
-          {mrs.error ? <ErrorNote error={mrs.error} /> : !mrs.data ? <Loading /> : items(mrs.data).length === 0 ? <Empty>{t("materials.no_requests")}</Empty> :
-            <RequestsTable requests={items(mrs.data)} onDone={mrs.reload} showProject />}
-          {mrs.data && !Array.isArray(mrs.data) ? <Pager page={mrs.data} onChange={setOffset} /> : null}
+          {mrs.error ? <ErrorNote error={mrs.error} /> : !mrs.data ? <Loading /> : mrs.data.items.length === 0 ? <Empty>{t("materials.no_requests")}</Empty> :
+            <RequestsTable requests={mrs.data.items} onDone={mrs.reload} showProject />}
+          <Pager page={mrs.data} onChange={mrs.setOffset} />
         </Panel>
       ) : null}
       {can("materials.request") ? <Panel title={t("materials.new_request")} icon={Plus}><RequestMaterials onDone={mrs.reload} /></Panel> : null}

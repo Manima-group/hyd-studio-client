@@ -1,17 +1,16 @@
 """ASGI application: routers under /api/v1, security headers, CORS with explicit origins, health checks."""
 
-import logging
-
-from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from hyd.config import get_settings
+from hyd.config import Settings, get_settings
 from hyd.core import errors
 from hyd.core.errors import NotFound
 from hyd.core.limits import ConcurrencyLimit
+from hyd.core.observe import Observe, setup_logging
 from hyd.db import get_db
 from hyd.models import MediaAsset, Organization
 from hyd.routers import (
@@ -34,6 +33,7 @@ from hyd.routers import (
     surveys,
     visits,
 )
+from hyd.routers import errors as error_list
 from hyd.services.storage import get_storage
 
 API_PREFIX = "/api/v1"
@@ -59,10 +59,24 @@ def logo(db: Session = Depends(get_db)):
                     headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"})
 
 
+def _security_headers(settings: Settings) -> dict[str, str]:
+    h = {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Permissions-Policy": "camera=(self), geolocation=(self), microphone=()",
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+        "X-Robots-Tag": "noindex, nofollow",
+    }
+    if settings.cookie_secure:
+        h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return h
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     settings.require_secret()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    setup_logging()
     docs = settings.environment != "production"
     app = FastAPI(title="HYD Studio API", version="1.0.0", docs_url=f"{API_PREFIX}/docs" if docs else None,
                   openapi_url=f"{API_PREFIX}/openapi.json" if docs else None, redoc_url=None)
@@ -72,25 +86,10 @@ def create_app() -> FastAPI:
                        allow_headers=["content-type", "x-csrf-token", "idempotency-key", "x-correlation-id",
                                       "accept-language"])
 
-    @app.middleware("http")
-    async def security_headers(request: Request, call_next):
-        response = await call_next(request)
-        h = response.headers
-        h.setdefault("X-Content-Type-Options", "nosniff")
-        h.setdefault("X-Frame-Options", "DENY")
-        h.setdefault("Referrer-Policy", "no-referrer")
-        h.setdefault("Permissions-Policy", "camera=(self), geolocation=(self), microphone=()")
-        h.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
-        h.setdefault("X-Robots-Tag", "noindex, nofollow")
-        if settings.cookie_secure:
-            h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-        if request.url.path.startswith(f"{API_PREFIX}/") and "cache-control" not in h:
-            h["Cache-Control"] = "no-store"
-        return response
-
     for r in (auth.router, auth.me_router, admin.router, crm.router, visits.router, projects.router, surveys.router,
               estimates.router, quotes.router, finance.router, procurement.router, attendance.router, media.router,
-              client_access.router, portal.router, quality.router, reports.router, overview.router, review.router, public):
+              client_access.router, portal.router, quality.router, reports.router, overview.router, review.router,
+              error_list.router, public):
         app.include_router(r, prefix=API_PREFIX)
 
     @app.get("/health", include_in_schema=False)
@@ -105,8 +104,11 @@ def create_app() -> FastAPI:
             return JSONResponse({"status": "unavailable"}, status_code=503)
         return {"status": "ready"}
 
-    # Added last, so it is outermost: a request waits here before it can take a thread or a connection.
+    # Outside everything that works: a request waits here before it can take a thread or a connection.
     app.add_middleware(ConcurrencyLimit, limit=settings.db_pool_size + settings.db_max_overflow)
+    # Added last, so it is outermost and also sees the time a request spent waiting.
+    app.add_middleware(Observe, headers=_security_headers(settings), on_error=errors.internal_error,
+                       slow_ms=settings.slow_request_ms)
 
     return app
 
