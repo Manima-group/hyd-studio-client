@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts a development copy of the app with sample data, on this computer or in GitHub Codespaces. Needs only Docker.
+# Starts a development copy of the app with sample data, on this computer or in GitHub Codespaces. Needs Docker and curl.
 # Safe to run again: it keeps the data. To start over: docker compose -f infra/docker-compose.yml --env-file .env down -v
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -29,6 +29,7 @@ export HYD_ALLOWED_ORIGINS="[\"$address\"]" HYD_PORTAL_BASE_URL="$address/p"
 compose() { docker compose -f infra/docker-compose.yml --env-file .env "$@"; }
 echo "Building and starting. The first time takes several minutes."
 compose up -d --build --remove-orphans web worker
+curl -fsS -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors "http://localhost:$port/login" 2> /dev/null
 
 if [ "$(compose exec -T postgres psql -U hyd -d hyd -Atc 'select count(*) from users')" = 0 ]; then
   echo "Adding the sample data"
