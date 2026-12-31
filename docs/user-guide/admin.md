@@ -1,4 +1,4 @@
-# Administrator guide (Owner / Admin)
+# Administrator guide (Owner and Admin)
 
 ## First day
 1. Sign in with the account created by `hyd create-admin`. Open **My account** and turn on two-step sign-in.
@@ -12,6 +12,9 @@
 ## People and permissions
 - **People → Invite person**: enter email and name, choose roles, then share the one-time link shown (it is shown once and works for 7 days). The person sets their own password.
 - Accounts and procurement people are put on every running project by themselves. Everyone else sees the projects you add them to.
+- You can have several **owners**. To add one, invite the person and choose *Owner*. Only an owner can do that, and only an owner can change or switch off another owner. The app never lets the last owner who can sign in be removed.
+- An **admin** runs the office with the owners and adds everybody else.
+- Everyone signs in on the same page with their own email and password, and sees only the screens of their own role.
 - One person can hold several roles. Their permissions add up. Use **Permission overrides** to grant or deny a single permission, for all projects or one project. A deny always wins.
 - Approvals that move money or verify work need a second person; nobody can approve what they recorded themselves.
 - **Sign out all devices** ends a person's sessions immediately. **Password reset link** creates a one-time link.

@@ -75,7 +75,10 @@ def notify(db: Session, user_ids, kind: str, title: str, *, body: str | None = N
         db.add(Notification(user_id=uid, kind=kind, title=title, body=body, link=link, project_id=project_id))
 
 
-def users_with_permission(db: Session, perm: str, project_id: uuid.UUID | None = None) -> list[uuid.UUID]:
+def users_with_permission(db: Session, perm: str, project_id: uuid.UUID | None = None,
+                          invited: bool = False) -> list[uuid.UUID]:
+    """People who can act on ``perm`` now. Somebody who has not yet accepted the invitation can't, so nothing waits for
+    them; ``invited`` counts them in."""
     from hyd.models import PermissionOverride, RolePermission, User, UserRole
 
     def by_role(key: str, *where) -> set[uuid.UUID]:
@@ -83,12 +86,18 @@ def users_with_permission(db: Session, perm: str, project_id: uuid.UUID | None =
                               .join(RolePermission, RolePermission.role_id == UserRole.role_id)
                               .where(UserRole.revoked_at.is_(None), RolePermission.permission == key, *where)))
 
-    def holders() -> set[uuid.UUID]:
-        return by_role(perm, User.is_active.is_(True)) | set(db.scalars(select(PermissionOverride.user_id).where(
-            PermissionOverride.permission == perm, PermissionOverride.effect == "grant",
-            PermissionOverride.revoked_at.is_(None))))
+    def overridden(effect: str) -> set[uuid.UUID]:
+        return set(db.scalars(select(PermissionOverride.user_id).where(
+            PermissionOverride.permission == perm, PermissionOverride.effect == effect,
+            PermissionOverride.revoked_at.is_(None), *([PermissionOverride.project_id.is_(None)] if effect == "deny" else []))))
 
-    ids = once(db, ("holders", perm), holders)
+    def holders() -> set[uuid.UUID]:
+        here = select(User.id).where(User.is_active.is_(True))
+        if not invited:
+            here = here.where(User.password_hash.is_not(None))
+        return ((by_role(perm) | overridden("grant")) - overridden("deny")) & set(db.scalars(here))
+
+    ids = once(db, ("holders", perm, invited), holders)
     if project_id is not None:
         ids = ids & (once(db, "sees_all", lambda: by_role("projects.all")) | _members(db, project_id))
     return sorted(ids)

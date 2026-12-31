@@ -1,16 +1,16 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 
 import { AuthCard } from "@/components/auth-card";
+import { inTheirMenu } from "@/components/shell";
 import { Button, TextField, useAction } from "@/components/ui";
 import { api, setCsrf } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
 function LoginForm() {
   const { t } = useI18n();
-  const router = useRouter();
   const params = useSearchParams();
   const [step, setStep] = useState<"password" | "mfa">(params.get("mfa") ? "mfa" : "password");
   const [email, setEmail] = useState("");
@@ -20,6 +20,13 @@ function LoginForm() {
   const next = params.get("next");
   const target = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
 
+  /** The page they came for, or their own dashboard when somebody else used this device before and the page is not theirs. */
+  const enter = async () => {
+    const me = target === "/" ? null : await api.get<{ modules: string[] }>("/me").catch(() => null);
+    const page = me && inTheirMenu(me.modules, target) ? target : "/";
+    window.location.assign(page);
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (step === "password") {
@@ -28,12 +35,14 @@ function LoginForm() {
       if (!r) return;
       setCsrf(r.csrf_token);
       if (r.mfa_required) setStep("mfa");
-      else window.location.assign(r.must_change_password ? "/account?change=1" : target);
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load, so nothing of the person before stays
+      else if (r.must_change_password) window.location.assign("/account?change=1");
+      else await enter();
     } else {
       const me = await run(() => api.get<{ csrf_token: string }>("/me"));
       if (me) setCsrf(me.csrf_token);
       const ok = await run(() => api.post("/auth/mfa/verify", { code }));
-      if (ok) router.replace(target);
+      if (ok) await enter();
     }
   };
 

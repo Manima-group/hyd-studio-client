@@ -74,7 +74,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await clearDrafts().catch(() => undefined);
       await api.post("/auth/logout");
     } finally {
-      setMe(null);
+      // Loading a new page forgets everything about this person. Without `next`, whoever signs in here starts on their own dashboard.
       setCsrf("");
       window.location.replace("/login");
     }

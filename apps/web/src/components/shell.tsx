@@ -40,6 +40,12 @@ const NAV: NavItem[] = [
   { href: "/errors", key: "nav.errors", module: "audit", icon: Bug },
 ];
 
+/** Whether somebody with these modules has a page at this address. Addresses outside the menu decide for themselves. */
+export function inTheirMenu(modules: string[], path: string): boolean {
+  const item = NAV.find((n) => n.href !== "/" && (path === n.href || path.startsWith(`${n.href}/`) || path.startsWith(`${n.href}?`)));
+  return !item || modules.includes(item.module);
+}
+
 const CREDIT = process.env.NEXT_PUBLIC_TECH_CREDIT ?? "Manima AI-Tech Solutions";
 
 export function LanguageSelect({ className = "" }: { className?: string }) {

@@ -73,7 +73,9 @@ PERMISSIONS: dict[str, str] = {
 ALL = sorted(PERMISSIONS)
 
 ROLE_PRESETS: dict[str, dict] = {
-    "owner": {"label": "Owner / Admin", "permissions": ALL},
+    # An administrator runs the office with the owners. Only an owner can add, change or remove an owner (services/people.py).
+    "owner": {"label": "Owner", "permissions": ALL},
+    "admin": {"label": "Admin", "permissions": ALL},
     "manager": {
         "label": "Project Manager",
         "permissions": [

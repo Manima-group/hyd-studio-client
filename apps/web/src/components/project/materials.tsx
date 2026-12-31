@@ -85,7 +85,7 @@ export function RequestActions({ m, onDone }: { m: MR; onDone: () => void }) {
 const MR_STEPS = ["requested", "approved", "ordered", "received"];
 const MR_AT: Record<string, string> = { validated: "requested", partially_received: "ordered", closed: "received" };
 /** Whose turn it is on a request that the signed-in person cannot move on. */
-const MR_NEXT: Record<string, string> = { requested: "owner", validated: "owner", approved: "procurement", ordered: "supervisor", partially_received: "supervisor" };
+const MR_NEXT: Record<string, string> = { requested: "owner_or_admin", validated: "owner_or_admin", approved: "procurement", ordered: "supervisor", partially_received: "supervisor" };
 
 /** Requests with their progress and the next step. `order` opens the purchase order form; without it the row leads to the project. */
 export function RequestsTable({ requests, onDone, order, showProject }: { requests: MR[]; onDone: () => void; order?: (m: MR) => void; showProject?: boolean }) {

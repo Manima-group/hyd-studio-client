@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { E2E_PASSWORD } from "./global-setup";
 import { signIn } from "./helpers";
 
 /** What each role finds in its menu. A change here is a change to who sees what, so it is written out in full. */
 const MENU: Record<string, string[]> = {
   owner: ["/", "/enquiries", "/visits", "/quotations", "/projects", "/my/tasks", "/attendance", "/approvals", "/materials", "/bills", "/finance", "/service", "/reports", "/people", "/settings", "/audit", "/errors"],
+  admin: ["/", "/enquiries", "/visits", "/quotations", "/projects", "/my/tasks", "/attendance", "/approvals", "/materials", "/bills", "/finance", "/service", "/reports", "/people", "/settings", "/audit", "/errors"],
   manager: ["/", "/enquiries", "/visits", "/quotations", "/projects", "/my/tasks", "/attendance", "/approvals", "/materials", "/bills", "/service", "/reports"],
   designer: ["/", "/visits", "/projects", "/my/tasks", "/approvals"],
   supervisor: ["/", "/visits", "/projects", "/my/tasks", "/attendance", "/approvals", "/materials", "/bills"],
@@ -95,4 +97,39 @@ test("the owner adds a user, who chooses a password, signs in and sees only thei
   await expect(edit).toHaveCount(0);
   await joiner.goto("/visits");
   await expect(joiner).toHaveURL(/\/login/);
+});
+
+test("an admin adds people but finds owners out of reach", async ({ page }) => {
+  await signIn(page, "admin");
+  await page.goto("/people");
+  const form = page.locator("#invite");
+  await expect(form.getByLabel(/^Owner/)).toBeDisabled();
+  await expect(form.getByLabel(/^Project manager/)).toBeEnabled();
+  await expect(page.getByRole("row").filter({ hasText: "owner@example.com" }).getByText("Only an owner can change this")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit: Sample Accounts" })).toBeVisible();
+  await form.getByLabel("Email").fill("nobody@example.com");
+  await form.getByLabel(/^Name/).fill("No Role");
+  await form.getByRole("button", { name: "Create invitation" }).click();
+  await expect(form.getByText("Choose at least one role.")).toBeVisible();
+});
+
+test("on a shared device everybody lands on their own screens", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/people");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  const enter = async (role: string) => {
+    await page.getByLabel("Email").fill(`${role}@example.com`);
+    await page.getByLabel("Password").fill(E2E_PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+  };
+  // The address of a page that is not theirs leads to their dashboard, and one that is theirs opens.
+  await page.goto("/login?next=/people");
+  await enter("worker");
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  await expect(page.getByText("Worker / Contractor").first()).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.goto("/login?next=/materials");
+  await enter("supervisor");
+  await expect(page).toHaveURL(/\/materials$/);
 });

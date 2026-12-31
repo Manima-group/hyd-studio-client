@@ -185,11 +185,10 @@ class TokenPassword(BaseModel):
 @router.post("/accept-invite")
 def accept_invite(body: TokenPassword, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.invite_token_hash == token_hash(body.token)))
-    if user is None or not user.invite_expires_at or user.invite_expires_at < utcnow():
+    if user is None or not user.is_active or not user.invite_expires_at or user.invite_expires_at < utcnow():
         raise AppError("invalid_token", "This link is invalid or has expired", status=400)
     _check_new_password(body.new_password)
     user.password_hash, user.invite_token_hash, user.invite_expires_at = hash_password(body.new_password), None, None
-    user.is_active = True
     audit(db, "auth.invite_accepted", "user", user.id)
     db.commit()
     return {"ok": True}
@@ -198,10 +197,11 @@ def accept_invite(body: TokenPassword, db: Session = Depends(get_db)):
 @router.post("/reset-password")
 def reset_password(body: TokenPassword, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.reset_token_hash == token_hash(body.token)))
-    if user is None or not user.reset_expires_at or user.reset_expires_at < utcnow():
+    if user is None or not user.is_active or not user.reset_expires_at or user.reset_expires_at < utcnow():
         raise AppError("invalid_token", "This link is invalid or has expired", status=400)
     _check_new_password(body.new_password)
     user.password_hash, user.reset_token_hash, user.reset_expires_at = hash_password(body.new_password), None, None
+    user.invite_token_hash = user.invite_expires_at = None
     now = utcnow()
     for s in db.scalars(select(StaffSession).where(StaffSession.user_id == user.id, StaffSession.revoked_at.is_(None))):
         s.revoked_at = now

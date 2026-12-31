@@ -39,6 +39,7 @@ from hyd.models import (
 )
 from hyd.services.media import store_upload
 from hyd.services.office_team import join_running
+from hyd.services.people import OWNER, may_change, may_give, owner_remains, owners, role_permissions
 
 router = APIRouter(tags=["administration"])
 
@@ -111,30 +112,22 @@ class UserPatch(BaseModel):
     is_active: bool | None = None
 
 
-def _admin_count(db: Session, excluding: uuid.UUID | None = None) -> int:
-    stmt = (select(func.count(func.distinct(User.id))).join(UserRole, UserRole.user_id == User.id)
-            .join(RolePermission, RolePermission.role_id == UserRole.role_id)
-            .where(RolePermission.permission == "admin.users", UserRole.revoked_at.is_(None), User.is_active.is_(True)))
-    if excluding:
-        stmt = stmt.where(User.id != excluding)
-    return db.scalar(stmt) or 0
-
-
 @router.patch("/users/{user_id}")
 def update_user(user_id: uuid.UUID, body: UserPatch, p: Principal = Depends(principal),
                 db: Session = Depends(get_db)):
     authority = p.require("admin.users")
     u = get_or_404(db, User, user_id)
+    may_change(db, p, u)
     data = body.model_dump(exclude_unset=True)
     if data.get("is_active") is False:
-        perms, *_ = effective_permissions(db, u)
-        if "admin.users" in perms and _admin_count(db, excluding=u.id) == 0:
-            raise Validation("The last administrator cannot be deactivated", code="last_admin")
         u.deactivated_at = utcnow()
+        # Links sent earlier stop working too.
+        u.invite_token_hash = u.invite_expires_at = u.reset_token_hash = u.reset_expires_at = None
         for s in db.scalars(select(StaffSession).where(StaffSession.user_id == u.id, StaffSession.revoked_at.is_(None))):
             s.revoked_at = utcnow()
     for k, v in data.items():
         setattr(u, k, v)
+    owner_remains(db)
     _bump(u)
     audit(db, "user.updated", "user", u.id, actor=p, authority=authority, changes=data)
     db.commit()
@@ -145,6 +138,7 @@ def update_user(user_id: uuid.UUID, body: UserPatch, p: Principal = Depends(prin
 def issue_reset_token(user_id: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     authority = p.require("admin.users")
     u = get_or_404(db, User, user_id)
+    may_change(db, p, u)
     raw = new_token()
     u.reset_token_hash, u.reset_expires_at = token_hash(raw), utcnow() + timedelta(hours=24)
     audit(db, "user.reset_token_issued", "user", u.id, actor=p, authority=authority)
@@ -155,6 +149,7 @@ def issue_reset_token(user_id: uuid.UUID, p: Principal = Depends(principal), db:
 @router.post("/users/{user_id}/revoke-sessions")
 def revoke_sessions(user_id: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
     authority = p.require("admin.users")
+    may_change(db, p, get_or_404(db, User, user_id))
     now = utcnow()
     n = 0
     for s in db.scalars(select(StaffSession).where(StaffSession.user_id == user_id, StaffSession.revoked_at.is_(None))):
@@ -168,6 +163,7 @@ def _assign_role(db: Session, p: Principal, u: User, key: str) -> None:
     role = db.scalar(select(Role).where(Role.key == key))
     if role is None:
         raise Validation(f"Unknown role {key}", {"role_keys": key})
+    may_give(p, role_permissions(db, role.id), owner=key == OWNER)
     exists = db.scalar(select(UserRole).where(UserRole.user_id == u.id, UserRole.role_id == role.id,
                                               UserRole.revoked_at.is_(None)))
     if not exists:
@@ -186,6 +182,7 @@ def set_user_roles(user_id: uuid.UUID, body: RoleAssign, p: Principal = Depends(
     """Replace the user's role set (multi-role). Revocations keep history; last admin is protected."""
     authority = p.require("admin.users")
     u = get_or_404(db, User, user_id)
+    may_change(db, p, u)
     target = set(body.role_keys)
     current = db.execute(select(UserRole, Role.key).join(Role, Role.id == UserRole.role_id)
                          .where(UserRole.user_id == u.id, UserRole.revoked_at.is_(None))).all()
@@ -196,8 +193,7 @@ def set_user_roles(user_id: uuid.UUID, body: RoleAssign, p: Principal = Depends(
     for key in target - {k for _, k in current}:
         _assign_role(db, p, u, key)
     db.flush()
-    if _admin_count(db) == 0:
-        raise Validation("At least one active administrator must remain", code="last_admin")
+    owner_remains(db)
     _bump(u)
     audit(db, "user.roles_set", "user", u.id, actor=p, authority=authority, roles=sorted(target))
     db.commit()
@@ -217,15 +213,15 @@ def add_override(user_id: uuid.UUID, body: OverrideIn, p: Principal = Depends(pr
     authority = p.require("admin.users")
     if body.permission not in PERMISSIONS:
         raise Validation("Unknown permission", {"permission": body.permission})
-    if body.permission == "admin.users" and body.effect == "grant" and not p.has("admin.users"):
-        raise Forbidden()
     u = get_or_404(db, User, user_id)
+    may_change(db, p, u)
+    if body.effect == "grant":
+        may_give(p, {body.permission})
     o = PermissionOverride(user_id=u.id, permission=body.permission, effect=body.effect, project_id=body.project_id,
                            reason=body.reason, granted_by=p.id)
     db.add(o)
     db.flush()
-    if _admin_count(db) == 0:
-        raise Validation("At least one active administrator must remain", code="last_admin")
+    owner_remains(db)
     _bump(u)
     audit(db, "user.override_added", "user", u.id, actor=p, authority=authority, **body.model_dump())
     db.commit()
@@ -246,10 +242,12 @@ def revoke_override(user_id: uuid.UUID, override_id: uuid.UUID, p: Principal = D
     o = get_or_404(db, PermissionOverride, override_id)
     if o.user_id != user_id:
         raise Forbidden()
+    may_change(db, p, db.get(User, user_id))
+    if o.effect == "deny":
+        may_give(p, {o.permission})
     o.revoked_at = utcnow()
     db.flush()
-    if _admin_count(db) == 0:
-        raise Validation("At least one active administrator must remain", code="last_admin")
+    owner_remains(db)
     _bump(db.get(User, user_id))
     audit(db, "user.override_revoked", "user", user_id, actor=p, authority=authority, override=str(o.id))
     db.commit()
@@ -305,6 +303,7 @@ def create_role(body: RoleIn, p: Principal = Depends(principal), db: Session = D
     bad = [x for x in body.permissions if x not in PERMISSIONS]
     if bad:
         raise Validation("Unknown permissions", {"permissions": ",".join(bad)})
+    may_give(p, set(body.permissions))
     r = Role(key=body.key, label=body.label, description=body.description)
     db.add(r)
     db.flush()
@@ -333,14 +332,15 @@ def update_role(role_id: uuid.UUID, body: RolePatch, p: Principal = Depends(prin
         bad = [x for x in body.permissions if x not in PERMISSIONS]
         if bad:
             raise Validation("Unknown permissions", {"permissions": ",".join(bad)})
+        if r.key == OWNER:
+            raise Validation("Owners always have every permission", code="owner_role_fixed")
+        may_give(p, set(body.permissions) - role_permissions(db, r.id))
         for rp in db.scalars(select(RolePermission).where(RolePermission.role_id == r.id)):
             db.delete(rp)
         db.flush()
         for perm in set(body.permissions):
             db.add(RolePermission(role_id=r.id, permission=perm))
         db.flush()
-        if _admin_count(db) == 0:
-            raise Validation("At least one active administrator must remain", code="last_admin")
         for u in db.scalars(select(User).join(UserRole, UserRole.user_id == User.id)
                             .where(UserRole.role_id == r.id, UserRole.revoked_at.is_(None))):
             _bump(u)
@@ -363,6 +363,8 @@ def grant_support(body: SupportIn, p: Principal = Depends(principal), db: Sessio
     authority = p.require("admin.users")
     if body.ends_on < body.starts_on or (body.ends_on - body.starts_on).days > 14:
         raise Validation("Support access must be 14 days or less", {"ends_on": "invalid"})
+    if body.user_id in owners(db):  # the dates would shut the owner out afterwards
+        raise Validation("Support access is not for owners", {"user_id": "owner"}, code="support_not_for_owners")
     s = SupportAccess(**body.model_dump(), approved_by=p.id)
     db.add(s)
     audit(db, "support.granted", "user", body.user_id, actor=p, authority=authority, **body.model_dump())

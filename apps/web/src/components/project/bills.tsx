@@ -153,7 +153,7 @@ function PayBill({ bill, onDone }: { bill: Bill; onDone: () => void }) {
 
 const BILL_STEPS = ["submitted", "project_verified", "accounts_reviewed", "approved", "paid"];
 /** Whose turn it is on a bill that the signed-in person cannot move on. */
-const BILL_NEXT: Record<string, string> = { submitted: "manager", project_verified: "accounts", accounts_reviewed: "owner", approved: "accounts", partially_paid: "accounts" };
+const BILL_NEXT: Record<string, string> = { submitted: "manager", project_verified: "accounts", accounts_reviewed: "owner_or_admin", approved: "accounts", partially_paid: "accounts" };
 
 function BillActions({ b, onDone, onEdit, onPay }: { b: Bill; onDone: () => void; onEdit: () => void; onPay: () => void }) {
   const { t } = useI18n();

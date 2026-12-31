@@ -19,7 +19,7 @@ OVER = ("cancelled", "archived")
 
 def join_project(db: Session, pr: Project, p: Principal) -> None:
     """Puts the office team on a new project."""
-    team = {uid for perm in OFFICE for uid in users_with_permission(db, perm)}
+    team = {uid for perm in OFFICE for uid in users_with_permission(db, perm, invited=True)}
     db.flush()
     have = set(db.scalars(select(ProjectMember.user_id).where(ProjectMember.project_id == pr.id)))
     for uid in team - have:

@@ -11,7 +11,8 @@ import { Row, Table } from "@/components/ui/table";
 import { api, items, type Page } from "@/lib/api";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { clearUsersCache } from "@/lib/hooks";
-import { LOCALES, useI18n } from "@/lib/i18n";
+import { hasWords, LOCALES, useI18n } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 import { usePaged } from "@/lib/paged";
 
 type User = {
@@ -42,9 +43,12 @@ function UserForm({ user, roles, onDone }: { user?: User; roles: Role[]; onDone:
   const [f, set] = useForm({ email: user?.email ?? "", display_name: user?.display_name ?? "", phone: user?.phone ?? "", trade: user?.trade ?? "",
     locale: user?.locale ?? "en", is_active: user?.is_active ?? true });
   const [sel, setSel] = useState<string[]>(user?.roles ?? []);
+  const [noRole, setNoRole] = useState(false);
+  const mayGive = useMayGive();
   return (
     <form className="grid gap-3 sm:grid-cols-2" onSubmit={async (e) => {
       e.preventDefault();
+      if (!sel.length) { setNoRole(true); return; }
       if (user) {
         const ok1 = await run(() => api.patch(`/users/${user.id}`, { display_name: f.display_name, phone: f.phone || null, trade: f.trade || null, locale: f.locale, is_active: Boolean(f.is_active) }));
         const ok2 = ok1 && await run(() => api.put(`/users/${user.id}/roles`, { role_keys: sel }), t("common.saved"));
@@ -63,15 +67,26 @@ function UserForm({ user, roles, onDone }: { user?: User; roles: Role[]; onDone:
       {user ? <Check label={t("common.active")} checked={Boolean(f.is_active)} onChange={set("is_active")} /> : <span />}
       <fieldset className="sm:col-span-2">
         <legend className="field-label">{t("people.roles")}</legend>
-        <div className="grid gap-0.5 sm:grid-cols-3">
-          {roles.map((r) => <Check key={r.key} label={tRole(t, r)} checked={sel.includes(r.key)} onChange={(e) => setSel(e.target.checked ? [...sel, r.key] : sel.filter((x) => x !== r.key))} />)}
+        <div className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+          {roles.map((r) => <Check key={r.key} disabled={!mayGive(r)} label={<><b className="font-semibold">{tRole(t, r)}</b><span className="block text-[11.5px] text-muted">{hasWords(`role_hint.${r.key}`) ? t(`role_hint.${r.key}`) : r.description}</span></>} checked={sel.includes(r.key)} onChange={(e) => setSel(e.target.checked ? [...sel, r.key] : sel.filter((x) => x !== r.key))} />)}
         </div>
         <p className="muted">{t("people.multi_role_hint")}</p>
+        {noRole && !sel.length ? <p role="alert" className="text-xs text-bad">{t("people.choose_role")}</p> : null}
       </fieldset>
       <Button type="submit" busy={busy} className="justify-self-start">{user ? t("common.save") : t("people.send_invite")}</Button>
     </form>
   );
 }
+
+/** Owners give any role. Everybody else gives only what they have themselves, and never the owner role; the server enforces it. */
+function useMayGive() {
+  const { me } = useSession();
+  return (r: Role) => Boolean(me && (me.roles.includes("owner") || (r.key !== "owner" && r.permissions.every((x) => me.permissions.includes(x)))));
+}
+
+/** Roles in the order people know them; roles made here come last, by name. */
+const RANK = ["owner", "admin", "manager", "designer", "supervisor", "worker", "accounts", "procurement"];
+const rank = (r: Role) => (RANK.includes(r.key) ? RANK.indexOf(r.key) : RANK.length);
 
 const tRole = (t: (k: string) => string, r: Role) => { const s = t(`role.${r.key}`); return s === r.key.replace(/_/g, " ") ? r.label : s; };
 
@@ -110,6 +125,7 @@ function Overrides({ user, perms }: { user: User; perms: Perm[] }) {
 function Users({ roles, perms }: { roles: Role[]; perms: Perm[] }) {
   const { t, locale } = useI18n();
   const { run } = useAction();
+  const { me } = useSession();
   const [q, setQ] = useState("");
   const [round, setRound] = useState(0);
   const list = usePaged<User>("/users", { q });
@@ -133,7 +149,7 @@ function Users({ roles, perms }: { roles: Role[]; perms: Perm[] }) {
                 <td><StatusTag status={!u.is_active ? "inactive" : u.locked_until ? "locked" : u.invite_pending ? "invited" : "active"} />
                   {u.mfa_enabled ? <span className="tag-info ml-1">{t("people.two_step")}</span> : null}</td>
                 <td className="whitespace-nowrap">{u.last_login_at ? fmtDateTime(u.last_login_at, locale) : "—"}</td>
-                <td><div className={ACTIONS_ROW}>
+                <td>{u.roles.includes("owner") && !me?.roles.includes("owner") ? <span className="muted">{t("people.owner_only")}</span> : <div className={ACTIONS_ROW}>
                   <Button variant="secondary" className={small} aria-label={`${t("common.edit")}: ${u.display_name}`} onClick={() => setDialog({ kind: "edit", user: u })}>{t("common.edit")}</Button>
                   <Button variant="ghost" className={small} onClick={() => setDialog({ kind: "overrides", user: u })}>{t("people.overrides")}</Button>
                   <Button variant="ghost" className={small} onClick={async () => {
@@ -141,7 +157,7 @@ function Users({ roles, perms }: { roles: Role[]; perms: Perm[] }) {
                     if (r) setDialog({ kind: "link", token: r.reset_token, path: "/reset-password" });
                   }}>{t("people.reset_link")}</Button>
                   <ActionButton path={`/users/${u.id}/revoke-sessions`} label={t("people.sign_out")} variant="ghost" onDone={list.reload} />
-                </div></td>
+                </div>}</td>
               </Row>
             ))}
           </Table>
@@ -227,7 +243,7 @@ function SupportAccess() {
 export default function People() {
   const { t } = useI18n();
   const [tab, setTab] = useState("users");
-  const roles = useLoad((s) => api.get<Role[]>("/roles", s), []);
+  const roles = useLoad((s) => api.get<Role[]>("/roles", s).then((all) => all.sort((a, b) => rank(a) - rank(b))), []);
   const perms = useLoad((s) => api.get<Perm[]>("/permissions", s), []);
   return (
     <>
