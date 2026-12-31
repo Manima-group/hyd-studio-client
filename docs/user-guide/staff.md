@@ -12,6 +12,10 @@ Everyone signs in at the same address with their own email and password. What yo
 - **Attendance**: tap *Check in* on arrival and *Check out* when leaving. Your location is read once when you tap, never tracked in the background. If you are outside the site boundary, the location is inaccurate, or you are offline, the tap is still recorded and a manager reviews it. Forgot to tap? Use *Request correction*.
 - **Offline**: task updates, daily reports and attendance taps made without a connection are saved on the phone and sent automatically when you reconnect. The banner shows how many are waiting; press *View* to see them and why one was not accepted. Connect before you sign out.
 
+## Invoices
+
+**Invoices**, below Quotations in the menu, lists the invoices of all your projects. The top shows how many quotations and invoices there are, what is still to receive and what is overdue. Each invoice names its client, quotation and project, and goes through: waits for client approval, ready to send, sent, overdue or paid. Accounts and owners edit, issue and record payments there. The number beside the menu item is what waits for you to issue. On **Quotations**, each quotation shows how many invoices it has; press it to see them.
+
 ## Project workspace tabs
 - **Overview**: status, team, progress shared with the client, finance summary.
 - **Planning**: rooms, stages, tasks, dependencies, milestones.

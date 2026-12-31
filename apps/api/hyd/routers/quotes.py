@@ -349,12 +349,18 @@ def all_quotations(q: str | None = None, status: str | None = None, params: Page
         stmt = stmt.where(or_(*(c.ilike(like(q)) for c in (Quotation.number, Quotation.title, Client.name, Project.title))))
     total = db.scalar(select(func.count()).select_from(stmt.with_only_columns(QuotationVersion.id).subquery()))
     rows = db.execute(stmt.order_by(QuotationVersion.updated_at.desc(), QuotationVersion.id)
-                      .limit(params.limit).offset(params.offset))
+                      .limit(params.limit).offset(params.offset)).all()
+    invoices = dict(db.execute(select(QuotationVersion.quotation_id, func.count(Invoice.id))
+                               .join(Invoice, Invoice.quotation_version_id == QuotationVersion.id)
+                               .where(QuotationVersion.quotation_id.in_([quote.id for _, quote, _, _ in rows]),
+                                      Invoice.status != "cancelled")
+                               .group_by(QuotationVersion.quotation_id)).tuples().all())
     return jsonable({"total": total, "limit": params.limit, "offset": params.offset, "leads": leads, "quotations": [{
         "id": v.id, "number": quote.number, "title": quote.title, "revision": v.revision, "status": v.status,
         "total": (v.issued_snapshot or {}).get("totals", {}).get("total") or v.totals.get("total"),
         "issued_at": v.issued_at, "valid_until": v.valid_until, "client_name": c.name, "project_id": pr.id,
         "project_code": pr.code, "project_title": pr.title, "project_status": pr.status, "enquiry_id": pr.enquiry_id,
+        "invoices": invoices.get(quote.id, 0),
     } for v, quote, pr, c in rows]})
 
 

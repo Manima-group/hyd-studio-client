@@ -15,7 +15,7 @@ test("the menu opens from the side on phones and tablets, and is always there on
     await page.goto("/");
     await expect(page.getByRole("navigation", { name: "Main navigation" })).toHaveCount(0);
     const menu = await openMenu(page);
-    await expect(menu.getByRole("link")).toHaveCount(17);
+    await expect(menu.getByRole("link")).toHaveCount(18);
     await menu.getByRole("link", { name: "Settings" }).click();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(drawer).toHaveCount(0);

@@ -45,5 +45,6 @@ export function resolveLink(link: string | null | undefined, projectId?: string 
   const seg = SEGMENTS[parts[0]];
   if (projectId && seg) return at(`/projects/${projectId}?tab=${seg.tab}`, last, seg.kind);
   if (parts[0] === "quotations" || parts[0] === "quotation-requests") return "/quotations";
+  if (parts[0] === "invoices") return at("/invoices", last, "invoice");
   return projectId ? `/projects/${projectId}` : "/";
 }

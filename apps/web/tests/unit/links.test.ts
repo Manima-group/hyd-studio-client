@@ -28,6 +28,7 @@ describe("resolveLink", () => {
   it("uses the project id for bare resource links", () => {
     expect(resolveLink("/payments/x", "p9")).toBe("/projects/p9?tab=finance");
     expect(resolveLink("/quotations/q1")).toBe("/quotations");
+    expect(resolveLink("/invoices/0b0f2c1e-1111-4222-8333-444455556666")).toBe("/invoices?item=0b0f2c1e-1111-4222-8333-444455556666&kind=invoice");
     expect(resolveLink("/quotation-leads/0b0f2c1e-1111-4222-8333-444455556666")).toContain("/quotations?item=0b0f2c1e");
     expect(resolveLink(null, "p9")).toBe("/projects/p9");
     expect(resolveLink(undefined)).toBe("/");

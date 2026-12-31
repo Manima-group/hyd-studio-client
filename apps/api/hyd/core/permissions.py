@@ -133,7 +133,7 @@ MODULES: dict[str, list[str]] = {
     "attendance": ["attendance.self", "attendance.review", "attendance.configure"],
     "materials": ["materials.request", "materials.validate", "materials.approve", "procurement.manage"],
     "bills": ["bills.submit", "bills.verify", "bills.review", "bills.approve"],
-    "invoices": ["invoices.manage"],
+    "invoices": ["invoices.manage", "finance.view", "payments.record", "payments.verify"],
     "payments": ["payments.record", "payments.verify", "vendorpayments.manage"],
     "photos": ["media.upload", "updates.publish"],
     "quality": ["quality.manage", "quality.verify", "handover.finalize", "warranty.manage"],

@@ -423,7 +423,7 @@ PENDING_AT: dict[str, tuple[str, str | None]] = {
     "quotation_request": ("quotations", "quotations"), "change_order": ("change_orders", None),
     "material_request": ("materials", "materials"), "purchase_order": ("materials", "materials"),
     "bill": ("bills", "bills"), "payment": ("finance", "payments"), "payment_reversal": ("finance", "payments"),
-    "invoice": ("finance", "payments"), "credit_note": ("finance", "payments"),
+    "invoice": ("finance", "invoices"), "credit_note": ("finance", "invoices"),
     "attendance_exception": ("attendance", "attendance"), "publication": ("media", None),
     "daily_report": ("media", None), "snag": ("quality", None), "ticket": ("quality", "service"),
 }

@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, File, Header, UploadFile
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, inspect, select
+from sqlalchemy import and_, case, func, inspect, or_, select
 from sqlalchemy.orm import Session
 
 from hyd.core.bulk import group, load, names_of
@@ -15,6 +15,7 @@ from hyd.core.common import (
     PageParams,
     idem_lookup,
     idem_store,
+    like,
     next_number,
     notify,
     page_params,
@@ -69,6 +70,7 @@ from hyd.services.pdf import render_credit_note, render_invoice, render_receipt
 from hyd.services.storage import get_storage
 
 router = APIRouter(tags=["finance"])
+SEES_INVOICES = ("invoices.manage", "finance.view", "payments.record", "payments.verify")
 METHOD_LABELS = {"cash": "Cash", "upi": "UPI", "bank_transfer": "Bank transfer", "cheque": "Cheque", "other": "Other"}
 
 
@@ -169,20 +171,78 @@ class InvoiceIn(BaseModel):
 
 @router.get("/projects/{pid}/invoices")
 def list_invoices(pid: uuid.UUID, p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    ensure_project(db, p, pid, "invoices.manage", "finance.view", "payments.record", "payments.verify")
+    ensure_project(db, p, pid, *SEES_INVOICES)
     return invoices_out(db, db.scalars(select(Invoice).where(Invoice.project_id == pid).order_by(Invoice.created_at)).all())
 
 
+# Where an invoice stands: waiting (for the client to approve the quotation), ready (to be sent), sent, overdue, paid, cancelled.
+def _stage():
+    sent = Invoice.status.in_(["issued", "partially_paid"])
+    return case(
+        (and_(Invoice.status == "draft", Project.accepted_quotation_version_id == Invoice.quotation_version_id), "ready"),
+        (Invoice.status == "draft", "waiting"),
+        (and_(sent, Invoice.due_date < date.today(), Invoice.payable > Invoice.paid), "overdue"),
+        (sent, "sent"), else_=Invoice.status)
+
+
+def _with_origin(db: Session, page: dict) -> dict:
+    """Adds the client, the project and the quotation each invoice comes from."""
+    rows = {str(i): {"client_name": client, "project_status": status, "quotation_number": number, "quotation_revision": rev}
+            for i, client, status, number, rev in db.execute(
+                select(Invoice.id, Client.name, Project.status, Quotation.number, QuotationVersion.revision)
+                .join(Project, Project.id == Invoice.project_id).join(Client, Client.id == Project.client_id)
+                .join(QuotationVersion, QuotationVersion.id == Invoice.quotation_version_id)
+                .join(Quotation, Quotation.id == QuotationVersion.quotation_id)
+                .where(Invoice.id.in_([r["id"] for r in page["items"]])))}
+    for r in page["items"]:
+        r |= rows[r["id"]]
+    return _labelled(db, page)
+
+
+def _matching(stmt, q: str | None):
+    """Narrows invoices, already joined to their projects, to those a search finds."""
+    if not q:
+        return stmt
+    return (stmt.join(Client, Client.id == Project.client_id)
+            .join(QuotationVersion, QuotationVersion.id == Invoice.quotation_version_id)
+            .join(Quotation, Quotation.id == QuotationVersion.quotation_id)
+            .where(or_(*(c.ilike(like(q)) for c in (Invoice.number, Invoice.label, Quotation.number, Client.name,
+                                                    Project.title, Project.code)))))
+
+
+@router.get("/invoices/summary")
+def invoices_summary(q: str | None = None, p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    """How many quotations there are and how many invoices came from them, by where each invoice stands.
+    ``q`` narrows the invoices as in the list, not the quotations."""
+    p.require(*SEES_INVOICES)
+    stage = _stage().label("stage")
+    stages = {s: {"count": n, "total": total, "balance": balance} for s, n, total, balance in db.execute(
+        _matching(select(stage, func.count(), func.sum(Invoice.total), func.sum(Invoice.payable - Invoice.paid))
+                  .select_from(Invoice).join(Project, Project.id == Invoice.project_id)
+                  .where(visible_project_filter(db, p, Invoice.project_id)), q).group_by(stage))}
+    approved = select(QuotationVersion.id).where(QuotationVersion.quotation_id == Quotation.id,
+                                                 QuotationVersion.status.in_(["accepted", "converted"])).exists()
+    quotations, agreed = db.execute(select(func.count(), func.count().filter(approved)).select_from(Quotation)
+                                    .where(visible_project_filter(db, p, Quotation.project_id))).one()
+    return jsonable({"quotations": quotations, "quotations_approved": agreed, "stages": stages})
+
+
 @router.get("/invoices")
-def all_invoices(status: str | None = None, overdue: bool = False, params: PageParams = Depends(page_params),
-                 p: Principal = Depends(principal), db: Session = Depends(get_db)):
-    p.require("invoices.manage", "finance.view", "payments.record", "payments.verify")
-    stmt = select(Invoice).where(visible_project_filter(db, p, Invoice.project_id)).order_by(Invoice.created_at.desc())
+def all_invoices(status: str | None = None, overdue: bool = False, stage: str | None = None, q: str | None = None,
+                 params: PageParams = Depends(page_params), p: Principal = Depends(principal), db: Session = Depends(get_db)):
+    p.require(*SEES_INVOICES)
+    stmt = (select(Invoice).join(Project, Project.id == Invoice.project_id)
+            .where(visible_project_filter(db, p, Invoice.project_id))
+            # Those of one quotation are made together: newest first, and the payments of each in their order.
+            .order_by(func.date_trunc("minute", Invoice.created_at).desc(), Invoice.project_id, Invoice.part, Invoice.id))
+    if stage:
+        stmt = stmt.where(_stage() == stage)
+    stmt = _matching(stmt, q)
     if status:
         stmt = stmt.where(Invoice.status.in_(status.split(",")))
     if overdue:
         stmt = stmt.where(Invoice.due_date < date.today(), Invoice.status.in_(["issued", "partially_paid"]))
-    return _labelled(db, paginate(db, stmt, params, bulk=lambda rows: invoices_out(db, rows)))
+    return _with_origin(db, paginate(db, stmt, params, bulk=lambda rows: invoices_out(db, rows)))
 
 
 def _eligible(db: Session, pr: Project) -> QuotationVersion:
