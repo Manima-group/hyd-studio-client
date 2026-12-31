@@ -5,7 +5,12 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run with sudo" >&2; exit 1; }
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-apt-get -o Acquire::Retries=5 update
+# On its first start Ubuntu may be checking for updates itself, which locks the package lists for a while.
+for try in $(seq 60); do
+  apt-get -o Acquire::Retries=5 update && break
+  [ "$try" -lt 60 ] || exit 1
+  sleep 5
+done
 DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 -o DPkg::Lock::Timeout=300 install -y \
   docker.io docker-compose-v2 docker-buildx python3-boto3 git curl unattended-upgrades
 systemctl enable --now docker unattended-upgrades
@@ -29,6 +34,7 @@ After=docker.service
 
 [Service]
 Type=oneshot
+Environment=HOME=/root
 ExecStart=$ROOT/infra/aws/backup.sh
 UNIT
 unit hyd-backup.timer <<UNIT
@@ -50,6 +56,7 @@ After=docker.service network-online.target
 
 [Service]
 Type=oneshot
+Environment=HOME=/root
 ExecStart=$ROOT/infra/aws/update.sh
 UNIT
 unit hyd-update.timer <<UNIT

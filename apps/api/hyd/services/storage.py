@@ -1,4 +1,4 @@
-"""Private object storage. S3-compatible (MinIO locally, any S3 in production) or a local directory for tests.
+"""Private object storage. S3 in production, or a local directory for development and tests.
 
 Buckets are never public. Downloads go through authorized API endpoints which either stream bytes or
 redirect to a short-lived presigned URL.

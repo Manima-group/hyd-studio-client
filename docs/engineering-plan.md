@@ -12,7 +12,7 @@ The complete HYD Studio operations platform from the master build prompt: CRM an
 | `apps/web` | Next.js App Router: `(staff)` routes, `/p` client portal, `components/` (UI kit, project workspace tabs, portal), `lib/` (API client, i18n, offline queue, formatting), `public/sw.js`; vitest and Playwright tests |
 | `packages/contracts` | Exported OpenAPI schema (`openapi.json`) with a CI freshness check |
 | `migrations` | Alembic environment and versioned migrations |
-| `infra` | Dockerfiles and `docker-compose.yml` (Postgres, Redis, MinIO, migrate, API, worker, web, optional ClamAV) |
+| `infra` | Dockerfiles and `docker-compose.yml` (Postgres, Redis, migrate, API, worker, web, optional ClamAV) |
 | `docs` | This plan, traceability, requirements checklist, permissions, security, i18n, licences, runbooks, user guides, test evidence |
 | `scripts` | `scan_sensitive.py` (secrets, personal data, no-reject rule) |
 
@@ -27,7 +27,7 @@ The complete HYD Studio operations platform from the master build prompt: CRM an
 7. **Segregation of duties in code.** `ensure_independent()` stops the same person approving what they recorded, whatever roles they hold. See [permissions.md](permissions.md).
 8. **Cookie sessions + CSRF.** Staff and client sessions are separate HttpOnly cookies (client cookie is path-scoped to `/api/v1/portal`). Unsafe methods need the `x-csrf-token` header. The web app proxies `/api/v1/*` to the API so cookies stay first-party.
 9. **Private client access.** A random link token plus a separate short code, both stored as hashes, with lockout and rotation. Nothing about the project is returned before the code is verified.
-10. **Private object storage.** Uploads go to an S3-compatible private bucket (MinIO locally). Files are type-sniffed, size and pixel limited, optionally virus-scanned, and photos have location metadata stripped. Downloads go through authorized API routes.
+10. **Private object storage.** Uploads go to an private S3 bucket (a local volume in development). Files are type-sniffed, size and pixel limited, optionally virus-scanned, and photos have location metadata stripped. Downloads go through authorized API routes.
 11. **Background jobs on Redis (RQ)** for PDFs, image derivatives and bill extraction, enqueued only after the transaction commits. Tests and single-process dev can run jobs inline.
 12. **No external AI.** Bill extraction is PDF text plus rules by default; optional local Tesseract only when the owner enables it. No network calls.
 13. **Idempotency.** Payment recording, invoice issue, client responses and offline drafts accept an `Idempotency-Key`; retries return the original outcome.
@@ -55,5 +55,4 @@ All steps are complete in this branch; see [requirements-checklist.md](requireme
 | GPS accuracy indoors | Policy routes inaccurate or denied readings to human review instead of rejecting; thresholds configurable |
 | Bill photos too poor for extraction | Extraction only suggests; every value is editable and nothing is approved automatically |
 | Small team cannot satisfy two-person rules | Items wait in Approvals for an eligible person; owner can grant a second person the needed permission |
-| MinIO licence (AGPL) for production storage | Use a managed S3-compatible bucket in production; MinIO is for local/staging |
 | No load test yet | Listed as NOT STARTED in the checklist; run before go-live on the chosen hosting |

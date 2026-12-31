@@ -4,20 +4,19 @@ Interior project operations platform: enquiries, assigned site visits, site meas
 
 - **Web**: Next.js 16 (App Router, TypeScript, Tailwind CSS 4) in `apps/web`
 - **API**: Python 3.12+, FastAPI, SQLAlchemy 2, Alembic in `apps/api`
-- **Data**: PostgreSQL 16, Redis 7 (background jobs), S3-compatible private storage (MinIO locally)
+- **Data**: PostgreSQL 16, Redis 7 (background jobs), private file storage (Amazon S3 in production, a local volume in development)
 
-Documentation: [engineering plan](docs/engineering-plan.md) · [requirements checklist](docs/requirements-checklist.md) · [traceability](docs/traceability.md) · [permissions](docs/permissions.md) · [security](docs/security.md) · [languages](docs/i18n.md) · [test evidence](docs/test-evidence.md) · [licences](docs/licenses.md) · runbooks ([AWS go-live](docs/runbooks/aws.md), [deploy](docs/runbooks/deploy.md), [backup/restore](docs/runbooks/backup-restore.md), [rollback](docs/runbooks/rollback.md), [incident](docs/runbooks/incident.md), [debugging](docs/runbooks/debugging.md), [secrets](docs/runbooks/secrets.md)) · user guides ([admin](docs/user-guide/admin.md), [staff](docs/user-guide/staff.md), [client](docs/user-guide/client.md))
+Documentation: [engineering plan](docs/engineering-plan.md) · [requirements checklist](docs/requirements-checklist.md) · [traceability](docs/traceability.md) · [permissions](docs/permissions.md) · [security](docs/security.md) · [languages](docs/i18n.md) · [test evidence](docs/test-evidence.md) · [licences](docs/licenses.md) · runbooks ([AWS go-live](docs/runbooks/aws.md), [development copy](docs/runbooks/development.md), [deploy](docs/runbooks/deploy.md), [backup/restore](docs/runbooks/backup-restore.md), [rollback](docs/runbooks/rollback.md), [incident](docs/runbooks/incident.md), [debugging](docs/runbooks/debugging.md), [secrets](docs/runbooks/secrets.md)) · user guides ([admin](docs/user-guide/admin.md), [staff](docs/user-guide/staff.md), [client](docs/user-guide/client.md))
 
 ## Quick start with Docker
 
 ```bash
-cp .env.example .env        # then replace every placeholder; for local HTTP set HYD_COOKIE_SECURE=false
-docker compose -f infra/docker-compose.yml --env-file .env up --build -d
-docker compose -f infra/docker-compose.yml --env-file .env run --rm api hyd seed-config
-docker compose -f infra/docker-compose.yml --env-file .env run --rm api hyd create-admin --email you@example.com --name "Owner"
+scripts/dev_start.sh
 ```
 
-Open http://localhost:3000 and sign in. There is no default account or password: `create-admin` asks the operator to type one (minimum 12 characters, three character classes).
+This makes a private `.env`, starts everything, and adds sample projects and one sample login per role. It prints the address and the password at the end. Nothing in it touches the live app. The same copy can run in the cloud for free: see [the development guide](docs/runbooks/development.md).
+
+To start empty instead: `cp .env.example .env`, replace every placeholder, start with `docker compose -f infra/docker-compose.yml --env-file .env up --build -d`, then run `hyd seed-config` and `hyd create-admin --email you@example.com --name "Owner"` with `docker compose ... run --rm api`. There is no default account or password.
 
 Optional malware scanning: `docker compose -f infra/docker-compose.yml --profile clamav up -d` and set `HYD_CLAMAV_HOST=clamav`.
 

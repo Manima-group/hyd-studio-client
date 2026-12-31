@@ -1,5 +1,5 @@
-# Local and staging stack. Production deployment needs separate approval; see docs/runbooks/deploy.md.
-# Usage: cp .env.example .env  (fill in values)  &&  docker compose -f infra/docker-compose.yml --env-file .env up --build
+# Development stack, on your own computer or in GitHub Codespaces. scripts/dev_start.sh fills in .env, starts it and adds
+# sample data. Production uses docker-compose.prod.yml; see docs/runbooks/aws.md.
 name: hyd-studio
 
 x-api-env: &api-env
@@ -10,12 +10,9 @@ x-api-env: &api-env
   HYD_COOKIE_SECURE: ${HYD_COOKIE_SECURE:-true}
   HYD_ALLOWED_ORIGINS: ${HYD_ALLOWED_ORIGINS:-["http://localhost:3000"]}
   HYD_PORTAL_BASE_URL: ${HYD_PORTAL_BASE_URL:-http://localhost:3000/p}
-  HYD_STORAGE_BACKEND: s3
-  HYD_S3_ENDPOINT_URL: ${HYD_S3_ENDPOINT_URL:-http://minio:9000}
-  HYD_S3_BUCKET: ${HYD_S3_BUCKET:-hyd-private}
-  HYD_S3_REGION: ${HYD_S3_REGION:-ap-south-1}
-  HYD_S3_ACCESS_KEY: ${HYD_S3_ACCESS_KEY:?set HYD_S3_ACCESS_KEY in .env}
-  HYD_S3_SECRET_KEY: ${HYD_S3_SECRET_KEY:?set HYD_S3_SECRET_KEY in .env}
+  # Uploads stay in a private volume. The live server uses Amazon S3.
+  HYD_STORAGE_BACKEND: local
+  HYD_LOCAL_STORAGE_DIR: /app/var/storage
   HYD_CLAMAV_HOST: ${HYD_CLAMAV_HOST:-}
   HYD_OCR_MODE: ${HYD_OCR_MODE:-off}
   HYD_TIMEZONE: ${HYD_TIMEZONE:-Asia/Kolkata}
@@ -45,32 +42,6 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # S3-compatible private object storage. Buckets are private; the API hands out short-lived signed URLs.
-  minio:
-    image: minio/minio:latest
-    command: ["server", "/data", "--console-address", ":9001"]
-    environment:
-      MINIO_ROOT_USER: ${HYD_S3_ACCESS_KEY}
-      MINIO_ROOT_PASSWORD: ${HYD_S3_SECRET_KEY}
-    volumes: [objects:/data]
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      retries: 20
-    restart: unless-stopped
-
-  minio-init:
-    image: minio/mc:latest
-    depends_on: { minio: { condition: service_healthy } }
-    entrypoint: ["sh", "-c"]
-    command:
-      - mc alias set local http://minio:9000 "$$MINIO_USER" "$$MINIO_PASS" && mc mb --ignore-existing local/$${BUCKET} && mc anonymous set none local/$${BUCKET}
-    environment:
-      MINIO_USER: ${HYD_S3_ACCESS_KEY}
-      MINIO_PASS: ${HYD_S3_SECRET_KEY}
-      BUCKET: ${HYD_S3_BUCKET:-hyd-private}
-    restart: "no"
-
   migrate:
     build: { context: .., dockerfile: infra/docker/api.Dockerfile }
     command: ["hyd", "migrate"]
@@ -81,16 +52,17 @@ services:
   api:
     build: { context: .., dockerfile: infra/docker/api.Dockerfile }
     environment: *api-env
+    volumes: [objects:/app/var]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-      minio-init: { condition: service_completed_successfully }
     restart: unless-stopped
 
   worker:
     build: { context: .., dockerfile: infra/docker/api.Dockerfile }
     command: ["hyd", "worker"]
     environment: *api-env
+    volumes: [objects:/app/var]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }

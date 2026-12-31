@@ -28,7 +28,7 @@ If the stack fails, its **Events** tab shows the reason with the last lines of t
 With no domain, the app starts on a temporary address such as `https://13-200-10-20.sslip.io`. It has a real certificate, but it depends on a free public service, so move to your own domain before regular use:
 
 1. At the domain registrar, add an `A` record for the app (for example `app.example.com`) pointing to `ServerAddress` from the Outputs tab.
-2. When it resolves, open AWS Systems Manager → Parameter Store → `/hyd-studio/domain`, choose **Edit**, and enter `app.example.com`.
+2. When it resolves, open AWS Systems Manager → Parameter Store → `/<stack name>/domain`, choose **Edit**, and enter `app.example.com`.
 
 The server switches within a few minutes. Links sent earlier, including client portal links, use the old address and must be sent again.
 
@@ -74,6 +74,6 @@ Open a terminal in the browser: EC2 → Instances → `hyd-studio` → **Connect
 | First setup log | `less /var/log/hyd-launch.log` |
 | New owner link, before a password is set | `docker exec hyd-prod-api-1 hyd invite-admin --email <email> --name "<name>"` |
 
-Backups are kept for 30 days, and the server cannot delete them. Files deleted or overwritten in the app stay recoverable for 30 days through S3 versioning. The app's secrets are in Parameter Store under `/hyd-studio/secrets`.
+Backups are kept for 30 days, and the server cannot delete them. Files deleted or overwritten in the app stay recoverable for 30 days through S3 versioning. The app's secrets are in Parameter Store under `/<stack name>/secrets`.
 
 Extra settings, one `NAME=value` a line, go in `/etc/hyd/extra.env`. The server applies them within a few minutes.
