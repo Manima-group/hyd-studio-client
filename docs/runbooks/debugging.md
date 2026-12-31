@@ -56,6 +56,9 @@ docker compose -f docker-compose.prod.yml exec -T web node maps/read-stack.mjs <
 
 The source maps are in the image but never published.
 
+Failures of browser extensions (translators, AI helpers, password managers) are left out, because the app cannot fix them.
+Older entries can still show one as a bare text whose trace only names `report-error.ts`.
+
 ## Settings
 
 | Setting | Default | Use |

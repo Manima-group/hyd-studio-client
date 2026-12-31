@@ -18,6 +18,15 @@ export function reloadOldPage(): boolean {
   return true;
 }
 
+/**
+ * Browser extensions run code in every page, and their failures reach the page's own error events. Ours are always errors
+ * with a trace through the app's files; an extension's name its own files, or are bare texts with no trace at all.
+ */
+export function isFromApp(e: unknown): boolean {
+  const stack = (e as Error | undefined)?.stack;
+  return typeof stack === "string" && stack.includes("/_next/static/") && !/\b[a-z-]*extension:\/\//.test(stack);
+}
+
 /** Tells the server about a mistake in the app itself, for the list at /errors. Answers of the API are recorded there already. */
 export function reportError(e: unknown) {
   if (e instanceof ApiError || (e as Error)?.name === "AbortError") return;
