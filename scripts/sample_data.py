@@ -50,6 +50,9 @@ class Session:
     def post(self, path: str, body: dict | None = None):
         return self._send("POST", path, json=body or {})
 
+    def patch(self, path: str, body: dict):
+        return self._send("PATCH", path, json=body)
+
     def put(self, path: str, body: dict):
         return self._send("PUT", path, json=body)
 
@@ -167,9 +170,10 @@ def plan(pid: str, stages: list[tuple[str, int, list[tuple[str, str, int, str]]]
     return out
 
 
-def invoice(pid: str, label: str, percent: int, dated: int, paid: list[tuple[int, str, str, bool]]) -> None:
-    i = accounts.post(f"/projects/{pid}/invoices", {"kind": "progress", "label": label, "percent": percent,
-                                                    "invoice_date": day(dated), "due_date": day(dated + 14)})
+def invoice(pid: str, label: str, dated: int, paid: list[tuple[int, str, str, bool]]) -> None:
+    """Sends one of the drafts that came with the quotation."""
+    i = next(x for x in accounts.get(f"/projects/{pid}/invoices") if x["label"] == label and x["status"] == "draft")
+    accounts.patch(f"/invoices/{i['id']}", {"invoice_date": day(dated), "due_date": day(dated + 14)})
     accounts.post(f"/invoices/{i['id']}/issue")
     for amount, method, ref, verified in paid:
         y = accounts.post(f"/projects/{pid}/payments", {"amount": amount, "method": method, "reference": ref, "paid_on": day(dated + 2),
@@ -194,8 +198,8 @@ plan(a, [
     ("Cleaning and handover", 5, [("Deep cleaning", "todo", 40, W)]),
 ])
 manager.post(f"/projects/{a}/progress/publish")
-invoice(a, "Milestone 1: booking (20%)", 20, -80, [(472000, "bank_transfer", "UTR ending 4471", True)])
-invoice(a, "Milestone 2: civil and ceiling (30%)", 30, -30,
+invoice(a, "Booking", -80, [(472000, "bank_transfer", "UTR ending 4471", True)])
+invoice(a, "Civil and ceiling", -30,
         [(400000, "bank_transfer", "UTR ending 9025", True), (150000, "cheque", "Cheque ending 118", False)])
 
 vendors = [procurement.post("/vendors", {"name": f"Vendor {n} (sample)", "phone": f"+91 00000 0003{n}"})["id"] for n in (1, 2, 3)]
@@ -266,7 +270,7 @@ owner.post(f"/projects/{c}/transitions", {"to": "mobilizing"})
 owner.post(f"/projects/{c}/transitions", {"to": "active"})
 plan(c, [("Fit-out", 80, [("Workstations and cabins", "verified", -120, W)]), ("Handover", 20, [("Snag list", "verified", -102, W)])])
 manager.post(f"/projects/{c}/progress/publish")
-invoice(c, "Final milestone", 20, -98, [(826000, "bank_transfer", "UTR ending 3310", True)])
+invoice(c, "Handover", -98, [(826000, "bank_transfer", "UTR ending 3310", True)])
 owner.post(f"/projects/{c}/transitions", {"to": "quality_inspection"})
 for item in manager.get(f"/projects/{c}/handover")["items"]:
     if item["key"] != "client_acceptance":

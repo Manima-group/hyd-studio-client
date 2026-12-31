@@ -213,6 +213,69 @@
         "title": "BillIn",
         "type": "object"
       },
+      "BillingIn": {
+        "description": "How the price is billed: with or without GST, and in which payments. The invoices follow it.",
+        "properties": {
+          "gst": {
+            "title": "Gst",
+            "type": "boolean"
+          },
+          "milestones": {
+            "items": {
+              "$ref": "#/components/schemas/MilestoneIn"
+            },
+            "maxItems": 12,
+            "title": "Milestones",
+            "type": "array"
+          },
+          "no_tax_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Tax Reason"
+          },
+          "prices_include_gst": {
+            "default": false,
+            "title": "Prices Include Gst",
+            "type": "boolean"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Version"
+          },
+          "tax_rate_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Rate Id"
+          }
+        },
+        "required": [
+          "gst",
+          "milestones"
+        ],
+        "title": "BillingIn",
+        "type": "object"
+      },
       "Body_add_photo_api_v1_site_visits__vid__photos_post": {
         "properties": {
           "caption": {
@@ -2336,6 +2399,124 @@
         "title": "InvoiceIn",
         "type": "object"
       },
+      "InvoicePatch": {
+        "description": "What a person may set on a draft. Its amount comes from the quotation and the payment split.",
+        "properties": {
+          "buyer": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "invoice_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Date"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "pattern": "^(en|te|hi)$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "payment_instructions": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Instructions"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Version"
+          },
+          "terms_list": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TermIn"
+                },
+                "maxItems": 40,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms List"
+          }
+        },
+        "title": "InvoicePatch",
+        "type": "object"
+      },
       "ItemResult": {
         "properties": {
           "create_snag": {
@@ -4434,6 +4615,16 @@
       },
       "QuotationIn": {
         "properties": {
+          "billing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "locale": {
             "default": "en",
             "pattern": "^(en|te|hi)$",
@@ -4463,6 +4654,22 @@
           "title"
         ],
         "title": "QuotationIn",
+        "type": "object"
+      },
+      "QuoteLeadIn": {
+        "properties": {
+          "billing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillingIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "QuoteLeadIn",
         "type": "object"
       },
       "QuoteResponseIn": {
@@ -4944,6 +5151,44 @@
         "title": "RotateIn",
         "type": "object"
       },
+      "SavedTerm": {
+        "properties": {
+          "body": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Body",
+            "type": "string"
+          },
+          "locale": {
+            "default": "en",
+            "pattern": "^(en|te|hi)$",
+            "title": "Locale",
+            "type": "string"
+          },
+          "on_invoice": {
+            "default": false,
+            "title": "On Invoice",
+            "type": "boolean"
+          },
+          "on_quotation": {
+            "default": true,
+            "title": "On Quotation",
+            "type": "boolean"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "body"
+        ],
+        "title": "SavedTerm",
+        "type": "object"
+      },
       "SegmentIn": {
         "properties": {
           "count": {
@@ -5376,6 +5621,82 @@
           "accepted"
         ],
         "title": "SnagVerify",
+        "type": "object"
+      },
+      "SplitIn": {
+        "properties": {
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/SplitPart"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Parts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "parts"
+        ],
+        "title": "SplitIn",
+        "type": "object"
+      },
+      "SplitPart": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "SplitPart",
         "type": "object"
       },
       "StageIn": {
@@ -6010,33 +6331,38 @@
         "title": "TaxIn",
         "type": "object"
       },
-      "TemplateIn": {
+      "TermIn": {
         "properties": {
-          "active": {
-            "default": true,
-            "title": "Active",
-            "type": "boolean"
-          },
-          "name": {
-            "maxLength": 120,
+          "body": {
+            "maxLength": 2000,
             "minLength": 1,
-            "title": "Name",
+            "title": "Body",
             "type": "string"
           },
-          "stages": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Stages",
-            "type": "array"
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
           }
         },
         "required": [
-          "name",
-          "stages"
+          "title",
+          "body"
         ],
-        "title": "TemplateIn",
+        "title": "TermIn",
         "type": "object"
       },
       "TermsIn": {
@@ -6732,6 +7058,18 @@
             ],
             "title": "Fees Label"
           },
+          "intro": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intro"
+          },
           "locale": {
             "anyOf": [
               {
@@ -6846,6 +7184,21 @@
               }
             ],
             "title": "Terms"
+          },
+          "terms_list": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TermIn"
+                },
+                "maxItems": 40,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms List"
           },
           "terms_template_id": {
             "anyOf": [
@@ -7151,6 +7504,35 @@
         "title": "WorkUpdateIn",
         "type": "object"
       },
+      "hyd__routers__admin__TemplateIn": {
+        "properties": {
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "stages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Stages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "stages"
+        ],
+        "title": "TemplateIn",
+        "type": "object"
+      },
       "hyd__routers__attendance__ReviewIn": {
         "properties": {
           "adjusted_end": {
@@ -7194,6 +7576,73 @@
           "note"
         ],
         "title": "ReviewIn",
+        "type": "object"
+      },
+      "hyd__routers__documents__TemplateIn": {
+        "properties": {
+          "accent_color": {
+            "default": "#2E74B5",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Accent Color",
+            "type": "string"
+          },
+          "client_signature": {
+            "default": true,
+            "title": "Client Signature",
+            "type": "boolean"
+          },
+          "extra_contact": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Extra Contact",
+            "type": "string"
+          },
+          "main_color": {
+            "default": "#1F3864",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Main Color",
+            "type": "string"
+          },
+          "paid_stamp": {
+            "default": true,
+            "title": "Paid Stamp",
+            "type": "boolean"
+          },
+          "show_logo": {
+            "default": true,
+            "title": "Show Logo",
+            "type": "boolean"
+          },
+          "signatory_name": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Signatory Name",
+            "type": "string"
+          },
+          "signatory_title": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Signatory Title",
+            "type": "string"
+          },
+          "signature": {
+            "default": true,
+            "title": "Signature",
+            "type": "boolean"
+          },
+          "texts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "default": {},
+            "title": "Texts",
+            "type": "object"
+          }
+        },
+        "title": "TemplateIn",
         "type": "object"
       },
       "hyd__routers__procurement__ReturnIn": {
@@ -9354,6 +9803,99 @@
         ]
       }
     },
+    "/api/v1/credit-notes/{cid}/issue": {
+      "post": {
+        "description": "Gives the client back what was invoiced beyond the agreed price. The invoice itself stays as it was sent.",
+        "operationId": "issue_credit_note_api_v1_credit_notes__cid__issue_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Credit Note",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/credit-notes/{cid}/pdf": {
+      "get": {
+        "operationId": "credit_note_pdf_api_v1_credit_notes__cid__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "inline",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Inline",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Credit Note Pdf",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/daily-reports/{rid}/review": {
       "post": {
         "operationId": "review_daily_api_v1_daily_reports__rid__review_post",
@@ -9653,6 +10195,124 @@
         "summary": "Dial",
         "tags": [
           "client-access"
+        ]
+      }
+    },
+    "/api/v1/document-template": {
+      "get": {
+        "operationId": "get_template_api_v1_document_template_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Template",
+        "tags": [
+          "documents"
+        ]
+      },
+      "put": {
+        "operationId": "put_template_api_v1_document_template_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/hyd__routers__documents__TemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Template",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/document-template/preview": {
+      "post": {
+        "description": "A made-up document in the template as it stands on the screen, saved or not.",
+        "operationId": "preview_api_v1_document_template_preview_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "quotation",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "locale",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "title": "Locale",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/hyd__routers__documents__TemplateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview",
+        "tags": [
+          "documents"
         ]
       }
     },
@@ -9973,7 +10633,7 @@
     },
     "/api/v1/enquiries/{eid}/quotation": {
       "post": {
-        "description": "Starts the quotation of a visited lead, with a line for every room measured on site.",
+        "description": "Starts the quotation of a visited lead, with a line for every room measured on site, and its draft invoices.",
         "operationId": "quote_lead_api_v1_enquiries__eid__quotation_post",
         "parameters": [
           {
@@ -9987,6 +10647,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/QuoteLeadIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "content": {
@@ -11106,6 +11783,55 @@
           }
         },
         "summary": "Get Invoice",
+        "tags": [
+          "finance"
+        ]
+      },
+      "patch": {
+        "operationId": "patch_invoice_api_v1_invoices__iid__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Iid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoicePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Invoice",
         "tags": [
           "finance"
         ]
@@ -12459,6 +13185,57 @@
         ]
       }
     },
+    "/api/v1/portal/credit-notes/{cid}/pdf": {
+      "get": {
+        "operationId": "credit_note_pdf_api_v1_portal_credit_notes__cid__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "inline",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Inline",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Credit Note Pdf",
+        "tags": [
+          "client-portal"
+        ]
+      }
+    },
     "/api/v1/portal/decisions": {
       "get": {
         "operationId": "decisions_api_v1_portal_decisions_get",
@@ -13273,7 +14050,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TemplateIn"
+                "$ref": "#/components/schemas/hyd__routers__admin__TemplateIn"
               }
             }
           },
@@ -13324,7 +14101,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TemplateIn"
+                "$ref": "#/components/schemas/hyd__routers__admin__TemplateIn"
               }
             }
           },
@@ -15148,6 +15925,58 @@
         "summary": "Create Inspection",
         "tags": [
           "quality"
+        ]
+      }
+    },
+    "/api/v1/projects/{pid}/invoice-split": {
+      "put": {
+        "description": "Another payment split for the part of the agreed price that is not invoiced yet.",
+        "operationId": "put_split_api_v1_projects__pid__invoice_split_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Split",
+        "tags": [
+          "finance"
         ]
       }
     },
@@ -17840,6 +18669,57 @@
         ]
       }
     },
+    "/api/v1/quotation-versions/{vid}/billing": {
+      "put": {
+        "operationId": "put_billing_api_v1_quotation_versions__vid__billing_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Billing",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
     "/api/v1/quotation-versions/{vid}/expire": {
       "post": {
         "operationId": "expire_api_v1_quotation_versions__vid__expire_post",
@@ -17927,6 +18807,48 @@
           }
         },
         "summary": "Import Boq",
+        "tags": [
+          "quotations"
+        ]
+      }
+    },
+    "/api/v1/quotation-versions/{vid}/invoices": {
+      "get": {
+        "description": "The invoices of this quotation, drafts included, whatever its revision.",
+        "operationId": "version_invoices_api_v1_quotation_versions__vid__invoices_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Version Invoices",
         "tags": [
           "quotations"
         ]
@@ -21350,6 +22272,155 @@
         "summary": "Retire Tax",
         "tags": [
           "administration"
+        ]
+      }
+    },
+    "/api/v1/terms-items": {
+      "get": {
+        "operationId": "list_items_api_v1_terms_items_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Items",
+        "tags": [
+          "documents"
+        ]
+      },
+      "post": {
+        "operationId": "add_item_api_v1_terms_items_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedTerm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Item",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/terms-items/{tid}": {
+      "patch": {
+        "description": "Documents that already use the term keep the wording they have.",
+        "operationId": "change_item_api_v1_terms_items__tid__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedTerm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Item",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/terms-items/{tid}/remove": {
+      "post": {
+        "operationId": "remove_item_api_v1_terms_items__tid__remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Item",
+        "tags": [
+          "documents"
         ]
       }
     },

@@ -35,7 +35,7 @@ def verified_progress(db: Session, ids) -> dict[uuid.UUID, Decimal]:
 
 
 def finance_totals(db: Session, within: Callable) -> dict:
-    invoiced, paid = db.execute(select(func.coalesce(func.sum(Invoice.total), 0), func.coalesce(func.sum(Invoice.paid), 0))
+    invoiced, paid = db.execute(select(func.coalesce(func.sum(Invoice.payable), 0), func.coalesce(func.sum(Invoice.paid), 0))
                                 .where(within(Invoice.project_id), Invoice.status.in_(ISSUED))).one()
     money_in = dict(db.execute(select(Payment.kind, func.sum(Payment.amount)).where(
         within(Payment.project_id), Payment.status == "verified").group_by(Payment.kind)).tuples().all())

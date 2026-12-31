@@ -244,6 +244,20 @@ class TermsTemplate(Entity, Base):
     approved_by: Mapped[uuid.UUID | None] = user_fk()
 
 
+class TermsItem(Entity, Base):
+    """One saved term or condition, to be ticked on quotations and invoices. ``{tax}`` in it stands for the sentence that
+    follows from the GST choice."""
+
+    __tablename__ = "terms_items"
+    title: Mapped[str] = string(120, nullable=False)
+    body: Mapped[str] = req_text()
+    locale: Mapped[str] = string(5, nullable=False, default="en")
+    sort: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    on_quotation: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)  # ticked from the start
+    on_invoice: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
 # ---------------------------------------------------------------- quotation
 
 
@@ -277,8 +291,11 @@ class QuotationVersion(Entity, Base):
     fees: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0"), nullable=False)
     fees_label: Mapped[str | None] = string(120)
     fee_tax_rate_id: Mapped[uuid.UUID | None] = fk("tax_rates.id", index=False)
+    default_tax_rate_id: Mapped[uuid.UUID | None] = fk("tax_rates.id", index=False)  # the GST new lines start with
     terms: Mapped[str | None] = text()
     terms_template_id: Mapped[uuid.UUID | None] = fk("terms_templates.id", index=False)
+    terms_list: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)  # ticked terms: [{id, title, body}]
+    intro: Mapped[str | None] = text()  # instead of the opening text of the template
     exclusions: Mapped[str | None] = text()
     warranty_text: Mapped[str | None] = text()
     notes: Mapped[str | None] = text()

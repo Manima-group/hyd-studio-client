@@ -29,6 +29,7 @@ from hyd.models import (
     SiteVisit,
     SiteVisitMeasurement,
 )
+from hyd.services import invoicing
 from hyd.services.enquiry_flow import carry_into_project, notify_stage, room_size
 from hyd.services.office_team import join_project
 
@@ -202,6 +203,7 @@ def close_quoting(db: Session, e: Enquiry, p: Principal, reason: str | None) -> 
             ["draft", "review", *WITH_CLIENT]))):
         advance("quotation", v, "withdrawn", "withdraw")
         v.status_reason = reason
+        invoicing.drop_drafts(db, v.quotation_id)
     for g in db.scalars(select(AccessGrant).where(AccessGrant.project_id == pr.id, AccessGrant.status == "active")):
         g.status, g.revoked_by, g.revoked_reason = "revoked", p.id, reason
         revoke_sessions(db, g.id)

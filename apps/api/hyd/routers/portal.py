@@ -36,6 +36,7 @@ from hyd.models import (
     Client,
     ClientFeedback,
     ClientSession,
+    CreditNote,
     DecisionRequest,
     DesignVersion,
     DocumentRecord,
@@ -65,6 +66,8 @@ from hyd.routers.client_access import code_hash
 from hyd.routers.estimates import apply_client_co_decision
 from hyd.routers.media import read_upload, stream_media
 from hyd.routers.quotes import accept_version, client_safe, pdf_response
+from hyd.services.documents import with_paid_stamp
+from hyd.services.invoicing import credit_notes_of
 from hyd.services.media import store_upload
 from hyd.services.storage import get_storage
 
@@ -274,14 +277,14 @@ def _deadlines(db: Session, pid: uuid.UUID) -> list[dict]:
     for inv in db.scalars(select(Invoice).where(Invoice.project_id == pid,
                                                 Invoice.status.in_(["issued", "partially_paid"]))):
         out.append({"kind": "invoice", "title": inv.number, "due": inv.due_date, "ref": str(inv.id),
-                    "amount": inv.total - inv.paid})
+                    "amount": inv.payable - inv.paid})
     return sorted(out, key=lambda x: (x["due"] is None, x["due"] or date.max))
 
 
 def _payment_summary(db: Session, pr: Project) -> dict:
     invoices = db.scalars(select(Invoice).where(Invoice.project_id == pr.id,
                                                 Invoice.status.in_(["issued", "partially_paid", "paid"]))).all()
-    invoiced = sum((i.total for i in invoices), Decimal(0))
+    invoiced = sum((i.payable for i in invoices), Decimal(0))
     paid = sum((i.paid for i in invoices), Decimal(0))
     return {"contract_value": pr.contract_value, "invoiced": invoiced, "verified_paid": paid,
             "outstanding": invoiced - paid}
@@ -426,15 +429,19 @@ def respond_quotation(vid: uuid.UUID, body: QuoteResponseIn, c: ClientCtx = Depe
 @router.get("/invoices")
 def invoices(c: ClientCtx = Depends(client), db: Session = Depends(get_db)):
     out = []
-    for inv in db.scalars(select(Invoice).where(Invoice.project_id == c.project_id,
-                                                Invoice.status.in_(["issued", "partially_paid", "paid"]))
-                          .order_by(Invoice.invoice_date)):
+    sent = db.scalars(select(Invoice).where(Invoice.project_id == c.project_id,
+                                            Invoice.status.in_(["issued", "partially_paid", "paid"]))
+                      .order_by(Invoice.invoice_date)).all()
+    notes = credit_notes_of(db, [i.id for i in sent])
+    for inv in sent:
         lines = [pick(ln, ["description", "net", "tax_rate", "tax"])
                  for ln in db.scalars(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id))]
         overdue = inv.status != "paid" and inv.due_date and inv.due_date < date.today()
         out.append({**pick(inv, ["id", "number", "kind", "label", "status", "invoice_date", "due_date", "net", "tax",
-                                 "total", "paid", "payment_instructions"]),
-                    "balance": inv.total - inv.paid, "overdue": bool(overdue), "lines": lines})
+                                 "total", "credited", "paid", "payment_instructions"]),
+                    "balance": inv.payable - inv.paid, "overdue": bool(overdue), "lines": lines,
+                    "credit_notes": [pick(n, ["id", "number", "note_date", "total", "reason"])
+                                     for n in notes[inv.id] if n.status == "issued"]})
     payments = []
     for pay in db.scalars(select(Payment).where(Payment.project_id == c.project_id, Payment.kind == "payment",
                                                 Payment.status == "verified").order_by(Payment.paid_on)):
@@ -456,7 +463,15 @@ def invoice_pdf(iid: uuid.UUID, inline: bool = False, c: ClientCtx = Depends(cli
             or not inv.document_media_id):
         raise NotFound("Invoice")
     m = db.get(MediaAsset, inv.document_media_id)
-    return pdf_response(get_storage().get(m.storage_key), f"{inv.number}.pdf", inline)
+    return pdf_response(with_paid_stamp(db, inv, get_storage().get(m.storage_key)), f"{inv.number}.pdf", inline)
+
+
+@router.get("/credit-notes/{cid}/pdf")
+def credit_note_pdf(cid: uuid.UUID, inline: bool = False, c: ClientCtx = Depends(client), db: Session = Depends(get_db)):
+    n = db.get(CreditNote, cid)
+    if n is None or n.project_id != c.project_id or n.status != "issued" or not n.document_media_id:
+        raise NotFound("Credit note")
+    return pdf_response(get_storage().get(db.get(MediaAsset, n.document_media_id).storage_key), f"{n.number}.pdf", inline)
 
 
 @router.get("/receipts/{rid}/pdf")

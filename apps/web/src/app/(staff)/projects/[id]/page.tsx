@@ -53,7 +53,7 @@ const TABS: TabDef[] = [
 ];
 
 /** Before the client approves the quotation there is no project yet, only what the quotation needs. */
-const QUOTING_TABS = ["quotations", "measurements", "media", "client_access"];
+const QUOTING_TABS = ["quotations", "finance", "measurements", "media", "client_access"];
 
 export default function ProjectWorkspace() {
   const { id } = useParams<{ id: string }>();

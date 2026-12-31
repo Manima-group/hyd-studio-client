@@ -13,8 +13,8 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
-from sqlalchemy import and_, false, func, or_, select, true
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, exists, false, func, or_, select, true
+from sqlalchemy.orm import Session, aliased
 
 from hyd.config import get_settings
 from hyd.core.bulk import group, once, read_memo
@@ -29,6 +29,7 @@ from hyd.models import (
     AttendanceSession,
     ChangeOrder,
     Client,
+    CreditNote,
     DailyReport,
     DecisionRequest,
     DesignVersion,
@@ -39,7 +40,6 @@ from hyd.models import (
     Material,
     MaterialRequest,
     MaterialRequestLine,
-    Organization,
     Payment,
     Project,
     Publication,
@@ -57,9 +57,9 @@ from hyd.models import (
     WarrantyItem,
     WorkUpdate,
 )
-from hyd.routers.admin import org_dict
 from hyd.routers.finance import finance_summary
 from hyd.routers.quotes import client_requests
+from hyd.services.documents import document_org
 from hyd.services.enquiry_flow import PRIORITY_RANK, TODO_VISIT, approvers, day_bounds, visit_order, visits_out
 from hyd.services.lead_quotation import TO_QUOTE
 from hyd.services.material_requests import WAITING, request_approvers
@@ -196,8 +196,8 @@ def _dashboard(db: Session, p: Principal) -> dict:
             Enquiry.status.not_in(["converted", "lost", "cancelled"]), Enquiry.next_followup_at < end))
         out["visits"] = _visits_overview(db)
     if _scoped_projects(db, p, "finance.view"):
-        recv = db.execute(select(func.coalesce(func.sum(Invoice.total - Invoice.paid), 0),
-                                 func.coalesce(func.sum(Invoice.total - Invoice.paid).filter(Invoice.due_date < today), 0))
+        recv = db.execute(select(func.coalesce(func.sum(Invoice.payable - Invoice.paid), 0),
+                                 func.coalesce(func.sum(Invoice.payable - Invoice.paid).filter(Invoice.due_date < today), 0))
                           .where(_in_scope(db, p, "finance.view", Invoice.project_id),
                                  Invoice.status.in_(["issued", "partially_paid"]))).one()
         month_start = today.replace(day=1)
@@ -423,9 +423,23 @@ PENDING_AT: dict[str, tuple[str, str | None]] = {
     "quotation_request": ("quotations", "quotations"), "change_order": ("change_orders", None),
     "material_request": ("materials", "materials"), "purchase_order": ("materials", "materials"),
     "bill": ("bills", "bills"), "payment": ("finance", "payments"), "payment_reversal": ("finance", "payments"),
+    "invoice": ("finance", "payments"), "credit_note": ("finance", "payments"),
     "attendance_exception": ("attendance", "attendance"), "publication": ("media", None),
     "daily_report": ("media", None), "snag": ("quality", None), "ticket": ("quality", "service"),
 }
+
+
+def _to_send():
+    """Drafts whose time has come: the first one once the quotation is approved, a later one on its due date, and what a
+    change order or a person added."""
+    other = aliased(Invoice)
+    begun = exists().where(other.project_id == Invoice.project_id, other.status.in_(["issued", "partially_paid", "paid"]))
+    before = exists().where(other.project_id == Invoice.project_id, other.status == "draft", other.auto,
+                            other.part < Invoice.part)
+    return and_(
+        exists().where(Project.id == Invoice.project_id, Project.accepted_quotation_version_id == Invoice.quotation_version_id,
+                       Project.status.not_in(["cancelled", "archived"])),
+        or_(Invoice.auto.is_(False), Invoice.kind == "progress", Invoice.due_date <= date.today(), and_(~begun, ~before)))
 
 
 def _own_work(db: Session, p: Principal) -> list[dict]:
@@ -449,6 +463,10 @@ def _own_work(db: Session, p: Principal) -> list[dict]:
             and_(ExpenseBill.status == "returned", ExpenseBill.submitted_by == p.id),
             and_(ExpenseBill.status.in_(["approved", "partially_paid"]),
                  ExpenseBill.project_id.in_(held("vendorpayments.manage"))))),
+        *rows("invoice", Invoice, lambda o: o.label, lambda o: f"/invoices/{o.id}",
+              Invoice.status == "draft", _to_send(), Invoice.project_id.in_(held("invoices.manage"))),
+        *rows("credit_note", CreditNote, lambda o: o.reason, lambda o: f"/credit-notes/{o.id}",
+              CreditNote.status == "draft", CreditNote.project_id.in_(held("invoices.manage"))),
         *rows("snag", Snag, lambda o: f"Snag: {o.defect_type}", lambda o: f"/snags/{o.id}",
               Snag.assignee_id == p.id, Snag.status == "assigned"),
         *rows("ticket", ServiceTicket, lambda o: f"{o.number} · {o.title}",
@@ -625,9 +643,10 @@ def r_collections(db, ids, start, end):
     for inv in db.scalars(select(Invoice).where(Invoice.project_id.in_(ids),
                                                 Invoice.status.in_(["issued", "partially_paid", "paid"]))
                           .order_by(Invoice.due_date)):
-        bal = inv.total - inv.paid
+        bal = inv.payable - inv.paid
         yield {"invoice": inv.number, "project": codes[inv.project_id], "invoice_date": inv.invoice_date,
-               "due_date": inv.due_date, "total": inv.total, "paid": inv.paid, "balance": bal, "status": inv.status,
+               "due_date": inv.due_date, "total": inv.total, "credited": inv.credited, "paid": inv.paid, "balance": bal,
+               "status": inv.status,
                "days_overdue": max((today - inv.due_date).days, 0) if bal > 0 and inv.due_date else 0}
 
 
@@ -730,7 +749,7 @@ def run_report(key: str, project_id: uuid.UUID | None = None, start: date | None
     audit(db, "report.run", "report", key, actor=p, authority=spec["perm"], format=format, rows=len(rows))
     db.commit()
     if format == "pdf":
-        pdf = render_report(spec["title"], f"{s:%d %b %Y} to {e:%d %b %Y}", rows, org_dict(db.scalar(select(Organization))))
+        pdf = render_report(spec["title"], f"{s:%d %b %Y} to {e:%d %b %Y}", rows, document_org(db))
         return Response(pdf, media_type="application/pdf", headers={
             "Content-Disposition": f'attachment; filename="{key}_{s}_{e}.pdf"', "Cache-Control": "private, no-store"})
     if format == "csv":

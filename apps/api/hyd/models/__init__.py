@@ -35,6 +35,7 @@ from hyd.models.commercial import (  # noqa: F401
     SurveyPublication,
     SurveyRevision,
     TaxRate,
+    TermsItem,
     TermsTemplate,
 )
 from hyd.models.crm import (  # noqa: F401
@@ -50,6 +51,7 @@ from hyd.models.operations import (  # noqa: F401
     AttendanceException,
     AttendanceSession,
     BillExtractionJob,
+    CreditNote,
     Delivery,
     DeliveryLine,
     ExpenseBill,

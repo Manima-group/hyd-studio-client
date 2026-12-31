@@ -36,7 +36,6 @@ from hyd.models import (
     Inspection,
     InspectionItem,
     MediaAsset,
-    Organization,
     Payment,
     Project,
     ProjectMember,
@@ -48,9 +47,9 @@ from hyd.models import (
     Snag,
     WarrantyItem,
 )
-from hyd.routers.admin import org_dict
 from hyd.routers.projects import ensure_checklist
 from hyd.routers.quotes import pdf_response
+from hyd.services.documents import document_org
 from hyd.services.media import store_generated
 from hyd.services.pdf import render_handover
 from hyd.services.storage import get_storage
@@ -408,7 +407,7 @@ def finalize_handover(pid: uuid.UUID, p: Principal = Depends(principal), db: Ses
         raise Validation("Mandatory handover items are incomplete", {"blockers": ",".join(blockers)},
                          code="handover_blocked")
     cl = ensure_checklist(db, pid)
-    org = org_dict(db.scalar(select(Organization)))
+    org = document_org(db)
     pkg = build_package(db, pr)
     pdf = render_handover(pkg, org)
     asset = store_generated(db, data=pdf, filename=f"{pr.code}_handover.pdf", project_id=pid, created_by=p.id)
@@ -428,7 +427,7 @@ def handover_package(pid: uuid.UUID, p: Principal = Depends(principal), db: Sess
     if cl.package_media_id:
         m = db.get(MediaAsset, cl.package_media_id)
         return pdf_response(get_storage().get(m.storage_key), f"{pr.code}_handover.pdf")
-    org = org_dict(db.scalar(select(Organization)))
+    org = document_org(db)
     data = render_handover(build_package(db, pr), org)
     db.rollback()
     return Response(data, media_type="application/pdf", headers={

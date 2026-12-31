@@ -36,6 +36,7 @@ def test_lists_do_not_query_for_each_row(make_user, project, queries):
             e = ok(owner.post("/enquiries", json={"client_id": cid, "requirements": "Kitchen"}), 201)
             ok(owner.post("/site-visits", json={"enquiry_id": e["id"], "assigned_user_id": str(visitor.user.id),
                                                 "scheduled_at": "2030-01-01T05:00:00Z"}), 201)
+            ok(owner.post(f"/projects/{pr.id}/quotations", json={"title": f"Works {i}"}), 201)  # with its draft invoice
             ok(visitor.post(f"/projects/{pr.id}/material-requests", json={"reason": "Site needs it", "lines": [
                 {"description": f"Item {i}", "quantity": "2", "unit": "nos"}]}), 201)
             stage = ok(owner.post(f"/projects/{pr.id}/stages", json={"name": f"Stage {i}", "weight": "1"}), 201)
@@ -43,7 +44,7 @@ def test_lists_do_not_query_for_each_row(make_user, project, queries):
 
     paths = ["/enquiries", "/site-visits", "/quotations", "/projects", "/material-requests", "/approvals", "/approvals/sent",
              "/pending", "/dashboard", "/users", "/site-visits/assignees", "/audit", f"/projects/{pr.id}/tasks",
-             f"/projects/{pr.id}/timeline", f"/projects/{pr.id}/progress", f"/projects/{pr.id}/material-requests"]
+             "/invoices", f"/projects/{pr.id}/invoices", f"/projects/{pr.id}/timeline", f"/projects/{pr.id}/progress", f"/projects/{pr.id}/material-requests"]
     add(2)
     few = {p: queries(owner, p) for p in paths}
     add(4)

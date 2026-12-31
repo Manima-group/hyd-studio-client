@@ -133,9 +133,14 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   await expect.poll(() => details.locator("img").first().evaluate((x: HTMLImageElement) => x.naturalWidth)).toBeGreaterThan(0);
   await shot(page, `${info.project.name}-6a-quotations`);
   await page.getByRole("button", { name: `Prepare quotation: ${lead}` }).click();
+  const ask = page.getByRole("dialog");
+  await ask.getByRole("radio", { name: /^Without GST/ }).check(); // no rate is approved in this database yet
+  await ask.getByLabel("Reason for no tax").fill("Test quotation");
+  await ask.getByRole("button", { name: "20/80" }).click();
+  await ask.getByRole("button", { name: "Create quotation and invoices" }).click();
   await expect(page.getByText("This is not a project yet.")).toBeVisible();
   await expect(page.getByText("12' 6\" x 10'")).toBeVisible();
-  await expect(page.getByRole("tab")).toHaveCount(4);
+  await expect(page.getByRole("tab")).toHaveCount(5);
   await expect(page.getByText("5 x 3 m")).toBeVisible();
   await expect(menu.getByRole("link", { name: /^Quotations/ })).toHaveAttribute("aria-current", "page");
   await shot(page, `${info.project.name}-6b-prepared`);
@@ -153,7 +158,7 @@ test("a lead goes from enquiry, through an assigned site visit, to a project", a
   page.on("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Issue to client" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Issue to client" }).click();
-  await expect(page.getByRole("link", { name: "PDF" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "PDF", exact: true })).toBeVisible();
 
   // The client opens the private link and approves, which wins the lead.
   const quoting = page.url().match(/projects\/([0-9a-f-]{36})/)![1];

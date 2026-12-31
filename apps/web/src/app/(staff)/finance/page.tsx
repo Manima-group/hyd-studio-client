@@ -18,7 +18,7 @@ import { usePaged } from "@/lib/paged";
 import { resolveLink } from "@/lib/links";
 import { useSession } from "@/lib/session";
 
-type Inv = { id: string; project_id: string; project_title: string; number: string | null; label: string; status: string; invoice_date: string; due_date: string; total: string; paid: string; balance: string; overdue: boolean };
+type Inv = { id: string; project_id: string; project_title: string; number: string | null; label: string; status: string; invoice_date: string | null; due_date: string | null; ready: boolean; total: string; paid: string; balance: string; overdue: boolean };
 type Pay = { recorded_by: string; id: string; project_id: string; project_title: string; kind: string; amount: string; method: string; reference: string | null; paid_on: string; status: string; duplicate_warning: boolean };
 type Totals = { invoiced: string; received: string; outstanding: string; vendor_paid: string; vendor_to_pay: string };
 
@@ -72,11 +72,11 @@ export default function FinancePage() {
         {invoices.error ? <ErrorNote error={invoices.error} /> : !invoices.data ? <Loading /> : invoices.data.items.length === 0 ? <Empty>{t("finance.no_invoices")}</Empty> : (
           <Table label={t("finance.invoices")} head={[t("finance.invoice"), t("reports.project"), t("common.due_date"), { label: t("common.amount"), num: true }, { label: t("finance.received"), num: true }, t("common.status")]}>
             {invoices.data.items.map((i) => (
-              <Row key={i.id} item={i.id} title={<Link className="hover:underline" href={resolveLink(`/invoices/${i.id}`, i.project_id)}>{i.number ?? t("status.draft")}</Link>} hint={`${i.label} · ${fmtDate(i.invoice_date, locale)}`}>
+              <Row key={i.id} item={i.id} title={<Link className="hover:underline" href={resolveLink(`/invoices/${i.id}`, i.project_id)}>{i.number ?? t("status.draft")}</Link>} hint={[i.label, i.invoice_date ? fmtDate(i.invoice_date, locale) : null].filter(Boolean).join(" · ")}>
                 <td>{i.project_title}</td>
-                <td className="whitespace-nowrap">{fmtDate(i.due_date, locale)}</td>
+                <td className="whitespace-nowrap">{i.due_date ? fmtDate(i.due_date, locale) : "—"}</td>
                 <Num>{inr(i.total)}</Num><Num>{inr(i.paid)}</Num>
-                <td><StatusTag status={i.overdue ? "overdue" : i.status} /></td>
+                <td><StatusTag status={i.overdue ? "overdue" : i.status} label={i.status === "draft" && !i.ready ? t("invoice.waits_client") : undefined} /></td>
               </Row>
             ))}
           </Table>

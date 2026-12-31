@@ -69,8 +69,39 @@ def _db() -> Session:
     return session_factory()()
 
 
+# Saved terms to start with: title, text, ticked on new quotations, ticked on new invoices. Changed under Settings →
+# Documents. "{tax}" becomes the sentence that follows from the GST choice.
+SAVED_TERMS = {
+    "en": [
+        ("Timeline", "Work starts once the first payment is received. The dates depend on approvals and access to the site.",
+         True, False),
+        ("Payment", "Payments are due as given in the payment schedule.", True, False),
+        ("Payment", "Please pay by the due date and mention the invoice number.", False, True),
+        ("Taxes", "{tax}", True, True),
+        ("Changes", "Work that is not listed is quoted separately and starts after your written approval.", True, False),
+        ("Validity", "The prices hold until the validity date of this quotation.", True, False),
+    ],
+    "te": [
+        ("కాలక్రమం", "మొదటి చెల్లింపు అందిన తర్వాత పని మొదలవుతుంది. తేదీలు సకాలంలో అనుమతులు మరియు సైట్ ప్రవేశంపై ఆధారపడి ఉంటాయి.", True, False),
+        ("చెల్లింపు", "చెల్లింపులు చెల్లింపు షెడ్యూల్ ప్రకారం చేయాలి.", True, False),
+        ("చెల్లింపు", "దయచేసి గడువు తేదీలోగా చెల్లించి, ఇన్వాయిస్ సంఖ్యను పేర్కొనండి.", False, True),
+        ("పన్నులు", "{tax}", True, True),
+        ("మార్పులు", "జాబితాలో లేని పనికి విడిగా కొటేషన్ ఇస్తాము. మీ రాతపూర్వక ఆమోదం తర్వాత అది మొదలవుతుంది.", True, False),
+        ("చెల్లుబాటు", "ఈ కొటేషన్ చెల్లుబాటు తేదీ వరకు ధరలు వర్తిస్తాయి.", True, False),
+    ],
+    "hi": [
+        ("समय-सीमा", "पहला भुगतान मिलने के बाद काम शुरू होता है। तिथियाँ समय पर स्वीकृति और साइट तक पहुँच पर निर्भर हैं।", True, False),
+        ("भुगतान", "भुगतान, भुगतान अनुसूची के अनुसार देय हैं।", True, False),
+        ("भुगतान", "कृपया देय तिथि तक भुगतान करें और चालान संख्या लिखें।", False, True),
+        ("कर", "{tax}", True, True),
+        ("बदलाव", "जो काम सूची में नहीं है उसका कोटेशन अलग से दिया जाता है और वह आपकी लिखित स्वीकृति के बाद शुरू होता है।", True, False),
+        ("वैधता", "कीमतें इस कोटेशन की वैधता तिथि तक मान्य हैं।", True, False),
+    ],
+}
+
+
 def seed_config(db: Session) -> list[str]:
-    from hyd.models import DocumentSequence, ProjectTemplate, Role, RolePermission, TermsTemplate
+    from hyd.models import DocumentSequence, ProjectTemplate, Role, RolePermission, TermsItem, TermsTemplate
 
     done = []
     for key, preset in ROLE_PRESETS.items():
@@ -89,8 +120,13 @@ def seed_config(db: Session) -> list[str]:
     for key, prefix in DEFAULT_PREFIXES.items():
         if not db.scalar(select(DocumentSequence).where(DocumentSequence.key == key)):
             db.add(DocumentSequence(key=key, prefix=prefix, padding=4, next_value=1, reset_yearly=key in (
-                "invoice", "receipt", "quotation")))
+                "invoice", "receipt", "quotation", "credit_note")))
             done.append(f"sequence:{key}")
+    if not db.scalar(select(TermsItem.id).limit(1)):
+        for locale, terms in SAVED_TERMS.items():
+            db.add_all(TermsItem(locale=locale, title=title, body=body, sort=i, on_quotation=quotation, on_invoice=invoice)
+                       for i, (title, body, quotation, invoice) in enumerate(terms, 1))
+        done.append("saved terms")
     if not db.scalar(select(ProjectTemplate).where(ProjectTemplate.name == "Standard interior fit-out")):
         db.add(ProjectTemplate(name="Standard interior fit-out", stages=GENERIC_STAGES))
         done.append("template:standard")

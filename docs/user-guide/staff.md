@@ -18,11 +18,11 @@ Everyone signs in at the same address with their own email and password. What yo
 - **Measurements**: room-wise lines in feet and inches; deduct openings; submit for verification; share with the client.
 - **Estimates**: internal costs, wastage, overhead, contingency, margin; propose a budget.
 - **Design**: design versions and drawings; send to the client for a decision.
-- **Quotations**: build lines or a package price, milestones and terms; submit for review; issue (this freezes it and makes it visible to the client); revise when the client asks for a correction.
+- **Quotations**: preparing one asks for GST (added, already in the prices, or none with a reason) and the payment split (20/80, 50/50, 20/50/30 or your own parts). Draft invoices are made at the same time, one for each payment, and follow every change. Build lines or a package price; tick the terms and conditions, or add a new one; submit for review; issue (this freezes it and makes it visible to the client); revise when the client asks for a correction.
 - **Change orders**: request, estimate the impact, owner approval, client decision, apply.
 - **Materials**: requests for materials or tools (say what each is needed for; the request goes straight to the administrator, and you are told the result), purchase orders, deliveries, returns, site stock.
 - **Bills**: upload the bill photo or PDF, check the suggested values, submit. Site verifies, accounts reviews, then approval.
-- **Finance**: invoices from the accepted quotation, record offline payments (cash, UPI, bank transfer, cheque) with proof, verification by a second person, receipts, reversals and refunds.
+- **Finance**: the draft invoices become ready when the client approves the quotation; check, edit and issue each one when it is due. **Change payment split** divides what is not invoiced yet. A sent invoice never changes: a change order moves the drafts that are left, and if the price falls below what was invoiced, a draft credit note waits for you to check and issue. A fully paid invoice carries a PAID stamp. Also: record offline payments (cash, UPI, bank transfer, cheque) with proof, verification by a second person, receipts, reversals and refunds.
 - **Photos and reports**: upload photos, daily reports, documents; request publication. Nothing reaches the client until a reviewer publishes it.
 - **Attendance**: site boundary and exception review.
 - **Quality and handover**: inspections, snags, handover checklist, client acceptance, warranty, service requests.
