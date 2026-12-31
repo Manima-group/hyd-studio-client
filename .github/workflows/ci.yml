@@ -130,7 +130,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: shellcheck -x infra/aws/*.sh
-      - run: pip install -q cfn-lint 'moto[server,ssm]' && cfn-lint infra/aws/launch.yml
+      - name: Check the launch file
+        run: |
+          python3 -m venv /tmp/tools
+          /tmp/tools/bin/pip install -q cfn-lint 'moto[server,ssm]'
+          echo /tmp/tools/bin >> "$GITHUB_PATH"
+          /tmp/tools/bin/cfn-lint infra/aws/launch.yml
       - name: Back to plain Ubuntu, as on AWS
         run: |
           sudo systemctl stop docker docker.socket containerd
