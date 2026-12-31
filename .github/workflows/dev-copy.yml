@@ -1,0 +1,41 @@
+name: Development copy
+
+# Starts the development copy the way a person does, when something it is made of changes.
+on:
+  pull_request:
+    paths:
+      - .devcontainer/**
+      - .github/workflows/dev-copy.yml
+      - infra/docker-compose.yml
+      - infra/docker/**
+      - scripts/dev_start.sh
+      - scripts/sample_data.py
+
+permissions:
+  contents: read
+
+jobs:
+  dev-copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck scripts/dev_start.sh
+      - run: python3 -m json.tool .devcontainer/devcontainer.json
+      - name: Start it
+        run: scripts/dev_start.sh | sed 's/^Password.*/Password: (hidden)/'
+      - name: Sign in and see the sample projects
+        run: |
+          sign_in() {
+            jq -n --arg p "$(sed -n 's/^HYD_DEV_PASSWORD=//p' .env)" '{email: "owner@example.com", password: $p}' |
+              curl -fsS -c /tmp/cookies -o /dev/null -H 'Content-Type: application/json' -d @- http://localhost:3000/api/v1/auth/login
+          }
+          projects() { curl -fsS -b /tmp/cookies http://localhost:3000/api/v1/projects | grep -o 'Sample Villa B' | sort -u; }
+          sign_in; projects | grep .
+      - name: Starting again keeps the data
+        run: |
+          scripts/dev_start.sh > /tmp/second
+          ! grep -q "Adding the sample data" /tmp/second
+          docker compose -f infra/docker-compose.yml --env-file .env ps
+      - if: failure()
+        run: docker compose -f infra/docker-compose.yml --env-file .env logs --tail 60

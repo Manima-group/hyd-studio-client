@@ -9,7 +9,7 @@ Recorded on 2026-12-17 from the locked dependency sets (`apps/api/requirements*.
 - **Noto fonts** (`apps/api/hyd/assets/fonts`) are under the SIL Open Font License 1.1 (`OFL.txt` alongside). They are embedded in generated PDFs, which the OFL allows.
 - **Caveat** (`apps/api/hyd/assets/fonts/Caveat.ttf`), used for the signature line on PDFs, is under the SIL Open Font License 1.1 (`OFL-Caveat.txt` alongside).
 - **Tesseract OCR** (system package in the API image, Apache-2.0) is only invoked when `HYD_OCR_MODE` is `legacy` or `lstm`. Default is `off`.
-- Container base images: `python:3.12-slim-bookworm`, `node:22-bookworm-slim`, `postgres:16-alpine`, `redis:7-alpine` (Redis 7.x is BSD-3), `minio/minio` (AGPL-3.0, run unmodified as a separate network service for development/staging object storage; use a managed S3-compatible service in production if AGPL network-use terms are a concern), `clamav/clamav` (GPL-2.0, optional separate service).
+- Container base images: `python:3.12-slim-bookworm`, `node:22-bookworm-slim`, `postgres:16-alpine`, `redis:7-alpine` (Redis 7.x is BSD-3), `clamav/clamav` (GPL-2.0, optional separate service).
 
 ## Web (direct dependencies)
 
