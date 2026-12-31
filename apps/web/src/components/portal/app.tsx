@@ -35,6 +35,7 @@ type Quote = {
   response: { action: string; note: string | null; requested_discount_percent: string | null; created_at: string; staff_reply: string | null } | null;
   snapshot: { number: string; title: string; lines: QLine[]; totals: Totals;
     milestones: { label: string; percent: string | null; amount: string | null; due_note: string | null }[]; terms: string | null;
+    schedule?: { label: string; percent: string; amount: string; due_note: string | null }[]; terms_list?: { title: string; body: string }[]; tax_note?: string; intro?: string | null;
     exclusions: string | null; warranty_text: string | null; timeline_text: string | null; notes: string | null; site_label: string | null };
 };
 
@@ -110,10 +111,14 @@ function QuoteDocument({ q }: { q: Quote }) {
         </div>
       ))}
       <PriceSummary totals={s.totals} />
+      {s.tax_note ? <p className="muted">{s.tax_note}</p> : null}
       {s.milestones.length ? <div><h3 className="field-label">{t("quote.milestones")}</h3>
-        {s.milestones.map((m, i) => <Line key={i} title={m.label} hint={m.due_note ?? undefined} right={m.percent ? `${Number(m.percent)}%` : inr(m.amount)} />)}</div> : null}
+        {s.schedule?.length ? s.schedule.map((m, i) => <Line key={i} title={m.label} hint={m.due_note ?? undefined} right={<><b className="tabular-nums">{inr(m.amount)}</b> <span className="muted">{Number(m.percent)}%</span></>} />)
+          : s.milestones.map((m, i) => <Line key={i} title={m.label} hint={m.due_note ?? undefined} right={m.percent ? `${Number(m.percent)}%` : inr(m.amount)} />)}</div> : null}
       {s.timeline_text ? <p className="text-[13px]"><b>{t("quote.timeline")}:</b> {s.timeline_text}</p> : null}
-      {s.terms ? <details><summary className="cursor-pointer text-[13px] font-semibold">{t("quote.terms")}</summary><p className="mt-1 text-xs whitespace-pre-wrap">{s.terms}</p></details> : null}
+      {s.terms_list?.length ? <details><summary className="cursor-pointer text-[13px] font-semibold">{t("quote.terms")}</summary>
+        <ul className="mt-1 list-disc pl-5 text-xs">{s.terms_list.map((x, i) => <li key={i} className="whitespace-pre-wrap"><b>{x.title}:</b> {x.body}</li>)}</ul></details> : null}
+      {s.terms ? <details><summary className="cursor-pointer text-[13px] font-semibold">{t(s.terms_list?.length ? "quote.terms_more" : "quote.terms")}</summary><p className="mt-1 text-xs whitespace-pre-wrap">{s.terms}</p></details> : null}
       {s.exclusions ? <details><summary className="cursor-pointer text-[13px] font-semibold">{t("quote.exclusions")}</summary><p className="mt-1 text-xs whitespace-pre-wrap">{s.exclusions}</p></details> : null}
       {s.warranty_text ? <details><summary className="cursor-pointer text-[13px] font-semibold">{t("quote.warranty")}</summary><p className="mt-1 text-xs whitespace-pre-wrap">{s.warranty_text}</p></details> : null}
     </div>
@@ -238,7 +243,7 @@ function Quotations({ onChange }: { onChange: () => void }) {
 function Payments() {
   const { t, locale } = useI18n();
   type Inv = { id: string; number: string; label: string; status: string; invoice_date: string; due_date: string; total: string; paid: string; balance: string;
-    overdue: boolean; payment_instructions: string | null };
+    overdue: boolean; payment_instructions: string | null; credited: string; credit_notes: { id: string; number: string; note_date: string; total: string; reason: string }[] };
   type Pay = { id: string; amount: string; method: string; paid_on: string; receipt: { id: string; number: string } | null; allocations: { invoice: string; amount: string }[] };
   const res = useLoad((s) => portalGet<{ summary: Dashboard["payments"]; invoices: Inv[]; payments: Pay[] }>("/invoices", s), []);
   if (res.error) return <ErrorNote error={res.error} onRetry={res.reload} />;
@@ -254,8 +259,9 @@ function Payments() {
         {res.data.invoices.length === 0 ? <Empty>{t("portal.no_invoices")}</Empty> : res.data.invoices.map((i) => (
           <Line key={i.id} title={`${i.number} · ${i.label}`}
             hint={<>{t("common.due_date")}: {fmtDate(i.due_date, locale)}{i.overdue ? <span className="tag-bad ml-1">{t("status.overdue")}</span> : null}
-              {i.payment_instructions ? <span className="block whitespace-pre-wrap">{i.payment_instructions}</span> : null}</>}
-            right={<div className="text-right"><b>{inr(i.balance)}</b><span className="muted block">{t("common.total")} {inr(i.total)}</span>
+              {i.payment_instructions ? <span className="block whitespace-pre-wrap">{i.payment_instructions}</span> : null}
+              {i.credit_notes.map((c) => <a key={c.id} className="block underline" href={`/api/v1/portal/credit-notes/${c.id}/pdf`} target="_blank" rel="noreferrer">{t("approval_kind.credit_note")} {c.number}: −{inr(c.total)}</a>)}</>}
+            right={<div className="text-right">{i.status === "paid" ? <StatusTag status="paid" /> : <b>{inr(i.balance)}</b>}<span className="muted block">{t("common.total")} {inr(i.total)}</span>
               <a className="text-xs underline" href={`/api/v1/portal/invoices/${i.id}/pdf`} target="_blank" rel="noreferrer">{t("common.pdf")}</a></div>} />
         ))}
       </Panel>

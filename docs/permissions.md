@@ -49,7 +49,7 @@ Role presets are a starting point for a small team: one person can hold several 
 | `bills.review` | Accounts review of bills | ✓ |  |  |  |  | ✓ |  |
 | `bills.approve` | Approve expenses | ✓ |  |  |  |  |  |  |
 | `finance.view` | View budgets, collections and finance summaries | ✓ | ✓ |  |  |  | ✓ |  |
-| `invoices.manage` | Prepare and issue client invoices | ✓ |  |  |  |  | ✓ |  |
+| `invoices.manage` | Prepare and issue client invoices and credit notes, change the payment split after approval | ✓ |  |  |  |  | ✓ |  |
 | `payments.record` | Record offline client payments | ✓ |  |  |  |  | ✓ |  |
 | `payments.verify` | Verify recorded payments and approve reversals | ✓ |  |  |  |  | ✓ |  |
 | `vendorpayments.manage` | Record vendor payments | ✓ |  |  |  |  | ✓ |  |
@@ -82,6 +82,8 @@ The server refuses these when the approver is the same person who created, estim
 | Resolve an attendance exception or correction | The person it is about (`attendance.py`) |
 | Verify a snag correction | The person who corrected it (`quality.py`) |
 | Verify a resolved service ticket | Its assignee (`quality.py`) |
+
+A quotation without GST can only be issued by someone with `tax.configure`. The quotation and invoice template is changed with `admin.settings`; saved terms by anyone who prepares quotations (`quote.manage`) or invoices (`invoices.manage`), or has `admin.settings`.
 
 Measurement verification, quotation issue, tax-rate and terms approval are permission-gated but not independence-checked, so a two-person team can operate them; tighten this per the owner's approval policy if required (see the open decisions in `docs/requirements-checklist.md`).
 

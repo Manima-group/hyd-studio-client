@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ActionButton, ACTIONS_ROW, clean, useForm } from "@/components/project/common";
+import { DocumentTemplate, SavedTerms } from "@/components/settings/documents";
 import { WORK_TYPES, BASES } from "@/components/project/measurements";
 import {
   Button, Check, Empty, ErrorNote, Line, Loading, Modal, PageHead, Panel, SelectField, StatusTag, Tabs, TextArea, TextField, useAction, useLoad,
@@ -287,7 +288,7 @@ export default function SettingsPage() {
   const { t } = useI18n();
   const { can } = useSession();
   const tabs = [
-    ...(can("admin.settings") ? ["organization", "general", "sequences", "terms", "templates"] : []),
+    ...(can("admin.settings") ? ["organization", "documents", "terms", "general", "sequences", "templates"] : []),
     ...(can("tax.configure") || can("admin.settings") ? ["taxes"] : []),
     ...(can("admin.settings") || can("estimate.manage") ? ["rates"] : []),
   ];
@@ -300,7 +301,8 @@ export default function SettingsPage() {
       {tab === "organization" ? <Organization /> : null}
       {tab === "general" ? <General /> : null}
       {tab === "sequences" ? <Sequences /> : null}
-      {tab === "terms" ? <TermsPanel /> : null}
+      {tab === "documents" ? <DocumentTemplate /> : null}
+      {tab === "terms" ? <><SavedTerms /><TermsPanel /></> : null}
       {tab === "templates" ? <Templates /> : null}
       {tab === "taxes" ? <TaxRates /> : null}
       {tab === "rates" ? <RateItems /> : null}

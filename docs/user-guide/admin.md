@@ -5,9 +5,9 @@
 2. **Settings → Organization**: legal and display name, address, phone, email, GSTIN, website, logo. These appear on PDFs and the client portal.
 3. **Settings → Document numbers**: prefixes, digits and yearly restart for projects, quotations, invoices, receipts, change orders, material requests, purchase orders and service requests. Numbers are assigned only when a document is issued.
 4. **Settings → Taxes**: add the tax rates your accountant confirms (for example GST split into CGST and SGST). A rate is a draft until approved; only approved rates can be used.
-5. **Settings → Terms**: quotation, invoice and handover terms. Editing creates a new version; issued documents keep the version they used.
+5. **Settings → Terms**: the saved terms and conditions people tick on quotations and invoices, in each language, and which are ticked from the start. Write `{tax}` in a term to have the sentence on GST filled in to match the document. Below them are longer texts used as one block. **Settings → Quotation and invoice template**: colours, logo, the person who signs, the wording in each language, the client signature line and the PAID stamp, with a preview. Documents already sent do not change.
 6. **Settings → Templates**: project stage/task outlines. Write `# Stage | weight` lines with `- Task` lines under them, add `[photo]` to require photo evidence.
-7. **Settings → General**: approval thresholds, quotation validity, attendance defaults, client upload limits.
+7. **Settings → General**: approval thresholds, quotation validity, the payment splits offered on quotations, days to pay an invoice, the bank or UPI details printed on invoices, attendance defaults, client upload limits.
 
 ## People and permissions
 - **People → Invite person**: enter email and name, choose roles, then share the one-time link shown (it is shown once and works for 7 days). The person sets their own password.

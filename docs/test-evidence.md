@@ -24,7 +24,14 @@ Run on 2026-12-17 in the development container (Linux, Python 3.13 venv, Node 22
 
 Local run in the development container, against the production web build. Backend tests: 139 passed. Web unit tests: 24 passed. Browser tests: 40 passed, 2 skipped (desktop + Pixel 7). Lint, types, translations (1,976 keys in en, te and hi) and the sensitive-content scan passed.
 
+## Run on 2026-12-31, with automatic invoices and the document template
+
+Local run in the development container, against the production web build. Every backend, web unit and browser test passed, with two browser tests skipped (language selector on mobile, one-way quote approval runs once). Migration 0006 was applied, undone and applied again. Lint, types, translations (2,087 keys in en, te and hi) and the sensitive-content scan passed. With the sample data on the same machine: saving a 60-line quotation with its invoices took 37 ms, its PDF 350 ms, a stamped invoice PDF 44 ms (medians of 12).
+
 ## What the browser tests cover
+
+- A quotation asks for GST and the payment split; its invoices follow a change of price, split and GST; terms are ticked, cleared and added; after the client approves, an invoice is edited, sent and paid, and the rest is split again (`e2e/billing.spec.ts`).
+- The owner changes the look and wording of documents, opens a preview, and adds and removes a saved term.
 
 - For each of the seven roles: the menu holds exactly the pages that role should have, and each opens without an error, a refused request, untranslated text or sideways scrolling, on a desktop and a phone (`e2e/roles.spec.ts`).
 - The owner invites a person; they choose a password, a wrong one is refused, they sign in and see only their role; the link cannot be used twice; switching them off ends their access at once.

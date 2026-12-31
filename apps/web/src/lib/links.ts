@@ -10,6 +10,7 @@ const SEGMENTS: Record<string, { tab: string; kind?: string }> = {
   design: { tab: "design" }, designs: { tab: "design", kind: "design" },
   estimates: { tab: "estimates", kind: "estimate" }, budgets: { tab: "estimates", kind: "budget" },
   payments: { tab: "finance", kind: "payment" }, invoices: { tab: "finance", kind: "invoice" }, finance: { tab: "finance" },
+  "credit-notes": { tab: "finance", kind: "credit_note" },
   materials: { tab: "materials", kind: "material_request" }, "purchase-orders": { tab: "materials", kind: "purchase_order" },
   photos: { tab: "media" }, updates: { tab: "media" }, documents: { tab: "media" },
   publications: { tab: "media", kind: "publication" }, "daily-reports": { tab: "media", kind: "daily_report" },

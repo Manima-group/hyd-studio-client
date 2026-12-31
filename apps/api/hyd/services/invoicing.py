@@ -279,7 +279,10 @@ def follow_contract(db: Session, pr: Project, reason: str | None = None) -> None
         first = have[0].part
         parts = [Part(i.label, percent=i.percent, amount=i.fixed_amount, due_date=i.due_date, kind=i.kind) for i in have]
     else:  # everything was invoiced, and then more work was agreed
-        first = db.scalar(select(func.coalesce(func.max(Invoice.part), 0)).where(Invoice.project_id == pr.id)) + 1
+        last = db.scalar(select(func.max(Invoice.part)).where(Invoice.project_id == pr.id, Invoice.auto.is_(True)))
+        if last is None:  # agreed before invoices were automatic: made by hand, until somebody sets a payment split
+            return
+        first = last + 1
         parts = [Part(label(v.locale, "additional_work"), percent=share_of(total, pr), kind="progress")]
     share_out(left, parts)
     places = [i.part for i in have]
