@@ -130,6 +130,7 @@ test("on a shared device everybody lands on their own screens", async ({ page })
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   await expect(page.getByText("Worker / Contractor").first()).toBeVisible();
   await signOut(page);
+  await expect(page).toHaveURL(/\/login$/); // signing out opens this page by itself, which would undo the next step
   await page.goto("/login?next=/materials");
   await enter("supervisor");
   await expect(page).toHaveURL(/\/materials$/);
