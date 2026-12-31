@@ -44,12 +44,13 @@ for (const [role, menu] of Object.entries(MENU)) {
 
 test("the owner adds a user, who chooses a password, signs in and sees only their role", async ({ page, browser }, info) => {
   const email = `new-supervisor-${info.project.name}-${Date.now()}@example.com`;
+  const name = `New Supervisor ${info.project.name} ${Date.now()}`; // desktop and phone runs share a database
   const password = "Fresh-Synthetic-Pass-77";
   await signIn(page);
   await page.goto("/people");
   const form = page.locator("#invite");
   await form.getByLabel("Email").fill(email);
-  await form.getByLabel(/^Name/).fill("New Supervisor");
+  await form.getByLabel(/^Name/).fill(name);
   await form.getByLabel("Site supervisor").check();
   await form.getByRole("button", { name: "Create invitation" }).click();
   const link = await page.getByRole("dialog").getByLabel("One-time link").inputValue();
@@ -87,7 +88,7 @@ test("the owner adds a user, who chooses a password, signs in and sees only thei
   // Switching the user off ends their access at once.
   await page.goto("/people");
   await page.getByLabel("Search").fill(email);
-  await page.getByRole("button", { name: "Edit: New Supervisor" }).click();
+  await page.getByRole("button", { name: `Edit: ${name}` }).click();
   const edit = page.getByRole("dialog");
   await edit.getByLabel("Active").uncheck();
   await edit.getByRole("button", { name: "Save" }).click();
