@@ -129,6 +129,9 @@ html[lang="hi"] body {
 @media (max-height: 670px) {
   .sidebar-credit { display: none; }
 }
+@media (max-height: 670px) and (pointer: fine) {
+  .sidebar .menu-item { min-height: 29px; }
+}
 
 .drawer[open] { animation: drawer-in 0.2s ease-out; }
 .drawer[open]::backdrop { animation: fade-in 0.2s ease-out; }

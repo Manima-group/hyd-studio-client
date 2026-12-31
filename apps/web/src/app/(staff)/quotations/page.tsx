@@ -18,7 +18,7 @@ import { useSession } from "@/lib/session";
 type Lead = { enquiry_id: string; client_name: string; requirements: string | null; site_address: string | null; status: string; ready: boolean; rooms: number; photos: number };
 type Row = {
   id: string; number: string; title: string; revision: number; status: string; total: string | null; issued_at: string | null; valid_until: string | null;
-  client_name: string; project_id: string; project_code: string; project_title: string; project_status: string;
+  client_name: string; project_id: string; project_code: string; project_title: string; project_status: string; invoices: number;
 };
 
 const STATUSES = ["draft", "review", "issued", "accepted", "correction_requested", "new_requested", "superseded", "expired", "withdrawn"];
@@ -26,7 +26,7 @@ const STATUSES = ["draft", "review", "issued", "accepted", "correction_requested
 /** Every enquiry with all its details, ready to be quoted once its visit is approved, then what was prepared, sent and approved. */
 export default function Quotations() {
   const { t, locale } = useI18n();
-  const { can } = useSession();
+  const { can, me } = useSession();
   const linked = useSearchParams().get("item"); // from a notification
   const [picked, setPicked] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -76,7 +76,9 @@ export default function Quotations() {
             title={<Link className="hover:underline" href={`/projects/${r.project_id}?tab=quotations&item=${r.id}&kind=quotation`}>{r.client_name} · {r.number} R{r.revision}</Link>}
             hint={[r.title, r.project_status === "quoting" ? null : `${r.project_code} ${r.project_title}`, r.issued_at ? `${t("quote.issued_at")}: ${fmtDate(r.issued_at, locale)}` : null,
               r.valid_until ? `${t("quote.valid_until")}: ${fmtDate(r.valid_until, locale)}` : null].filter(Boolean).join(" · ")}
-            right={<div className={ACTIONS_ROW}>{r.total ? <strong className="text-[13px] tabular-nums">{inr(r.total)}</strong> : null}<StatusTag status={r.status} />
+            right={<div className={ACTIONS_ROW}>
+              {r.invoices && me?.modules.includes("invoices") ? <Link className="btn-secondary min-h-8 px-2.5 text-xs" aria-label={`${t("invoices.count_n", { n: r.invoices })}: ${r.number}`} href={`/invoices?q=${encodeURIComponent(r.number)}`}>{t("invoices.count_n", { n: r.invoices })}</Link> : null}
+              {r.total ? <strong className="text-[13px] tabular-nums">{inr(r.total)}</strong> : null}<StatusTag status={r.status} />
               <Link className="btn-secondary min-h-8 px-2.5 text-xs" aria-label={`${t("portal.open")}: ${r.number}`} href={`/projects/${r.project_id}?tab=quotations&item=${r.id}&kind=quotation`}>{t("portal.open")}</Link></div>} />
         ))}
         <Pager page={res.data} onChange={res.setOffset} />

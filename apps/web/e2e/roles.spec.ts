@@ -5,13 +5,13 @@ import { openMenu, signIn, signOut } from "./helpers";
 
 /** What each role finds in its menu. A change here is a change to who sees what, so it is written out in full. */
 const MENU: Record<string, string[]> = {
-  owner: ["/", "/enquiries", "/visits", "/quotations", "/projects", "/my/tasks", "/attendance", "/approvals", "/materials", "/bills", "/finance", "/service", "/reports", "/people", "/settings", "/audit", "/errors"],
-  admin: ["/", "/enquiries", "/visits", "/quotations", "/projects", "/my/tasks", "/attendance", "/approvals", "/materials", "/bills", "/finance", "/service", "/reports", "/people", "/settings", "/audit", "/errors"],
-  manager: ["/", "/enquiries", "/visits", "/quotations", "/projects", "/my/tasks", "/attendance", "/approvals", "/materials", "/bills", "/service", "/reports"],
+  owner: ["/", "/enquiries", "/visits", "/quotations", "/invoices", "/projects", "/my/tasks", "/attendance", "/approvals", "/materials", "/bills", "/finance", "/service", "/reports", "/people", "/settings", "/audit", "/errors"],
+  admin: ["/", "/enquiries", "/visits", "/quotations", "/invoices", "/projects", "/my/tasks", "/attendance", "/approvals", "/materials", "/bills", "/finance", "/service", "/reports", "/people", "/settings", "/audit", "/errors"],
+  manager: ["/", "/enquiries", "/visits", "/quotations", "/invoices", "/projects", "/my/tasks", "/attendance", "/approvals", "/materials", "/bills", "/service", "/reports"],
   designer: ["/", "/visits", "/projects", "/my/tasks", "/approvals"],
   supervisor: ["/", "/visits", "/projects", "/my/tasks", "/attendance", "/approvals", "/materials", "/bills"],
   worker: ["/", "/projects", "/my/tasks", "/attendance", "/approvals", "/materials", "/bills"],
-  accounts: ["/", "/quotations", "/projects", "/approvals", "/bills", "/finance", "/reports", "/settings"],
+  accounts: ["/", "/quotations", "/invoices", "/projects", "/approvals", "/bills", "/finance", "/reports", "/settings"],
   procurement: ["/", "/projects", "/approvals", "/materials", "/bills"],
 };
 
@@ -130,6 +130,7 @@ test("on a shared device everybody lands on their own screens", async ({ page })
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   await expect(page.getByText("Worker / Contractor").first()).toBeVisible();
   await signOut(page);
+  await expect(page).toHaveURL(/\/login$/); // signing out opens this page by itself, which would undo the next step
   await page.goto("/login?next=/materials");
   await enter("supervisor");
   await expect(page).toHaveURL(/\/materials$/);

@@ -44,7 +44,7 @@ def test_lists_do_not_query_for_each_row(make_user, project, queries):
 
     paths = ["/enquiries", "/site-visits", "/quotations", "/projects", "/material-requests", "/approvals", "/approvals/sent",
              "/pending", "/dashboard", "/users", "/site-visits/assignees", "/audit", f"/projects/{pr.id}/tasks",
-             "/invoices", f"/projects/{pr.id}/invoices", f"/projects/{pr.id}/timeline", f"/projects/{pr.id}/progress", f"/projects/{pr.id}/material-requests"]
+             "/invoices", "/invoices/summary", f"/projects/{pr.id}/invoices", f"/projects/{pr.id}/timeline", f"/projects/{pr.id}/progress", f"/projects/{pr.id}/material-requests"]
     add(2)
     few = {p: queries(owner, p) for p in paths}
     add(4)

@@ -2,7 +2,7 @@
 
 import {
   Bell, BookOpen, Bug, Building2, CalendarCheck, ChevronDown, ClipboardCheck, FileBarChart, FileText, Footprints, LayoutDashboard, ListChecks, LogOut, MapPin,
-  Menu as MenuIcon, Package, Receipt, Settings, ShieldCheck, Users, Wallet, X,
+  Menu as MenuIcon, Package, Receipt, ReceiptIndianRupee, Settings, ShieldCheck, Users, Wallet, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -27,6 +27,7 @@ const NAV: NavItem[] = [
   { href: "/enquiries", key: "nav.enquiries", module: "enquiries", icon: Users },
   { href: "/visits", key: "nav.visits", module: "site_visits", icon: Footprints },
   { href: "/quotations", key: "nav.quotations", module: "quotations", icon: FileText },
+  { href: "/invoices", key: "nav.invoices", module: "invoices", icon: ReceiptIndianRupee },
   { href: "/projects", key: "nav.projects", module: "projects", icon: Building2 },
   { href: "/my/tasks", key: "nav.my_tasks", module: "tasks", icon: ListChecks },
   { href: "/attendance", key: "nav.attendance", module: "attendance", icon: MapPin },

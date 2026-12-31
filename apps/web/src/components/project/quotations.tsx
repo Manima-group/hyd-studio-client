@@ -1,6 +1,7 @@
 "use client";
 
 import { MessageSquare } from "lucide-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 
@@ -262,10 +263,12 @@ function Payments({ v, project, onEdit }: { v: QVersion; project: TabProps["proj
   const pdf = canAny(["invoices.manage", "finance.view", "payments.record", "payments.verify"], project.id);
   const follows = ["draft", "review", "issued", "correction_requested", "new_requested"].includes(v.status);
   return (
-    <Panel title={t("billing.title")} actions={onEdit ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={onEdit}>{t("common.edit")}</Button> : null}
+    <Panel title={t("billing.title")} actions={<>
+        {pdf && res.data?.length ? <Link className="btn-ghost min-h-8 px-2 text-xs" href={`/invoices?q=${encodeURIComponent(v.number)}`}>{t("invoices.open_all")}</Link> : null}
+        {onEdit ? <Button variant="secondary" className="min-h-8 px-2.5 text-xs" onClick={onEdit}>{t("common.edit")}</Button> : null}</>}
       sub={res.data?.length ? t(follows ? "billing.follows" : "billing.sent_from_finance") : undefined}>
       {res.error ? <ErrorNote error={res.error} onRetry={res.reload} /> : !res.data ? <Loading /> : res.data.length ? res.data.map((i) => (
-        <Line key={i.id} title={i.number ? `${i.number} · ${i.label}` : i.label}
+        <Line key={i.id} item={i.id} title={i.number ? `${i.number} · ${i.label}` : i.label}
           hint={[i.percent ? `${Number(i.percent)}%` : null, Number(i.tax) ? t("billing.with_gst", { amount: inr(i.tax) }) : t("billing.without_gst"),
             i.due_date ? `${t("common.due_date")}: ${fmtDate(i.due_date, locale)}` : null].filter(Boolean).join(" · ")}
           right={<div className={ACTIONS_ROW}><b className="text-[13px] tabular-nums">{inr(i.total)}</b><StatusTag status={i.status} />
