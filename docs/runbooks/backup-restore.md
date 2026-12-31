@@ -1,6 +1,6 @@
 # Backup and restore
 
-On the AWS server, backups run nightly by themselves: see [aws-lightsail.md](aws-lightsail.md). The commands below are for other hosts.
+On the AWS server, backups run nightly by themselves: see [aws.md](aws.md). The commands below are for other hosts.
 
 ## What to back up
 

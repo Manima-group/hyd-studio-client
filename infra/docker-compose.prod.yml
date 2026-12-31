@@ -1,5 +1,5 @@
-# Production stack for one AWS Lightsail server: Caddy (HTTPS) -> web -> API, with PostgreSQL, Redis and the worker.
-# Files and backups go to private S3 buckets. Setup steps: docs/runbooks/aws-lightsail.md. Run it with infra/aws/deploy.sh.
+# Production stack for one AWS server: Caddy (HTTPS) -> web -> API, with PostgreSQL, Redis and the worker.
+# Files and backups go to private S3 buckets. Setup steps: docs/runbooks/aws.md. Run it with infra/aws/deploy.sh.
 name: hyd-prod
 
 x-logging: &logging
@@ -12,6 +12,7 @@ x-api: &api
   logging: *logging
   environment: &api-env
     HYD_ENVIRONMENT: production
+    HYD_RELEASE: ${HYD_RELEASE:-latest}
     HYD_SECRET_KEY: ${HYD_SECRET_KEY:?set HYD_SECRET_KEY}
     HYD_DATABASE_URL: postgresql+psycopg://hyd:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/hyd
     HYD_REDIS_URL: redis://redis:6379/0
@@ -24,8 +25,9 @@ x-api: &api
     HYD_S3_REGION: ${HYD_S3_REGION:-ap-south-1}
     HYD_S3_BUCKET: ${HYD_S3_BUCKET:?set HYD_S3_BUCKET}
     HYD_BACKUP_BUCKET: ${HYD_BACKUP_BUCKET:?set HYD_BACKUP_BUCKET}
-    HYD_S3_ACCESS_KEY: ${HYD_S3_ACCESS_KEY:?set HYD_S3_ACCESS_KEY}
-    HYD_S3_SECRET_KEY: ${HYD_S3_SECRET_KEY:?set HYD_S3_SECRET_KEY}
+    # Empty on AWS: the server's own role gives short-lived access, so no key is stored anywhere.
+    HYD_S3_ACCESS_KEY: ${HYD_S3_ACCESS_KEY:-}
+    HYD_S3_SECRET_KEY: ${HYD_S3_SECRET_KEY:-}
     HYD_OCR_MODE: ${HYD_OCR_MODE:-off}
     HYD_TIMEZONE: ${HYD_TIMEZONE:-Asia/Kolkata}
     # Only the web container can reach the API, and Caddy replaces any forwarded address a visitor sends.
@@ -36,7 +38,9 @@ services:
   postgres:
     image: postgres:16-alpine
     # max_connections must stay above API_PROCESSES x 60 (db_pool_size + db_max_overflow), plus the worker.
-    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=${PG_SHARED_BUFFERS:-256MB}"]
+    # Queries slower than half a second are logged, without the values in them (they can be personal data).
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=${PG_SHARED_BUFFERS:-256MB}",
+              "-c", "log_min_duration_statement=500", "-c", "log_parameter_max_length=0"]
     environment:
       POSTGRES_USER: hyd
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -69,6 +73,8 @@ services:
 
   api:
     <<: *api
+    # The image's own check, asked every 2 seconds while starting, so an update interrupts people as briefly as possible.
+    healthcheck: &quick-start { start_period: 60s, start_interval: 2s }
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -88,6 +94,7 @@ services:
     build: { context: .., dockerfile: infra/docker/web.Dockerfile }
     environment:
       HYD_API_ORIGIN: http://api:8000
+    healthcheck: *quick-start
     depends_on: { api: { condition: service_healthy } }
     restart: unless-stopped
     logging: *logging
@@ -96,6 +103,7 @@ services:
     image: caddy:2-alpine
     environment:
       HYD_DOMAIN: ${HYD_DOMAIN}
+      HYD_CONTACT_EMAIL: ${HYD_CONTACT_EMAIL:?set HYD_CONTACT_EMAIL}
     ports: ["80:80", "443:443", "443:443/udp"]
     volumes:
       - ./aws/Caddyfile:/etc/caddy/Caddyfile:ro

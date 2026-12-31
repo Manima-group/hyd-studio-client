@@ -3,15 +3,21 @@
 import asyncio
 import io
 import re
+import uuid
 from datetime import datetime
 
 import pytest
+from fastapi.testclient import TestClient
 
+from hyd.cli import invite_admin
 from hyd.config import get_settings
 from hyd.core.limits import ConcurrencyLimit
 from hyd.db import get_engine
 from hyd.main import create_app
+from hyd.models import User
 from hyd.services import backups
+
+from .conftest import PASSWORD
 
 
 def test_requests_beyond_the_limit_wait_and_health_does_not():
@@ -103,3 +109,24 @@ def test_a_failed_dump_is_not_stored_as_a_backup(s3):
     with pytest.raises(SystemExit):
         backups.upload(io.BytesIO(b""))
     assert not s3.objects
+
+
+def test_first_administrator_link_sets_a_password_once(app, db, make_user):
+    make_user("owner")
+    with pytest.raises(SystemExit):  # never adds an administrator to a system already in use
+        invite_admin(db, "someone@example.com", "Someone")
+    waiting = User(email=f"{uuid.uuid4().hex}@example.com", display_name="First Owner")
+    db.add(waiting)
+    db.commit()
+    first = invite_admin(db, waiting.email, waiting.display_name)
+    link = invite_admin(db, waiting.email.upper(), waiting.display_name)  # asking again replaces the link
+    assert link.startswith(get_settings().allowed_origins[0] + "/accept-invite?token=")
+
+    def accept(url):
+        body = {"token": url.split("token=")[1], "new_password": PASSWORD}
+        return TestClient(app).post("/api/v1/auth/accept-invite", json=body).status_code
+
+    assert [accept(first), accept(link), accept(link)] == [400, 200, 400]
+    db.expire_all()
+    with pytest.raises(SystemExit):
+        invite_admin(db, waiting.email, waiting.display_name)
